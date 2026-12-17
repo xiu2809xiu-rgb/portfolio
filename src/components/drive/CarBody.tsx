@@ -14,7 +14,6 @@ import { useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
-
 /**
  * The material slots every body is exported with.
  *
