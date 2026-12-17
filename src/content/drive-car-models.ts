@@ -17,13 +17,15 @@ export interface CarModel {
   readonly headlamps: readonly Point[];
   readonly taillamps: readonly Point[];
   readonly reverse: readonly Point[];
+  /** A high-mount brake lamp, on the bodies that have one: lit only under braking. */
+  readonly brake?: readonly Point[];
 }
 
 export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
   "hatch": {
-    "url": "/models/cars/hatch.6b52f158.glb",
+    "url": "/models/cars/hatch.d1751419.glb",
     "triangles": 11084,
-    "bytes": 100472,
+    "bytes": 101976,
     "headlamps": [
       [0.536, -0.066, 1.77],
       [-0.536, -0.066, 1.77]
@@ -38,9 +40,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "van": {
-    "url": "/models/cars/van.75152559.glb",
+    "url": "/models/cars/van.21ab2b70.glb",
     "triangles": 11640,
-    "bytes": 111280,
+    "bytes": 111944,
     "headlamps": [
       [0.585, 0.07, 1.79],
       [-0.585, 0.07, 1.79]
@@ -52,6 +54,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     "reverse": [
       [0.761, 0.03, -1.78],
       [-0.761, 0.03, -1.78]
+    ],
+    "brake": [
+      [0, 1.245, -1.775]
     ]
   },
   "roadster": {

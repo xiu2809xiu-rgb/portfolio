@@ -23,7 +23,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { NodeIO } from '@gltf-transform/core';
+import { NodeIO, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, flatten, join, meshopt, prune, weld } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
@@ -128,9 +128,12 @@ for (const [id, info] of Object.entries(report)) {
     reflections, and banding in a highlight is the first thing that reads as
     cheap. prune() keeps vertex attributes no texture uses yet: the number
     plates carry texture coordinates for the lettering the page paints on.
+    Materials are left out of dedup(): the page finds each slot by its
+    material's name, and two slots that happen to share preview values, as
+    the high brake lamp and the tail lamps do, would be merged into one.
   */
   await doc.transform(
-    dedup(),
+    dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.MESH, PropertyType.TEXTURE] }),
     flatten(),
     join(),
     weld(),
@@ -197,6 +200,8 @@ export interface CarModel {
   readonly headlamps: readonly Point[];
   readonly taillamps: readonly Point[];
   readonly reverse: readonly Point[];
+  /** A high-mount brake lamp, on the bodies that have one: lit only under braking. */
+  readonly brake?: readonly Point[];
 }
 
 export const carModels: Readonly<Record<string, CarModel>> = /* data */ ${data} /* end */;

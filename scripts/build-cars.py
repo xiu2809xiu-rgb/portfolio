@@ -241,6 +241,8 @@ PREVIEW = {
     'reflector': ((0.85, 0.87, 0.9, 1), 1.0, 0.3),
     'projector': ((0.1, 0.13, 0.18, 1), 0.6, 0.05),
     'taillamp': ((0.5, 0.02, 0.03, 1), 0.1, 0.2),
+    'brake': ((0.5, 0.02, 0.03, 1), 0.1, 0.2),
+    'reflex': ((0.45, 0.02, 0.03, 1), 0.0, 0.3),
     'reverse': ((0.9, 0.92, 0.95, 1), 0.1, 0.2),
     'indicator': ((1.0, 0.45, 0.05, 1), 0.1, 0.2),
     'interior': ((0.03, 0.032, 0.036, 1), 0.0, 0.85),
@@ -1448,7 +1450,7 @@ def steering_wheel(part, centre, tilt, reach, radius=0.15):
 # both are easy to miss in a viewer and plain on the road. So the build measures
 # them, and refuses to export a body where any lamp dips into it.
 
-LENS_SLOTS = ('headlamp', 'reflector', 'projector', 'taillamp', 'reverse', 'indicator')
+LENS_SLOTS = ('headlamp', 'reflector', 'projector', 'taillamp', 'brake', 'reflex', 'reverse', 'indicator')
 #: How far every point of a lamp has to stand clear of the skin under it.
 MIN_CLEARANCE = 0.001
 
@@ -1873,7 +1875,8 @@ def hatch(col):
     rear = wrap_lamp(details, body, -1, 0.07, 0.19, 0.40, 0.10,
                      [(0.0, 0.2, 'reverse'), (0.2, 1.0, 'taillamp')], inner=(0.04, 0.12, 0.055))
     for side in (1, -1):
-        insert(details, (side * 0.62, -0.30, tail - 0.003), (0.12, 0.03), 'taillamp', 'black',
+        # Red reflectors in the bumper's corners: passive, not lamps.
+        insert(details, (side * 0.62, -0.30, tail - 0.003), (0.12, 0.03), 'reflex', 'black',
                yaw=math.pi, radius=0.012, depth=0.08)
         tube(details, (side * 0.13, -0.405, tail + 0.05), (side * 0.13, -0.405, tail - 0.045), 0.038, 20, 'chrome')
         tube(details, (side * 0.13, -0.405, tail - 0.0451), (side * 0.13, -0.405, tail - 0.046), 0.026, 20, 'black')
@@ -2082,8 +2085,9 @@ def van(col):
     insert(details, (0, 0.25, tail - 0.004), (0.18, 0.03), 'chrome', 'black', yaw=math.pi, radius=0.012,
            depth=0.06)
     window_surround(details, gtail, -1, windows)
-    insert(details, (0, 1.245, gtail - 0.01), (0.40, 0.03), 'taillamp', 'black', yaw=math.pi, radius=0.01,
-           depth=0.06)
+    # The high brake lamp: lit only under braking, with a glow of its own.
+    chmsl = (0, 1.245, gtail - 0.01)
+    insert(details, chmsl, (0.40, 0.03), 'brake', 'black', yaw=math.pi, radius=0.01, depth=0.06)
     insert(details, (0, 0.85, gtail - 0.003), (0.008, 0.9), 'black', 'black', yaw=math.pi, radius=0.0,
            depth=0.04, seg=1)
     insert(details, (0, 0.08, tail - 0.002), (0.008, 0.5), 'black', 'black', yaw=math.pi, radius=0.0,
@@ -2098,6 +2102,7 @@ def van(col):
         'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
         'taillamps': [[s * rear[0], rear[1], rear[2]] for s in (1, -1)],
         'reverse': [[s * rear[0], 0.03, rear[2]] for s in (1, -1)],
+        'brake': [list(chmsl)],
     }
 
 

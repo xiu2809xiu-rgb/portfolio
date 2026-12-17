@@ -33,6 +33,8 @@ const SLOTS = [
   'reflector',
   'projector',
   'taillamp',
+  'brake',
+  'reflex',
   'reverse',
   'indicator',
   'interior',
@@ -55,6 +57,8 @@ const LENSES: ReadonlySet<string> = new Set([
   'reflector',
   'projector',
   'taillamp',
+  'brake',
+  'reflex',
   'reverse',
   'indicator',
 ]);
@@ -213,6 +217,17 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       emissiveIntensity: 0.55,
       toneMapped: false,
     }),
+    /* A high brake lamp: dark until the brakes go on, then as bright as the
+       tail lamps are under braking. */
+    brake: new THREE.MeshStandardMaterial({
+      color: '#8a1016',
+      roughness: 0.25,
+      emissive: '#ff2a2a',
+      emissiveIntensity: 0,
+      toneMapped: false,
+    }),
+    /* Red reflectors: plastic that throws back light, with none of its own. */
+    reflex: new THREE.MeshStandardMaterial({ color: '#a3121a', roughness: 0.3 }),
     reverse: new THREE.MeshStandardMaterial({
       color: '#e8eef5',
       roughness: 0.25,
@@ -258,6 +273,8 @@ interface Lamps {
   readonly headlamps: readonly Point[];
   readonly taillamps: readonly Point[];
   readonly reverse: readonly Point[];
+  /** A high-mount brake lamp, where the body has one. */
+  readonly brake?: readonly Point[];
 }
 
 /** The headlight beams' cone, and the one they throw from the driver's seat. */
@@ -317,7 +334,7 @@ const CORNERS = [
   [-1, 1],
 ] as const;
 
-/** Linear colours of the glows: headlamp, tail and brake, reverse. */
+/** Linear colours of the glows: headlamp, tail and brake (the high brake lamp's too), reverse. */
 const GLOW_HEAD = new THREE.Color('#eaffd0');
 const GLOW_TAIL = new THREE.Color('#ff1d12');
 const GLOW_REVERSE = new THREE.Color('#f2f6ff');
@@ -327,13 +344,13 @@ const GLOW_VERTEX = /* glsl */ `
   attribute vec3 facing;
   attribute float kind;
   /* Per kind of lamp: linear colour times strength, and size in metres. */
-  uniform vec4 uLamps[3];
+  uniform vec4 uLamps[4];
   varying vec2 vCorner;
   varying vec3 vColour;
   #include <fog_pars_vertex>
 
   void main() {
-    vec4 lamp = kind < 0.5 ? uLamps[0] : (kind < 1.5 ? uLamps[1] : uLamps[2]);
+    vec4 lamp = kind < 0.5 ? uLamps[0] : (kind < 1.5 ? uLamps[1] : (kind < 2.5 ? uLamps[2] : uLamps[3]));
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
 
     /* A lamp glows towards where it points. Edge on, or from behind, the glow
@@ -396,6 +413,7 @@ function glowGeometry(lamps: Lamps): THREE.BufferGeometry {
     [lamps.headlamps, 0, 1],
     [lamps.taillamps, 1, -1],
     [lamps.reverse, 2, -1],
+    [lamps.brake ?? [], 3, -1],
   ] as const;
   const out = new THREE.Vector3();
   for (const [points, k, end] of sets) {
@@ -455,7 +473,7 @@ function glowMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uGlow: { value: texture },
       uScreenGlow: { value: 1 },
-      uLamps: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+      uLamps: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
     },
     vertexShader: GLOW_VERTEX,
     fragmentShader: GLOW_FRAGMENT,
@@ -681,6 +699,8 @@ export function CarBody({
     const reversing = control.throttle < -0.05;
     const braking = control.brake || reversing;
     materials.taillamp.emissiveIntensity = braking ? 1.3 - 0.1 * dark : 0.55 + 0.35 * dark;
+    /* The high brake lamp is a brake lamp only: dark otherwise, day or night. */
+    materials.brake.emissiveIntensity = braking ? 1.3 - 0.1 * dark : 0;
     materials.reverse.emissiveIntensity = reversing ? 4 : 0.04;
     materials.rearplate.emissiveIntensity = dark * 0.22;
 
@@ -697,18 +717,20 @@ export function CarBody({
       under braking while the lens holds back: a red lamp has only so much
       light to give before the tone curve turns it pink.
     */
-    const [headGlow, tailGlow, reverseGlow] = glow.material.uniforms.uLamps.value as THREE.Vector4[];
+    const [headGlow, tailGlow, reverseGlow, brakeGlow] = glow.material.uniforms.uLamps.value as THREE.Vector4[];
     const head = dark * 0.45;
     const tail = braking ? 0.25 + 0.2 * dark : 0.22 * dark;
     const reverse = reversing ? 0.15 + 0.25 * dark : 0;
+    const brake = braking ? 0.25 + 0.2 * dark : 0;
     headGlow.set(GLOW_HEAD.r * head, GLOW_HEAD.g * head, GLOW_HEAD.b * head, 0.9);
     tailGlow.set(GLOW_TAIL.r * tail, GLOW_TAIL.g * tail, GLOW_TAIL.b * tail, braking ? 0.75 : 0.5);
     reverseGlow.set(GLOW_REVERSE.r * reverse, GLOW_REVERSE.g * reverse, GLOW_REVERSE.b * reverse, 0.45);
+    brakeGlow.set(GLOW_TAIL.r * brake, GLOW_TAIL.g * brake, GLOW_TAIL.b * brake, 0.6);
     glow.material.uniforms.uScreenGlow.value = 0.3 + 0.7 * dark;
     const programs = state.gl.info.programs?.length ?? 0;
     if (programs !== glowWarmUp.current.programs) glowWarmUp.current = { frames: 3, programs };
     if (glowMesh.current) {
-      glowMesh.current.visible = glowWarmUp.current.frames > 0 || (!inside && head + tail + reverse > 0.003);
+      glowMesh.current.visible = glowWarmUp.current.frames > 0 || (!inside && head + tail + reverse + brake > 0.003);
     }
     if (glowWarmUp.current.frames > 0) glowWarmUp.current.frames -= 1;
 
