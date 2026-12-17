@@ -40,9 +40,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "van": {
-    "url": "/models/cars/van.21ab2b70.glb",
+    "url": "/models/cars/van.c2f1e3b4.glb",
     "triangles": 11640,
-    "bytes": 111944,
+    "bytes": 111980,
     "headlamps": [
       [0.585, 0.07, 1.79],
       [-0.585, 0.07, 1.79]
@@ -77,9 +77,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "pickup": {
-    "url": "/models/cars/pickup.8b0f59d8.glb",
+    "url": "/models/cars/pickup.6db1637b.glb",
     "triangles": 11838,
-    "bytes": 111504,
+    "bytes": 111416,
     "headlamps": [
       [0.659, 0.169, 1.77],
       [-0.659, 0.169, 1.77]

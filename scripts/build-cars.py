@@ -745,12 +745,15 @@ def arch_cutters(collection):
     return cutters
 
 
-def arch_lip(part, z, width, x_in, x_out, mat, a0=6, a1=174, seg=32, bevel=0.012):
+def arch_lip(part, z, width, x_in, x_out, mat, a0=-6, a1=186, seg=32, bevel=0.012):
     """A band round the top of an arch opening — plastic cladding or a flare lip.
 
     It runs from inside the skin at x_in to x_out, so only its outer face and
-    its edges show. The outer face is pulled in at both rims by `bevel`, which
-    gives the band a rounded section instead of a sawn-off one.
+    its edges show. Its ends reach a little below the wheel's centre, down
+    into the black sill: stopped just above it, as it was, each end left a
+    wedge of paint showing between it and the sill. The outer face is pulled
+    in at both rims by `bevel`, which gives the band a rounded section instead
+    of a sawn-off one.
     """
     r0, r1 = ARCH_R - 0.004, ARCH_R + width
     for side in (1, -1):
