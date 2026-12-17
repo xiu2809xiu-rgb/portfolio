@@ -6,7 +6,7 @@ import { makeZoneState, type ZoneState } from '@/components/drive/Zones';
 import { makeClock, type DayNight } from '@/components/drive/useDayNight';
 import { EngineAudio } from '@/components/drive/engine-audio';
 import { Hud } from '@/components/drive/Hud';
-import { SceneBoundary } from '@/components/drive/SceneBoundary';
+import { isDownloadFailure, SceneBoundary } from '@/components/drive/SceneBoundary';
 import { useFingerTap } from '@/components/drive/TouchControls';
 import { DEFAULT_VEHICLE, vehicleById } from '@/content/drive-vehicles';
 import { driveVehiclesContent } from '@/content/localized/drive-vehicles';
@@ -25,14 +25,35 @@ import { ArrowLeft, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
 import { useStillness } from '@/lib/use-stillness';
 import { cn } from '@/lib/utils';
 
+/**
+ * Runs `load` again if it fails, after each of `waits` in turn.
+ *
+ * For the scene's download. A failed request is retried once by the bundler's
+ * own loader, straight away, which does not ride out a connection that drops
+ * for a second. And once the scene's import has failed it stays failed: the
+ * component that loads it is built once, so neither Start again nor leaving
+ * and coming back can try again — only a reload can.
+ */
+function withRetries<T>(load: () => Promise<T>, waits: readonly number[] = [1000, 3000]): Promise<T> {
+  return load().catch((error: unknown) => {
+    const [wait, ...rest] = waits;
+    if (wait === undefined) throw error;
+    return new Promise<void>((resolve) => setTimeout(resolve, wait)).then(() => withRetries(load, rest));
+  });
+}
+
 /*
   ssr:false is not optional here. Rapier is a WebAssembly module and three needs a
   WebGL context; both explode on the server. The loading state is what a visitor
   looks at while roughly a megabyte of physics engine arrives, when Start is
   pressed before the prefetch below has brought it in.
+
+  The import stays written inside the call, retries and all: that is where the
+  bundler looks for it, to load the scene's files the way the prefetch below
+  does and to leave the scene out of the server's build.
 */
 const DriveScene = dynamic(
-  () => import('@/components/drive/DriveScene').then((m) => m.DriveScene),
+  () => withRetries(() => import('@/components/drive/DriveScene')).then((m) => m.DriveScene),
   {
     ssr: false,
     loading: () => <SceneLoading />,
@@ -129,6 +150,8 @@ export function DriveClient() {
   const [soundOn, setSoundOn] = useState(true);
   const qualityId = useQuality();
   const [lost, setLost] = useState(false);
+  /* Whether losing the context dropped the tier, which the panel then says; at the bottom tier it cannot. */
+  const [steppedDown, setSteppedDown] = useState(false);
   /* Bumped to build a fresh Canvas — and with it a fresh GL context. */
   const [sceneKey, setSceneKey] = useState(0);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -155,6 +178,7 @@ export function DriveClient() {
     setLost(true);
     const next = stepDown(qualityId);
     if (next) setQuality(next);
+    setSteppedDown(next !== null);
   }, [qualityId]);
 
   const restart = useCallback(() => {
@@ -280,15 +304,24 @@ export function DriveClient() {
         <>
           <SceneBoundary
             key={sceneKey}
-            fallback={(reset) => (
-              <ContextLostPanel
-                qualityName={t.quality[qualityId].name}
-                onRestart={() => {
-                  reset();
-                  restart();
-                }}
-              />
-            )}
+            /*
+              A scene that never downloaded is not a graphics problem, and
+              starting again cannot fetch it — see withRetries. Anything else
+              the scene throws gets the restart, with nothing turned down.
+            */
+            fallback={(reset, error) =>
+              isDownloadFailure(error) ? (
+                <DownloadFailedPanel />
+              ) : (
+                <ContextLostPanel
+                  turnedDownTo={null}
+                  onRestart={() => {
+                    reset();
+                    restart();
+                  }}
+                />
+              )
+            }
           >
             <DriveScene
               handle={handle}
@@ -302,7 +335,10 @@ export function DriveClient() {
           </SceneBoundary>
           {lost ? null : <Hud handle={handle} clockRef={clockRef} zoneRef={zoneRef} />}
           {lost ? (
-            <ContextLostPanel qualityName={t.quality[qualityId].name} onRestart={restart} />
+            <ContextLostPanel
+              turnedDownTo={steppedDown ? t.quality[qualityId].name : null}
+              onRestart={restart}
+            />
           ) : null}
         </>
       ) : (
@@ -612,36 +648,84 @@ function ReducedMotionNotice() {
  * happened or what to do. This says both, in one sentence, and has already
  * dropped the graphics tier by the time it appears — so the restart button is a
  * real fix rather than an invitation to hit the same wall again.
+ *
+ * `turnedDownTo` names the tier it dropped to, and is null when nothing was
+ * dropped — already at the bottom tier, or the scene failed some other way —
+ * so the panel never claims a change that did not happen.
  */
 function ContextLostPanel({
-  qualityName,
+  turnedDownTo,
   onRestart,
 }: {
-  qualityName: string;
+  turnedDownTo: string | null;
   onRestart: () => void;
+}) {
+  const t = useT(driveDict);
+  return (
+    <FailurePanel
+      heading={t.contextLost.heading}
+      action={
+        <button type="button" onClick={onRestart} className={PANEL_ACTION}>
+          {t.contextLost.restart}
+        </button>
+      }
+    >
+      <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{t.contextLost.cause}</p>
+      {turnedDownTo ? (
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          {t.contextLost.turnedDown(turnedDownTo, (tier) => (
+            <span className="text-lime">{tier}</span>
+          ))}
+        </p>
+      ) : null}
+    </FailurePanel>
+  );
+}
+
+/**
+ * When the scene's code did not arrive: a dropped connection, or files that
+ * are no longer there. It is not the graphics, and starting again cannot help,
+ * because a failed import stays failed until the page loads again — so this
+ * offers the reload.
+ */
+function DownloadFailedPanel() {
+  const t = useT(driveDict);
+  return (
+    <FailurePanel
+      heading={t.downloadFailed.heading}
+      action={
+        <button type="button" onClick={() => window.location.reload()} className={PANEL_ACTION}>
+          {t.downloadFailed.reload}
+        </button>
+      }
+    >
+      <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{t.downloadFailed.body}</p>
+    </FailurePanel>
+  );
+}
+
+const PANEL_ACTION =
+  'rounded-full bg-lime px-6 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5';
+
+/** The layout both panels share: a warning, what happened, one way forward and the way back. */
+function FailurePanel({
+  heading,
+  action,
+  children,
+}: {
+  heading: string;
+  action: React.ReactNode;
+  children: React.ReactNode;
 }) {
   const t = useT(driveDict);
   return (
     <div className="absolute inset-0 z-40 grid place-items-center bg-[#04060a] px-6">
       <div className="max-w-md text-center">
         <TriangleAlert className="mx-auto size-7 text-lime" />
-        <h2 className="mt-5 font-heading text-2xl font-extrabold tracking-tight">
-          {t.contextLost.heading}
-        </h2>
-        <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{t.contextLost.cause}</p>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          {t.contextLost.turnedDown(qualityName, (tier) => (
-            <span className="text-lime">{tier}</span>
-          ))}
-        </p>
+        <h2 className="mt-5 font-heading text-2xl font-extrabold tracking-tight">{heading}</h2>
+        {children}
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={onRestart}
-            className="rounded-full bg-lime px-6 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5"
-          >
-            {t.contextLost.restart}
-          </button>
+          {action}
           <Link
             href="/"
             className="rounded-full border border-hairline px-6 py-3 font-mono text-xs uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground"

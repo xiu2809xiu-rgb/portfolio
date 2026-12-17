@@ -12,17 +12,20 @@ import { Component, type ReactNode } from 'react';
  * at its source, but the class of bug is not one a visitor should ever meet as a
  * stack trace over the page.
  *
+ * The fallback is handed what was thrown, because one failure needs saying
+ * differently: the scene's files not arriving at all (see isDownloadFailure).
+ *
  * A class component because that is still the only way to implement a React
  * error boundary; there is no hook equivalent.
  */
 export class SceneBoundary extends Component<
-  { children: ReactNode; fallback: (reset: () => void) => ReactNode },
-  { failed: boolean }
+  { children: ReactNode; fallback: (reset: () => void, error: unknown) => ReactNode },
+  { failed: boolean; error: unknown }
 > {
-  state = { failed: false };
+  state = { failed: false, error: null as unknown };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error };
   }
 
   componentDidCatch(error: unknown) {
@@ -31,10 +34,19 @@ export class SceneBoundary extends Component<
     console.error('drive: scene failed', error);
   }
 
-  reset = () => this.setState({ failed: false });
+  reset = () => this.setState({ failed: false, error: null });
 
   render() {
-    if (this.state.failed) return this.props.fallback(this.reset);
+    if (this.state.failed) return this.props.fallback(this.reset, this.state.error);
     return this.props.children;
   }
+}
+
+/**
+ * Whether the scene failed because its code never arrived: the connection
+ * dropped, or the files are gone. The bundler names that error the same way
+ * whichever file it was.
+ */
+export function isDownloadFailure(error: unknown): boolean {
+  return error instanceof Error && error.name === 'ChunkLoadError';
 }

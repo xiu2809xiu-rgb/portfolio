@@ -131,6 +131,13 @@ const en = {
     ),
     restart: 'Start again',
   },
+
+  /** When the scene's code fails to download after Start. Only a reload fetches it again. */
+  downloadFailed: {
+    heading: 'The scene did not finish downloading',
+    body: 'Part of it never arrived, so it cannot start. Reloading the page fetches it again.',
+    reload: 'Reload the page',
+  },
 };
 
 const zh: typeof en = {
@@ -223,6 +230,12 @@ const zh: typeof en = {
       '浏览器刚刚丢掉了 3D 上下文——向 GPU 要的比它有的还多，就会这样。什么都没坏，什么也没丢，只是没法从这里接着开了。',
     turnedDown: (tier, accent) => <>画质已降到“{accent(tier)}”档，再来一次应该撑得住。</>,
     restart: '重新开始',
+  },
+
+  downloadFailed: {
+    heading: '场景没下载完',
+    body: '有一部分没下载下来，所以开不起来。刷新页面会重新下载。',
+    reload: '刷新页面',
   },
 };
 
