@@ -237,6 +237,10 @@ export function TouchControls({ speed }: { speed: ReactNode }) {
  * — it sits below them, not beside. That gap is off-centre (two icons on one
  * side, the wider clock on the other), so the card moves 2.5rem right to sit
  * in the middle of the screen instead, which is what keeps a wide card on it.
+ *
+ * Below 320px of height there is no room for it at all: it reached down past
+ * the round buttons and under the pedals, its words hidden behind them. The
+ * start card lists the same four lines.
  */
 export function TouchHints({ visible }: { visible: boolean }) {
   const t = useT(driveDict);
@@ -245,6 +249,7 @@ export function TouchHints({ visible }: { visible: boolean }) {
       className={cn(
         'rounded-2xl border border-white/10 bg-black/50 p-4 backdrop-blur transition-opacity duration-700',
         '[@media(max-height:500px)]:w-max [@media(max-height:500px)]:max-w-[calc(100vw-1.5rem)] [@media(max-height:500px)]:translate-x-10 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:py-2.5',
+        '[@media(max-height:319px)]:hidden',
         visible ? 'opacity-100' : 'opacity-0',
       )}
     >

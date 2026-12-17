@@ -34,10 +34,14 @@ const NEXT_PANEL =
 const NEEDLE =
   'grid size-9 shrink-0 place-items-center rounded-full border border-lime/40 bg-lime/10 text-lime [@media(max-width:767px),(max-height:500px)]:size-8';
 
-/** The clock: a panel on a large screen, a single 44px pill on a small one. */
+/**
+ * The clock: a panel on a large screen, a single 44px pill on a small one.
+ * The pill gives up width below about 300px across, where at full width it
+ * covered part of the mute button beside the way back.
+ */
 const CLOCK_PANEL = cn(
   'absolute right-[max(1.5rem,env(safe-area-inset-right))] top-[max(1.25rem,env(safe-area-inset-top))] z-30 w-52 rounded-2xl border border-white/10 bg-black/45 p-3 backdrop-blur',
-  '[@media(max-width:767px),(max-height:500px)]:right-[max(.75rem,env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:flex [@media(max-width:767px),(max-height:500px)]:h-11 [@media(max-width:767px),(max-height:500px)]:w-44 [@media(max-width:767px),(max-height:500px)]:items-center [@media(max-width:767px),(max-height:500px)]:gap-3 [@media(max-width:767px),(max-height:500px)]:rounded-full [@media(max-width:767px),(max-height:500px)]:px-4 [@media(max-width:767px),(max-height:500px)]:py-0',
+  '[@media(max-width:767px),(max-height:500px)]:right-[max(.75rem,env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:flex [@media(max-width:767px),(max-height:500px)]:h-11 [@media(max-width:767px),(max-height:500px)]:w-[min(11rem,calc(100vw-8rem))] [@media(max-width:767px),(max-height:500px)]:items-center [@media(max-width:767px),(max-height:500px)]:gap-3 [@media(max-width:767px),(max-height:500px)]:rounded-full [@media(max-width:767px),(max-height:500px)]:px-4 [@media(max-width:767px),(max-height:500px)]:py-0',
 );
 
 const CLOCK_DIGITS =
