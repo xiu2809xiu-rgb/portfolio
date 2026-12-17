@@ -18,6 +18,7 @@
     "shots": "node scripts/shoot.mjs",
     "badge:generate": "node scripts/generate-badge.mjs",
     "lanyard:optimize": "node scripts/optimize-lanyard-card.mjs",
+    "cars:build": "node scripts/build-cars.mjs",
     "smartrecap:capture": "node scripts/capture-smartrecap.mjs"
   },
   "dependencies": {

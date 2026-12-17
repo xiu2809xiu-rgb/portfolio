@@ -22,7 +22,10 @@ converted on the way in and the glTF exporter converts them back.
 What the bodies have to fit is fixed by the physics in Car.tsx and is not
 negotiable here: wheels of radius 0.34 on a 0.86 half-track at z = +/-1.22,
 sitting at y = -0.50 when the springs are at rest, and a collider of
-0.78 x 0.30 x 1.70 half-extents that the skin must stay outside of.
+0.78 x 0.30 x 1.70 half-extents. Every skin covers the collider's length and
+width with room to spare. Its top, 0.30 up, is covered by every closed body;
+the roadster's deck and the pickup's bed floor sit below it, as the box bodies'
+did, so the collider stands a little proud of those two where you cannot see.
 
 Material slots are by name, because the page replaces every material at load
 time with its own: paint, trim and glass take each car's colours from
@@ -78,11 +81,6 @@ def clamp(v, a, b):
 
 def lerp(a, b, t):
     return a + (b - a) * t
-
-
-def smoothstep(e0, e1, x):
-    t = clamp((x - e0) / (e1 - e0), 0.0, 1.0)
-    return t * t * (3 - 2 * t)
 
 
 def bump(z, centre, half):
@@ -450,6 +448,10 @@ def torus(part, frame, R, r, seg_major, seg_minor, mat, arc=2 * math.pi):
 # in along the tumblehome to the top edge, and across the crowned top to the
 # centreline. A fixed number of points per span keeps the rows of every section
 # in step, which is what lets them be joined into one skin.
+#
+# Counting from the floor centre, the rows are: 0-1 bottom, 2-4 sill, 5-7 door,
+# 8-9 shoulder, 10-11 flank, 12-14 edge, 15-18 top, 19 the centreline. Shut
+# lines and stripes address the skin by these numbers.
 
 LOWER_SPANS = (
     # label, points
@@ -461,7 +463,6 @@ LOWER_SPANS = (
     ('edge', 3),
     ('top', 4),
 )
-LOWER_HALF = sum(n for _, n in LOWER_SPANS) + 1
 
 
 def _corner(prev, p, nxt, r):
@@ -495,19 +496,21 @@ def lower_half(s):
         ctrl = (b3[0] * 0.5, (b3[1] + s['ytc']) * 0.5)
 
     pts, labels = [], []
+    count = dict(LOWER_SPANS)
 
-    def run(label, n, fn):
+    def run(label, fn):
+        n = count[label]
         for i in range(n):
             pts.append(fn(i / n))
             labels.append(label)
 
-    run('bottom', 2, lambda t: (lerp(p0[0], a1[0], t), lerp(p0[1], a1[1], t)))
-    run('sill', 3, lambda t: quad_bezier(a1, p1, b1, t))
-    run('door', 3, lambda t: (lerp(b1[0], a2[0], t), lerp(b1[1], a2[1], t)))
-    run('shoulder', 2, lambda t: quad_bezier(a2, p2, b2, t))
-    run('flank', 2, lambda t: (lerp(b2[0], a3[0], t), lerp(b2[1], a3[1], t)))
-    run('edge', 3, lambda t: quad_bezier(a3, p3, b3, t))
-    run('top', 4, lambda t: quad_bezier(b3, ctrl, p4, t))
+    run('bottom', lambda t: (lerp(p0[0], a1[0], t), lerp(p0[1], a1[1], t)))
+    run('sill', lambda t: quad_bezier(a1, p1, b1, t))
+    run('door', lambda t: (lerp(b1[0], a2[0], t), lerp(b1[1], a2[1], t)))
+    run('shoulder', lambda t: quad_bezier(a2, p2, b2, t))
+    run('flank', lambda t: (lerp(b2[0], a3[0], t), lerp(b2[1], a3[1], t)))
+    run('edge', lambda t: quad_bezier(a3, p3, b3, t))
+    run('top', lambda t: quad_bezier(b3, ctrl, p4, t))
     pts.append(p4)
     labels.append('top')
     return pts, labels
@@ -622,17 +625,6 @@ def strip_along(part, half_fn, track, row, z0, z1, width, lift, mat, steps=None,
         for i in range(steps):
             q = [a[i], a[i + 1], b[i + 1], b[i]]
             part.f(q if side < 0 else list(reversed(q)), mat)
-
-
-def surface_point(half_fn, track, z, row, side=1):
-    """A point on the skin, by length position and fractional half-row."""
-    pts, _ = half_fn(track.at(z))
-    j = int(row)
-    f = row - j
-    j2 = min(j + 1, len(pts) - 1)
-    x = lerp(pts[j][0], pts[j2][0], f)
-    y = lerp(pts[j][1], pts[j2][1], f)
-    return (side * x, y, z)
 
 
 def top_y(track, z, x):
@@ -916,10 +908,6 @@ def cabin(name, track, zs, mat_of_label, collection, cap_front='paint', cap_rear
 
     loft(part, loops, mat_of, cap0=cap_rear, cap1=cap_front)
     return realise(part, collection, closed=True)
-
-
-def flare(w_base, amount, z, half=0.66):
-    return w_base + amount * sum(bump(z, a, half) for a in AXLES)
 
 
 # ── Export ───────────────────────────────────────────────────────────────────

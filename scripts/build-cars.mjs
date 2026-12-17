@@ -1,7 +1,7 @@
 /**
  * Builds the /drive car bodies, from the Blender script to the files the page loads.
  *
- *   node scripts/build-cars.mjs [--only hatch] [--blender <path to blender.exe>]
+ *   npm run cars:build -- [--only hatch] [--blender <path to blender.exe>]
  *
  * 1. Runs scripts/build-cars.py in Blender, headless. It models each body and
  *    exports one raw GLB per body, plus the lamp positions, into .tmp-cars/.
