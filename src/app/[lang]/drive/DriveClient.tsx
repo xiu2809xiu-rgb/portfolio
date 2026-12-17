@@ -27,7 +27,8 @@ import { cn } from '@/lib/utils';
 /*
   ssr:false is not optional here. Rapier is a WebAssembly module and three needs a
   WebGL context; both explode on the server. The loading state is what a visitor
-  looks at while roughly a megabyte of physics engine arrives.
+  looks at while roughly a megabyte of physics engine arrives, when Start is
+  pressed before the prefetch below has brought it in.
 */
 const DriveScene = dynamic(
   () => import('@/components/drive/DriveScene').then((m) => m.DriveScene),
@@ -36,6 +37,27 @@ const DriveScene = dynamic(
     loading: () => <SceneLoading />,
   },
 );
+
+/*
+  The same import again, for the prefetch in DriveClient: rendered, this fetches
+  and runs the scene's code, then draws nothing. It goes through next/dynamic
+  like the scene, so it loads the very same files. A bare import() of the same
+  module does not: it gets a loader of its own, with one file the scene's does
+  not use, and the server build bundles the whole scene for it. It never fails:
+  a prefetch that cannot load only loses its head start, and Start tries again.
+*/
+const ScenePrefetch = dynamic(
+  () =>
+    import('@/components/drive/DriveScene').then(
+      () => Nothing,
+      () => Nothing,
+    ),
+  { ssr: false },
+);
+
+function Nothing() {
+  return null;
+}
 
 /*
   "A small screen", below, is one narrower than 768px or 500px tall or less —
@@ -175,6 +197,32 @@ export function DriveClient() {
     });
   }, [audio]);
 
+  /*
+    Fetch the scene while the start card is being read, so that Start only has
+    to build it. The scene no longer comes with the card, and without this
+    Start would first have to download over a megabyte: Rapier, three, React
+    Three Fiber. It waits for an idle moment, so it never competes with the
+    card becoming usable, and then mounts ScenePrefetch, which loads exactly
+    the files Start will.
+
+    Not for reduced-motion visitors, who only see the notice, nor when the
+    browser asks to save data. Pages that prefetch this route from the header
+    never run it: it starts only once this page is open.
+  */
+  const [prefetch, setPrefetch] = useState(false);
+  useEffect(() => {
+    if (reduced || started || prefetch) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (connection?.saveData) return;
+    const warm = () => setPrefetch(true);
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(warm, 1000);
+    return () => window.clearTimeout(id);
+  }, [reduced, started, prefetch]);
+
   if (reduced) return <ReducedMotionNotice />;
 
   return (
@@ -275,6 +323,9 @@ export function DriveClient() {
           <span className={CORNER_ICON_LABEL}>{soundOn ? t.sound.on : t.sound.muted}</span>
         </button>
       ) : null}
+
+      {/* Draws nothing; see the prefetch above. */}
+      {prefetch && !started ? <ScenePrefetch /> : null}
     </div>
   );
 }
