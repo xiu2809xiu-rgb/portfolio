@@ -91,7 +91,7 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       metalness: 0.5,
       roughness: 0.12,
       emissive: '#eaffd0',
-      emissiveIntensity: 0.4,
+      emissiveIntensity: 0.04,
       toneMapped: false,
     }),
     taillamp: new THREE.MeshStandardMaterial({
@@ -226,7 +226,9 @@ export function CarBody({
       beam.intensity = dark * 90;
       beam.visible = dark > 0.08;
     }
-    materials.headlamp.emissiveIntensity = 0.4 + dark * 3.2;
+    /* All but off by day. Lit at 0.4 the whole lens glowed one flat colour, a
+       sticker over the lamp; unlit, it shows what it reflects. */
+    materials.headlamp.emissiveIntensity = 0.04 + dark * 3.4;
 
     /*
       Tail lamps carry information rather than being a constant red rectangle:
