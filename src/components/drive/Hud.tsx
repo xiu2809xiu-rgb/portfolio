@@ -392,6 +392,13 @@ export function Hud({
  * a phone held upright it ends well above the car. On its side the blurb gives
  * way and the panel is one row.
  *
+ * The kicker and the name wrap to a second line rather than being cut, which
+ * on most phones, and on a tablet where the column between the corner buttons
+ * and the clock is narrow, they otherwise were. The panel keeps to that
+ * column even on its side: wider, it reached over the round buttons. There
+ * the kicker is set a little tighter instead, so that on the smallest phone
+ * every one fits in two lines.
+ *
  * Open answers a tap from a second finger too, with a thumb still on the
  * steering or a pedal: see useFingerTap. A long press keeps the link's own
  * menu, which the rest of the drive turns off, so a chapter can be opened in
@@ -410,10 +417,10 @@ function TouchChapter({ here }: { here: District }) {
       )}
     >
       <div className="min-w-0">
-        <p className="truncate font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime">
+        <p className="line-clamp-2 font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime [@media(max-height:500px)]:tracking-[0.15em]">
           {here.kicker}
         </p>
-        <h2 className="mt-1 truncate font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base">
+        <h2 className="mt-1 line-clamp-2 font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base">
           {here.name}
         </h2>
       </div>
