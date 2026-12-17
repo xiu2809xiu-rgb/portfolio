@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { Vehicle } from '@/content/drive-vehicles';
-import type { CarHandle } from './Car';
+import type { CarHandle } from './car-handle';
 import { clockLabel, type DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
-import { VIEWS } from './FollowCamera';
+import { VIEWS } from './views';
 
 /** Matches the index of 'Cockpit' in the camera's view list. */
 const COCKPIT_VIEW = VIEWS.indexOf('Cockpit');

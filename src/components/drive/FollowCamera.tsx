@@ -4,12 +4,12 @@ import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { vehicleById } from '@/content/drive-vehicles';
-import { liveBody, type CarHandle } from './Car';
+import { liveBody, type CarHandle } from './car-handle';
 import type { DriveInputRef } from './useDriveControls';
+import { COCKPIT_VIEW, VIEWS } from './views';
 
-/** Cycled by V, in this order. */
-export const VIEWS = ['Chase', 'Cockpit', 'Front'] as const;
-export type ViewName = (typeof VIEWS)[number];
+/* The views live in a leaf module; still importable from here. */
+export { VIEWS, type ViewName } from './views';
 
 const CHASE = { behind: 8.5, height: 3.6, lookAhead: 4 };
 const FRONT = { ahead: 9.5, height: 2.2 };
@@ -80,7 +80,7 @@ export function FollowCamera({
     const switched = view !== lastView.current;
     lastView.current = view;
 
-    if (view === 1) {
+    if (view === COCKPIT_VIEW) {
       /* ── Cockpit ── */
       const vehicle = vehicleById(vehicleId);
       eye.current
@@ -135,7 +135,7 @@ export function FollowCamera({
       what makes 60kph feel faster than 30 rather than merely be faster.
     */
     if (camera instanceof THREE.PerspectiveCamera) {
-      const base = view === 1 ? 68 : 55;
+      const base = view === COCKPIT_VIEW ? 68 : 55;
       const wanted = base + Math.min(speed / 12, 7);
       if (Math.abs(camera.fov - wanted) > 0.01) {
         camera.fov += (wanted - camera.fov) * (1 - Math.exp(-4 * delta));
