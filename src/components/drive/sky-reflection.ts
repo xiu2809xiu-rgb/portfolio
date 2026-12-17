@@ -23,13 +23,14 @@ import { daylightAt, elevationAt, paletteAt, START_AT, type DayNight } from './u
  * which left a grey-lavender sheen on a dark orange bonnet. The painting now
  * follows the clock instead, and is painted again as the day moves on.
  *
- * After dark it is a moonlit sky. The world's own night light is a dim blue
+ * After dark it is a moonlit night. The world's own night light is a dim blue
  * from above, and away from the street lamps nothing else, which leaves a car
  * next to nothing to show: painted from the night palette, all but black, the
  * white pickup came out black on the black road, (2,8,14) from the side. So
  * after dark the sky the car reflects is lighter than the one overhead, a
- * cool grey brightest along the horizon, enough for each body's shape and
- * colour to read; and as it stands for no lamp, nothing in it is warm.
+ * grey brightest along the horizon, over ground with moonlight's cool cast,
+ * enough for each body's shape and colour to read; and as it stands for no
+ * lamp, nothing in it is warm.
  */
 
 /* 256 across prefilters to cube faces of 64 texels, a little under 1.4
@@ -159,8 +160,9 @@ function paintState(step: number): Paint {
 /** Ground, as reflected: sunlit and neutral. A green one tinted the chrome olive. */
 const GROUND_DAY = new THREE.Color('#6b6862');
 const DEEP_DAY = new THREE.Color('#2f2d2a');
-const GROUND_NIGHT = new THREE.Color('#181714');
-const DEEP_NIGHT = new THREE.Color('#080808');
+/* By moonlight, and cool: see MOON_HORIZON. */
+const GROUND_NIGHT = new THREE.Color('#2a323e');
+const DEEP_NIGHT = new THREE.Color('#0c0e12');
 const TREES_DAY = new THREE.Color('#1b231f');
 const TREES_NIGHT = new THREE.Color('#020304');
 const BLOCKS_DAY = new THREE.Color('#1a1f27');
@@ -170,13 +172,18 @@ const BLOCKS_NIGHT = new THREE.Color('#030405');
  * The sky by moonlight, at the horizon and overhead: what lights a car after
  * dark away from the street lamps. A body's flanks face the horizon, so the
  * horizon is the brighter of the two, and that is where a side shows its
- * shape. Cool, but only a little: the old reflection's bluer sky put that
- * lavender sheen on the orange roadster. Under a grey one the white pickup
- * came out no lighter than the orange car, because the tone curve takes the
- * most from dark colours that are nearest grey.
+ * shape.
+ *
+ * Grey, while the night ground under it is cool. A bonnet, a roof and the
+ * roadster's deck mirror the sky, and a blue one, as the old reflection's
+ * was, puts a lavender sheen on orange paint. But a white car needs some
+ * blue to read pale at night: under grey light the tone curve, which takes
+ * the most from dark colours nearest grey, left the white pickup no lighter
+ * than the orange car. A car's flanks see as much ground as sky, and its
+ * bonnet and roof none, so the cool cast goes there.
  */
-const MOON_HORIZON = new THREE.Color('#5e6c80');
-const MOON_ZENITH = new THREE.Color('#2c323c');
+const MOON_HORIZON = new THREE.Color('#5a5e64');
+const MOON_ZENITH = new THREE.Color('#2e2e30');
 
 /**
  * The glow low over the horizon while the sun is just down, for the trees to
