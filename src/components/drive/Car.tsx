@@ -11,6 +11,7 @@ import {
   type RapierRigidBody,
 } from '@react-three/rapier';
 import { vehicleById, type Vehicle } from '@/content/drive-vehicles';
+import { CarBody } from './CarBody';
 import { Cockpit } from './Cockpit';
 import type { DriveInputRef } from './useDriveControls';
 import type { DayNight } from './useDayNight';
@@ -40,8 +41,8 @@ const MASS = 400;
 const GRAVITY = 9.81;
 const CORNER_LOAD = (MASS * GRAVITY) / 4;
 
-const CHASSIS = { halfWidth: 0.78, halfHeight: 0.3, halfLength: 1.7 };
-const WHEEL = { radius: 0.34, halfTrack: 0.86, front: 1.22, back: -1.22, mount: -0.16 };
+export const CHASSIS = { halfWidth: 0.78, halfHeight: 0.3, halfLength: 1.7 };
+export const WHEEL = { radius: 0.34, halfTrack: 0.86, front: 1.22, back: -1.22, mount: -0.16 };
 
 const REST_LENGTH = 0.45;
 /** Static compression lands at CORNER_LOAD / STIFFNESS = 0.11m, a quarter of travel. */
@@ -447,7 +448,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId }: CarP
         restitution={0.05}
       />
 
-      <CarBody clock={clock} vehicle={vehicle} input={input} />
+      <CarBody key={vehicle.id} clock={clock} vehicle={vehicle} input={input} />
       <Cockpit vehicle={vehicle} input={input} handle={handle} clock={clock} />
 
       {[0, 1, 2, 3].map((i) => (
@@ -469,260 +470,6 @@ function respawn(body: RapierRigidBody, spawn: [number, number, number]) {
   body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
   body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-}
-
-/**
- * The shell.
- *
- * Built from primitives and driven entirely by a `Vehicle` record, so adding a
- * body style is a data change rather than a component. Nothing in here reaches
- * the suspension: the collider, the wheel mounts and the spring rates are the
- * same whichever body is on top, which is why the picker can promise they all
- * drive identically and mean it.
- *
- * The hull is deliberately larger than the physics chassis and extends below
- * it. The suspension holds the collider about half a metre clear of the road at
- * rest, so a body that stopped at the collider's own underside left the car
- * visibly hovering with daylight under the sills.
- */
-function CarBody({
-  clock,
-  vehicle,
-  input,
-}: {
-  clock?: React.RefObject<DayNight>;
-  vehicle: Vehicle;
-  input: DriveInputRef;
-}) {
-  const { halfLength: l } = CHASSIS;
-  const beams = useRef<THREE.SpotLight[]>([]);
-  const lenses = useRef<THREE.MeshStandardMaterial[]>([]);
-  const aims = useRef<THREE.Object3D[]>([]);
-  const brakeLamps = useRef<THREE.MeshStandardMaterial[]>([]);
-  const reverseLamps = useRef<THREE.MeshStandardMaterial[]>([]);
-
-  /*
-    A SpotLight aims at its `target`, which is a separate object three.js expects
-    to find in the scene — and `target-position` sets that object's position in
-    WORLD space. Left like that the beam pointed at a fixed patch of ground and
-    stayed there while the car drove away from it. Parenting each target inside
-    the car group and assigning it here means the beam turns with the car.
-  */
-  useEffect(() => {
-    beams.current.forEach((beam, i) => {
-      const aim = aims.current[i];
-      if (beam && aim) beam.target = aim;
-    });
-  }, []);
-
-  /*
-    Mutating lights in the frame loop, which the React Compiler reads as
-    render-phase mutation. It is not: this is the render loop, and routing a
-    headlight's intensity through state would re-render the car sixty times a
-    second.
-  */
-  /* eslint-disable react-hooks/immutability */
-  useFrame(() => {
-    /*
-      Headlights follow the same daylight curve as the street lamps rather than a
-      separate switch, so they come up through dusk instead of snapping on. Two
-      spot lights are cheap; two shadow-casting spot lights are not, so they do
-      not cast.
-    */
-    const dark = clock?.current ? 1 - clock.current.daylight : 0;
-    for (const beam of beams.current) {
-      if (!beam) continue;
-      beam.intensity = dark * 90;
-      beam.visible = dark > 0.08;
-    }
-    for (const lens of lenses.current) {
-      if (lens) lens.emissiveIntensity = 0.4 + dark * 3.2;
-    }
-
-    /* Tail lamps carry information rather than being a constant red rectangle:
-       bright under braking, and a white lamp when the throttle is in reverse. */
-    const control = input.current;
-    const braking = control.brake || control.throttle < -0.05;
-    for (const lamp of brakeLamps.current) {
-      if (lamp) lamp.emissiveIntensity = braking ? 5.2 : 0.7 + dark * 1.4;
-    }
-    for (const lamp of reverseLamps.current) {
-      if (lamp) lamp.emissiveIntensity = control.throttle < -0.05 ? 4 : 0.04;
-    }
-  });
-  /* eslint-enable react-hooks/immutability */
-
-  const { hull, cabin, bed } = vehicle;
-  /* Lamps sit at the hull's own corners, so they move with the body style. */
-  const lampX = hull.w * 0.58;
-
-  return (
-    <group>
-      {/* Hull */}
-      <mesh position={[0, hull.y, hull.z]} castShadow receiveShadow>
-        <boxGeometry args={[hull.w * 2, hull.h * 2, hull.l * 2]} />
-        <meshPhysicalMaterial
-          color={vehicle.paint}
-          metalness={0.35}
-          roughness={0.32}
-          /* Car paint is a pigment coat under a clear lacquer, and that second
-             specular lobe is most of why a car reads as a car rather than as a
-             painted box. Confirmed present on MeshPhysicalMaterial at 0.185. */
-          clearcoat={0.85}
-          clearcoatRoughness={0.12}
-        />
-      </mesh>
-
-      {/* Wheel arches, so the tyres do not appear to pass through the sills. */}
-      {[
-        [WHEEL.halfTrack, WHEEL.front],
-        [-WHEEL.halfTrack, WHEEL.front],
-        [WHEEL.halfTrack, WHEEL.back],
-        [-WHEEL.halfTrack, WHEEL.back],
-      ].map(([x, z]) => (
-        <mesh key={`arch-${x}-${z}`} position={[x * 0.86, hull.y - 0.02, z]} castShadow>
-          <boxGeometry args={[0.34, hull.h * 1.5, 0.98]} />
-          <meshPhysicalMaterial
-            color={vehicle.paint}
-            metalness={0.3}
-            roughness={0.38}
-            clearcoat={0.7}
-          />
-        </mesh>
-      ))}
-
-      {/* Greenhouse, or a low screen on an open car. */}
-      {cabin ? (
-        <>
-          <mesh position={[0, cabin.y, cabin.z]} castShadow receiveShadow>
-            <boxGeometry args={[cabin.w * 2, cabin.h * 2, cabin.l * 2]} />
-            <meshStandardMaterial color={vehicle.glass} metalness={0.4} roughness={0.18} />
-          </mesh>
-          {vehicle.roofBars
-            ? [-cabin.w * 0.6, cabin.w * 0.6].map((x) => (
-                <mesh
-                  key={`bar-${x}`}
-                  position={[x, cabin.y + cabin.h + 0.05, cabin.z]}
-                  castShadow
-                >
-                  <boxGeometry args={[0.07, 0.07, cabin.l * 1.7]} />
-                  <meshStandardMaterial color={vehicle.trim} metalness={0.7} roughness={0.35} />
-                </mesh>
-              ))
-            : null}
-        </>
-      ) : (
-        <mesh position={[0, hull.y + hull.h + 0.18, 0.35]} castShadow>
-          <boxGeometry args={[hull.w * 1.3, 0.36, 0.05]} />
-          <meshPhysicalMaterial
-            color={vehicle.glass}
-            metalness={0.1}
-            roughness={0.05}
-            transparent
-            opacity={0.55}
-          />
-        </mesh>
-      )}
-
-      {/* Load bed. */}
-      {bed ? (
-        <>
-          <mesh position={[0, bed.y - bed.h, bed.z]} castShadow receiveShadow>
-            <boxGeometry args={[bed.w * 2, 0.08, bed.l * 2]} />
-            <meshStandardMaterial color={vehicle.trim} roughness={0.75} />
-          </mesh>
-          {[
-            [bed.w, 0, 0.1, bed.l * 2],
-            [-bed.w, 0, 0.1, bed.l * 2],
-            [0, -bed.l, bed.w * 2, 0.1],
-          ].map((wall, i) => (
-            <mesh key={`bedwall-${i}`} position={[wall[0], bed.y, bed.z + wall[1]]} castShadow>
-              <boxGeometry args={[wall[2] || 0.1, bed.h * 2, wall[3] || 0.1]} />
-              <meshPhysicalMaterial color={vehicle.paint} metalness={0.3} roughness={0.4} />
-            </mesh>
-          ))}
-        </>
-      ) : null}
-
-      {/* Trim strip across the nose. */}
-      <mesh position={[0, hull.y + hull.h * 0.45, hull.l - 0.02]}>
-        <boxGeometry args={[hull.w * 1.5, 0.12, 0.06]} />
-        <meshStandardMaterial
-          color={vehicle.trim}
-          emissive={vehicle.trim}
-          emissiveIntensity={0.35}
-          metalness={0.6}
-          roughness={0.12}
-        />
-      </mesh>
-
-      {/* Headlights */}
-      {[-lampX, lampX].map((x) => (
-        <group key={`head-${x}`}>
-          <mesh position={[x, hull.y + hull.h * 0.35, l]}>
-            <boxGeometry args={[0.3, 0.16, 0.08]} />
-            <meshStandardMaterial
-              ref={(material) => {
-                if (material) lenses.current.push(material);
-              }}
-              color="#ffffff"
-              emissive="#eaffd0"
-              emissiveIntensity={0.4}
-              toneMapped={false}
-            />
-          </mesh>
-          <object3D
-            ref={(node) => {
-              if (node) aims.current.push(node);
-            }}
-            position={[x * 0.4, -1.1, l + 16]}
-          />
-          <spotLight
-            ref={(light) => {
-              if (light) beams.current.push(light);
-            }}
-            position={[x, hull.y + hull.h * 0.35, l]}
-            angle={0.5}
-            penumbra={0.6}
-            distance={34}
-            decay={1.4}
-            intensity={0}
-            color="#eaffd0"
-          />
-        </group>
-      ))}
-
-      {/* Tail lamps: brake outboard, reverse inboard. */}
-      {[-lampX, lampX].map((x) => (
-        <group key={`tail-${x}`}>
-          <mesh position={[x, hull.y + hull.h * 0.4, -l]}>
-            <boxGeometry args={[0.22, 0.14, 0.07]} />
-            <meshStandardMaterial
-              ref={(material) => {
-                if (material) brakeLamps.current.push(material);
-              }}
-              color="#ff3b3b"
-              emissive="#ff2a2a"
-              emissiveIntensity={0.7}
-              toneMapped={false}
-            />
-          </mesh>
-          <mesh position={[x * 0.52, hull.y + hull.h * 0.4, -l]}>
-            <boxGeometry args={[0.12, 0.1, 0.07]} />
-            <meshStandardMaterial
-              ref={(material) => {
-                if (material) reverseLamps.current.push(material);
-              }}
-              color="#f4f8ff"
-              emissive="#ffffff"
-              emissiveIntensity={0.04}
-              toneMapped={false}
-            />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
 }
 
 /**

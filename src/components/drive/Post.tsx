@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { BlendFunction, ToneMappingMode, VignetteTechnique } from 'postprocessing';
 import type { EffectComposer as EffectComposerImpl } from 'postprocessing';
@@ -21,18 +21,31 @@ import * as THREE from 'three';
  * highlights off naturally.
  */
 export function Post({ shot = false }: { shot?: boolean }) {
-  const composerRef = useRef<EffectComposerImpl>(null);
-
-  /* The visual harness must render through the same chain visitors see. */
-  useEffect(() => {
-    if (!shot) return;
-    const w = window as unknown as { __three?: { composer?: EffectComposerImpl } };
-    if (w.__three) w.__three.composer = composerRef.current ?? undefined;
-  }, [shot]);
+  /*
+    The visual harness must render through the same chain visitors see, so under
+    ?shot the composer is published for it. Through a callback ref, not an
+    effect: EffectComposer builds the composer in an effect of its own and only
+    hands it to the ref on the render after, so an effect here ran while the ref
+    was still empty. The harness then rendered without the composer — no tone
+    curve, and no clear either, because the composer turns the renderer's
+    autoClear off — and every view was drawn over the depth of the one before.
+  */
+  const publish = useCallback(
+    (composer: EffectComposerImpl | null) => {
+      if (!shot) return;
+      const w = window as unknown as {
+        __three?: { composer?: EffectComposerImpl };
+        __composer?: EffectComposerImpl;
+      };
+      w.__composer = composer ?? undefined;
+      if (w.__three) w.__three.composer = composer ?? undefined;
+    },
+    [shot],
+  );
 
   return (
     <EffectComposer
-      ref={composerRef}
+      ref={publish}
       multisampling={0}
       frameBufferType={THREE.HalfFloatType}
       enableNormalPass={false}

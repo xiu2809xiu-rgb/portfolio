@@ -14,16 +14,44 @@
  * — place the camera and force a synchronous render for each view, reading the
  * pixels back immediately. No driving required, and any viewpoint is reachable.
  *
- *   node scripts/_driveshot.mjs <out-dir> [tag]
+ *   node scripts/_driveshot.mjs <out-dir> [tag] [options]
+ *
+ *   --base=<url>      Server to shoot. Default http://localhost:3000.
+ *   --car=<id>        Pick a body on the start card first: hatch, van, roadster, pickup.
+ *   --set=car         Views of the car itself — chase, front, three-quarters, side,
+ *                     rear, cockpit — instead of the tour of the world.
+ *   --night           Hold the clock at midnight, for the lamps and headlights.
+ *   --gpu             Ask for the real GPU (ANGLE on Direct3D 11) rather than
+ *                     software WebGL. On a machine that has one the context is
+ *                     not lost, so the car can arm, drop onto its springs and
+ *                     settle before anything is shot: the pictures then show
+ *                     the ride height a visitor sees, not wheels hanging at full
+ *                     droop under a car still floating at the spawn point.
+ *   --channel=chrome  Use the installed Google Chrome instead of Playwright's
+ *                     own build, for when that build is not downloaded.
  */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
 
-const OUT = process.argv[2];
-const TAG = process.argv[3] || 'shot';
+const args = process.argv.slice(2);
+const positional = args.filter((a) => !a.startsWith('--'));
+const flag = (name) => {
+  const hit = args.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
+  if (!hit) return null;
+  return hit.includes('=') ? hit.slice(hit.indexOf('=') + 1) : true;
+};
 
-/** [name, camera position, look-at target] */
-const VIEWS = [
+const OUT = positional[0];
+const TAG = positional[1] || 'shot';
+const BASE = flag('base') || 'http://localhost:3000';
+const CAR = flag('car');
+const SET = flag('set') || 'world';
+const NIGHT = !!flag('night');
+const GPU = !!flag('gpu');
+const CHANNEL = flag('channel');
+
+/** [name, camera position, look-at target] in world space. */
+const WORLD_VIEWS = [
   ['chase', [0, 4.2, -18], [0, 1.2, -4]],
   ['plaza-high', [0, 34, -46], [0, 0, 6]],
   ['ring', [44, 9, -44], [8, 0, -6]],
@@ -32,14 +60,50 @@ const VIEWS = [
   ['aerial', [0, 130, -95], [0, 0, 0]],
 ];
 
-const browser = await chromium.launch({ headless: true });
+/*
+  [name, camera, look-at, fov] in the CAR's own space: +Z is the nose, +Y up.
+  Chase and front are where FollowCamera puts them (8.5 behind and 3.6 up,
+  looking 4 ahead; 9.5 ahead and 2.2 up, looking back at the body). The rest
+  are the angles a person walking round the car would judge it from. The
+  cockpit view is built from the car's own eye position, below.
+*/
+const CAR_VIEWS = [
+  ['chase', [0, 3.6, -8.5], [0, 0, 4], 55],
+  ['front', [0, 2.2, 9.5], [0, 0.4, 0], 55],
+  ['three-quarter', [4.6, 1.5, 5.4], [0, 0.05, 0.15], 40],
+  ['side', [7.2, 0.9, 0], [0, 0.05, 0], 36],
+  ['rear', [-4.4, 1.9, -5.6], [0, 0.1, -0.2], 40],
+  ['close', [2.3, 0.9, 3.1], [0.55, -0.05, 1.1], 45],
+];
+
+const launch = { headless: true };
+if (CHANNEL) launch.channel = CHANNEL;
+if (GPU) launch.args = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
+
+const browser = await chromium.launch(launch);
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
 
-await page.goto('http://localhost:3000/drive?shot', { waitUntil: 'domcontentloaded', timeout: 240000 });
+await page.goto(`${BASE}/drive?shot`, { waitUntil: 'domcontentloaded', timeout: 240000 });
 await page.waitForTimeout(2000);
+if (CAR) {
+  const names = { hatch: 'The hatch', van: 'The van', roadster: 'The roadster', pickup: 'The pickup' };
+  await page.getByRole('button', { name: names[CAR] ?? CAR, exact: true }).click();
+}
 await page.getByRole('button', { name: /start engine/i }).click();
+
+if (NIGHT) {
+  /* The HUD's time scrubber holds the clock wherever it is set, until it loses
+     focus. Setting it through the native setter is what React's onChange hears. */
+  await page.waitForSelector('input[type=range]', { timeout: 60000 });
+  await page.evaluate(() => {
+    const el = document.querySelector('input[type=range]');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    set.call(el, '0.02');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 
 /* Wait for the first real frame. */
 let alive = false;
@@ -59,33 +123,154 @@ if (!alive) {
   process.exit(1);
 }
 
-/* Grab every view inside the live window, in one page call. */
-const frames = await page.evaluate((views) => {
-  const t = window.__three;
-  const out = [];
-  for (const [name, pos, look] of views) {
-    try {
-      t.camera.position.set(pos[0], pos[1], pos[2]);
-      t.camera.lookAt(look[0], look[1], look[2]);
-      t.camera.updateMatrixWorld();
-      /* Through the composer when there is one — otherwise the capture would
-         miss bloom and the tone curve, i.e. most of what is being checked. */
-      if (t.composer) t.composer.render(0);
-      else t.gl.render(t.scene, t.camera);
-      out.push({ name, url: t.gl.domElement.toDataURL('image/png'), lost: t.gl.getContext().isContextLost() });
-    } catch (e) {
-      out.push({ name, err: String(e).slice(0, 120) });
+if (SET === 'car') {
+  /* Whatever body is being judged has to be the one on screen, not the box
+     stand-in that holds its place while the model downloads. */
+  for (let i = 0; i < 150; i += 1) {
+    const ready = await page.evaluate(() => {
+      const car = window.__three?.scene.getObjectByName('car');
+      const body = car?.getObjectByName('car-body');
+      return !body || body.userData.ready !== false;
+    });
+    if (ready) break;
+    await page.waitForTimeout(100);
+  }
+  if (GPU) {
+    /* Armed, on all four wheels, and no longer bouncing — three readings in a
+       row, because a spring passing through rest is momentarily still too. */
+    let still = 0;
+    for (let i = 0; i < 120 && still < 3; i += 1) {
+      await page.waitForTimeout(150);
+      const settled = await page.evaluate(() => {
+        const body = window.__car?.current?.body;
+        if (!body) return false;
+        const v = body.linvel();
+        return window.__car.current.grounded === 4 && Math.hypot(v.x, v.y, v.z) < 0.15;
+      });
+      still = settled ? still + 1 : 0;
     }
   }
-  const i = t.gl.info.render;
-  return { out, stats: { calls: i.calls, triangles: i.triangles, programs: t.gl.info.programs?.length } };
-}, VIEWS);
+}
+
+/*
+  One page call per batch of views, so nothing runs between placing the camera
+  and reading the pixels back. The R3F loop is not involved; the composer is
+  called directly. Returns the shots and what state the car was in.
+*/
+const shoot = (batch) =>
+  page.evaluate(
+    ({ set, worldViews, carViews, batch }) => {
+      const t = window.__three;
+      const composer = t.composer || window.__composer;
+      const THREE_Vector3 = t.camera.position.constructor;
+      const out = [];
+      const car = t.scene.getObjectByName('car');
+      const cockpit = car?.getObjectByName('cockpit');
+      const armed = !!window.__car?.current?.body;
+
+      /*
+        A car that never armed — software WebGL rarely holds the context that
+        long — is still floating at the spawn point with its wheels at full
+        droop. Shoot it at the ride height it settles to instead: the springs
+        compress by a quarter of their travel, 0.11m, so the body comes down by
+        that much and the wheels come up by it.
+      */
+      if (car && !armed && !car.userData.posed) {
+        car.userData.posed = true;
+        car.position.y -= 0.11;
+        for (const child of car.children) {
+          if (Math.abs(Math.abs(child.position.x) - 0.86) < 0.01 && Math.abs(Math.abs(child.position.z) - 1.22) < 0.01) {
+            child.position.y += 0.11;
+          }
+        }
+      }
+
+      const views = [];
+      if (set === 'car' && car) {
+        car.updateMatrixWorld(true);
+        const toWorld = (p) => new THREE_Vector3(p[0], p[1], p[2]).applyMatrix4(car.matrixWorld);
+        if (batch === 'outside') {
+          for (const [name, pos, look, fov] of carViews) {
+            views.push({ name, pos: toWorld(pos), look: toWorld(look), fov, cockpit: false });
+          }
+        } else {
+          /* The cockpit group is placed at the driver's eye, so its position is
+             the per-vehicle eye point FollowCamera uses. */
+          const eye = cockpit?.position.toArray();
+          if (eye) {
+            views.push({
+              name: 'cockpit',
+              pos: toWorld(eye),
+              look: toWorld([eye[0], eye[1] - 0.9, eye[2] + 12]),
+              fov: 68,
+              cockpit: true,
+            });
+          }
+        }
+      } else {
+        for (const [name, pos, look] of worldViews) {
+          views.push({ name, pos: new THREE_Vector3(...pos), look: new THREE_Vector3(...look), fov: null, cockpit: false });
+        }
+      }
+
+      const baseFov = t.camera.fov;
+      for (const view of views) {
+        try {
+          if (cockpit) cockpit.visible = view.cockpit;
+          t.camera.position.copy(view.pos);
+          t.camera.lookAt(view.look);
+          if (view.fov) t.camera.fov = view.fov;
+          t.camera.updateProjectionMatrix();
+          t.camera.updateMatrixWorld();
+          /* Through the composer when there is one — otherwise the capture would
+             miss bloom and the tone curve, i.e. most of what is being checked.
+             Without it, clear first: a mounted composer turns autoClear off. */
+          if (composer) composer.render(0);
+          else {
+            t.gl.setRenderTarget(null);
+            t.gl.clear();
+            t.gl.render(t.scene, t.camera);
+          }
+          out.push({ name: view.name, url: t.gl.domElement.toDataURL('image/png'), lost: t.gl.getContext().isContextLost() });
+        } catch (e) {
+          out.push({ name: view.name, err: String(e).slice(0, 120) });
+        }
+      }
+      t.camera.fov = baseFov;
+      t.camera.updateProjectionMatrix();
+      const i = t.gl.info.render;
+      return {
+        out,
+        armed,
+        composer: !!composer,
+        stats: { calls: i.calls, triangles: i.triangles, programs: t.gl.info.programs?.length },
+      };
+    },
+    { set: SET, worldViews: WORLD_VIEWS, carViews: CAR_VIEWS, batch },
+  );
+
+const frames = await shoot('outside');
+if (SET === 'car') {
+  /* The cockpit view is the one the car itself has to react to — the body
+     knows which view is selected — so select it and let a few frames run
+     before shooting from the driver's eye. */
+  await page.evaluate(() => {
+    if (window.__input) window.__input.current.view = 1;
+  });
+  await page.waitForTimeout(400);
+  const inside = await shoot('inside');
+  frames.out.push(...inside.out);
+  await page.evaluate(() => {
+    if (window.__input) window.__input.current.view = 0;
+  });
+}
 
 let saved = 0;
 for (const f of frames.out) {
   if (!f.url) { console.log('  ', f.name, 'FAILED', f.err || ''); continue; }
+  if (f.lost) console.log('  ', f.name, 'context lost while shooting');
   writeFileSync(`${OUT}/${TAG}-${f.name}.png`, Buffer.from(f.url.split(',')[1], 'base64'));
   saved += 1;
 }
-console.log(JSON.stringify({ ok: true, saved, stats: frames.stats, errors: errors.slice(0, 3) }));
+console.log(JSON.stringify({ ok: true, saved, armed: frames.armed, composer: frames.composer, stats: frames.stats, errors: errors.slice(0, 3) }));
 await browser.close();

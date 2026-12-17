@@ -1,0 +1,164 @@
+/**
+ * Builds the /drive car bodies, from the Blender script to the files the page loads.
+ *
+ *   node scripts/build-cars.mjs [--only hatch] [--blender <path to blender.exe>]
+ *
+ * 1. Runs scripts/build-cars.py in Blender, headless. It models each body and
+ *    exports one raw GLB per body, plus the lamp positions, into .tmp-cars/.
+ * 2. Optimises each GLB with gltf-transform: the passes _glbopt.mjs uses, then
+ *    meshopt compression, which the page's loader already decodes.
+ * 3. Names each file after a hash of its contents. /models/ is served as
+ *    immutable for a year (vercel.json), so a body that changes has to change
+ *    its address too, or returning visitors would keep the old car.
+ * 4. Writes src/content/drive-car-models.ts: where each body lives, what it
+ *    costs, and where its lamps are, so the headlight beams leave from the
+ *    lenses that were modelled rather than from where the old box had them.
+ *
+ * Blender is looked for at --blender, then $BLENDER, then the default Windows
+ * install path.
+ */
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dedup, flatten, join, meshopt, prune, weld } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
+
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const RAW = path.join(ROOT, '.tmp-cars');
+const OUT = path.join(ROOT, 'public', 'models', 'cars');
+const MANIFEST = path.join(ROOT, 'src', 'content', 'drive-car-models.ts');
+const ONLY = flag('only');
+const BLENDER =
+  flag('blender') ||
+  process.env.BLENDER ||
+  'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe';
+
+/** The per-body budget the page was promised. */
+const BUDGET = { triangles: 12000, bytes: 150 * 1024 };
+
+if (!existsSync(BLENDER)) {
+  console.error(`Blender not found at ${BLENDER}. Pass --blender <path> or set BLENDER.`);
+  process.exit(1);
+}
+
+mkdirSync(RAW, { recursive: true });
+mkdirSync(OUT, { recursive: true });
+
+const blenderArgs = [
+  '--background',
+  '--factory-startup',
+  '--python',
+  path.join(ROOT, 'scripts', 'build-cars.py'),
+  '--',
+  '--out',
+  RAW,
+  ...(ONLY ? ['--only', ONLY] : []),
+];
+const run = spawnSync(BLENDER, blenderArgs, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+for (const line of log.split(/\r?\n/)) {
+  if (/^built |Error|Traceback|error:/i.test(line)) console.log(`  blender: ${line}`);
+}
+if (run.status !== 0 || /Traceback/.test(log)) {
+  console.error(log.split(/\r?\n/).slice(-40).join('\n'));
+  process.exit(1);
+}
+
+const report = JSON.parse(readFileSync(path.join(RAW, 'anchors.json'), 'utf8'));
+await MeshoptEncoder.ready;
+const io = new NodeIO()
+  .registerExtensions(ALL_EXTENSIONS)
+  .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+
+/* Keep what is already in the manifest for bodies not rebuilt this run. */
+const previous = existsSync(MANIFEST)
+  ? JSON.parse(readFileSync(MANIFEST, 'utf8').match(/\/\* data \*\/([\s\S]*?)\/\* end \*\//)?.[1] ?? '{}')
+  : {};
+const models = { ...previous };
+let overBudget = false;
+
+for (const [id, info] of Object.entries(report)) {
+  const doc = await io.read(path.join(RAW, `${id}.glb`));
+  /*
+    No quantize() of its own: meshopt() quantizes as part of compressing.
+    Normals keep 10 bits rather than 8, because clear-coated paint shows its
+    reflections, and banding in a highlight is the first thing that reads as
+    cheap.
+  */
+  await doc.transform(
+    dedup(),
+    flatten(),
+    join(),
+    weld(),
+    prune(),
+    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 10 }),
+  );
+  const bytes = await io.writeBinary(doc);
+  const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 8);
+  const file = `${id}.${hash}.glb`;
+
+  for (const old of readdirSync(OUT)) {
+    if (new RegExp(`^${id}\\.[0-9a-f]{8}\\.glb$`).test(old) && old !== file) rmSync(path.join(OUT, old));
+  }
+  writeFileSync(path.join(OUT, file), bytes);
+
+  const triangles = info.triangles;
+  const over = triangles > BUDGET.triangles || bytes.byteLength > BUDGET.bytes;
+  overBudget ||= over;
+  console.log(
+    `${id.padEnd(9)} ${String(triangles).padStart(6)} triangles  ${(bytes.byteLength / 1024).toFixed(1).padStart(6)} KB  ${file}${over ? '  OVER BUDGET' : ''}`,
+  );
+
+  models[id] = {
+    url: `/models/cars/${file}`,
+    triangles,
+    bytes: bytes.byteLength,
+    ...info.anchors,
+  };
+}
+
+const round = (value) =>
+  Array.isArray(value) ? value.map(round) : typeof value === 'number' ? Math.round(value * 1000) / 1000 : value;
+/* One point per line rather than one number per line. */
+const data = JSON.stringify(round(models), null, 2).replace(
+  /\[\s*(-?[\d.e-]+),\s*(-?[\d.e-]+),\s*(-?[\d.e-]+)\s*\]/g,
+  '[$1, $2, $3]',
+);
+
+writeFileSync(
+  MANIFEST,
+  `/**
+ * Where each car body's model lives, and where its lamps are.
+ *
+ * Generated by \`node scripts/build-cars.mjs\` from scripts/build-cars.py — do
+ * not edit by hand; change the script and rebuild.
+ *
+ * Positions are in the car's own space, as in drive-vehicles.ts: +Z is the
+ * nose, +Y up. Each is the centre of a modelled lens.
+ */
+
+export type Point = readonly [number, number, number];
+
+export interface CarModel {
+  readonly url: string;
+  readonly triangles: number;
+  readonly bytes: number;
+  readonly headlamps: readonly Point[];
+  readonly taillamps: readonly Point[];
+  readonly reverse: readonly Point[];
+}
+
+export const carModels: Readonly<Record<string, CarModel>> = /* data */ ${data} /* end */;
+`,
+);
+console.log(`wrote ${path.relative(ROOT, MANIFEST)}`);
+if (overBudget) process.exit(2);

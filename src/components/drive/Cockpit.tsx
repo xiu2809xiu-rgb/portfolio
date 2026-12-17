@@ -232,7 +232,7 @@ export function Cockpit({
   const centre = -eyeX;
 
   return (
-    <group ref={group} position={[eyeX, eyeY, eyeZ]} visible={false}>
+    <group ref={group} name="cockpit" position={[eyeX, eyeY, eyeZ]} visible={false}>
       {/* Lower, layered dash. It now sits below the sightline rather than
           blocking the road with one oversized rectangular slab. */}
       <mesh position={[centre, -0.62, 0.98]} rotation={[-0.09, 0, 0]}>
