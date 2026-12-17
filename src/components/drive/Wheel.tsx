@@ -203,7 +203,7 @@ function tyreTextures(): Pick<WheelTextures, 'tyre' | 'tyreRoughness'> {
   const c = colour.getContext('2d');
   const r = rough.getContext('2d');
   const [treadFrom, treadTo] = TREAD.map((v) => v * H);
-  const rows = (from: number, to: number) => [from, to - from] as const;
+  const tread = treadTo - treadFrom;
   if (c && r) {
     /* Sidewall rubber, satin; the tread duller and a shade lighter, worn. */
     c.fillStyle = '#1c1f23';
@@ -211,9 +211,9 @@ function tyreTextures(): Pick<WheelTextures, 'tyre' | 'tyreRoughness'> {
     r.fillStyle = '#b4b4b4';
     r.fillRect(0, 0, W, H);
     c.fillStyle = '#25282c';
-    c.fillRect(0, treadFrom - 6, W, treadTo - treadFrom + 12);
+    c.fillRect(0, treadFrom - 6, W, tread + 12);
     r.fillStyle = '#ebebeb';
-    r.fillRect(0, treadFrom - 6, W, treadTo - treadFrom + 12);
+    r.fillRect(0, treadFrom - 6, W, tread + 12);
 
     /* Ribs round each sidewall, halfway out, and a raised band by the rim
        that catches the light. */
@@ -225,12 +225,12 @@ function tyreTextures(): Pick<WheelTextures, 'tyre' | 'tyreRoughness'> {
     /* Blocks across the tread and onto the shoulders, staggered row by row. */
     const blocks = 64;
     const step = W / blocks;
-    const lanes = [treadFrom - 8, treadFrom + (treadTo - treadFrom) * 0.25, treadFrom + (treadTo - treadFrom) * 0.5,
-      treadFrom + (treadTo - treadFrom) * 0.75, treadTo + 8];
+    const lanes = [treadFrom - 8, treadFrom + tread * 0.25, treadFrom + tread * 0.5, treadFrom + tread * 0.75, treadTo + 8];
     c.fillStyle = '#0d0f11';
     r.fillStyle = '#ffffff';
     for (let lane = 0; lane < lanes.length - 1; lane += 1) {
-      const [y, h] = rows(lanes[lane], lanes[lane + 1]);
+      const y = lanes[lane];
+      const h = lanes[lane + 1] - y;
       const offset = (lane % 2) * step * 0.5;
       for (let i = 0; i <= blocks; i += 1) {
         const x = i * step + offset;
@@ -319,11 +319,11 @@ export interface WheelLook {
 /*
   A wheel seen turning more than half a spoke's angle a frame is read as
   turning the other way: at 60 frames a second, 46km/h for five spokes and
-  38km/h for six. The disc fades in from a little over half that speed and
-  is in place just before it.
+  38km/h for six. This is that speed for a wheel with a single spoke; divided
+  by the count it gives the real one. The disc fades in from a little over
+  half of it and is in place just before it.
 */
-const ALIAS_KPH_PER_SPOKE = Math.PI * RADIUS * 60 * 3.6;
-const BLUR_OPACITY = 1;
+const ONE_SPOKE_ALIAS_KPH = Math.PI * RADIUS * 60 * 3.6;
 
 /**
  * The materials all four wheels share, in the car's rim colour.
@@ -398,8 +398,8 @@ export function useWheelLook(
   /* eslint-disable react-hooks/immutability */
   useFrame(() => {
     const kph = handle?.current?.speedKph ?? 0;
-    const aliasing = ALIAS_KPH_PER_SPOKE / look.spokes;
-    const opacity = BLUR_OPACITY * THREE.MathUtils.smoothstep(kph, aliasing * 0.55, aliasing * 0.95);
+    const aliasing = ONE_SPOKE_ALIAS_KPH / look.spokes;
+    const opacity = THREE.MathUtils.smoothstep(kph, aliasing * 0.55, aliasing * 0.95);
     look.blur.opacity = opacity;
     /* Not drawn at all below the speed where the spokes can be followed. */
     look.blur.visible = opacity > 0.005;
