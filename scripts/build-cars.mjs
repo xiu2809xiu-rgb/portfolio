@@ -88,7 +88,6 @@ const previous = existsSync(MANIFEST)
   ? JSON.parse(readFileSync(MANIFEST, 'utf8').match(/\/\* data \*\/([\s\S]*?)\/\* end \*\//)?.[1] ?? '{}')
   : {};
 const models = { ...previous };
-let overBudget = false;
 
 /*
   The baked ambient occlusion arrives as four 16-bit channels a vertex, one
@@ -119,8 +118,38 @@ function compactColours(doc) {
   }
 }
 
+/*
+  Every part of a body carries a colour per vertex: the baked shading, white
+  on the parts left out of the bake. The page multiplies it into the paint,
+  trim, black, chrome and cabin materials, so a part without it would come
+  out black there, while the box body shown before a model loads still looked
+  fine. A body with any part missing it is refused.
+*/
+function uncoloured(doc) {
+  const missing = [];
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      if (!prim.getAttribute('COLOR_0')) missing.push(`${mesh.getName()}/${prim.getMaterial()?.getName() ?? '?'}`);
+    }
+  }
+  return missing;
+}
+
+/*
+  Every body is optimised and checked before anything is written. One over
+  budget or missing its colours leaves public/models/cars and the manifest as
+  they were, rather than putting a model that fails in place of a good one.
+*/
+const built = [];
+let refused = false;
 for (const [id, info] of Object.entries(report)) {
   const doc = await io.read(path.join(RAW, `${id}.glb`));
+  const missing = uncoloured(doc);
+  if (missing.length) {
+    console.error(`${id}: ${missing.length} parts have no vertex colours: ${missing.join(', ')}`);
+    refused = true;
+    continue;
+  }
   compactColours(doc);
   /*
     No quantize() of its own: meshopt() quantizes as part of compressing.
@@ -144,23 +173,30 @@ for (const [id, info] of Object.entries(report)) {
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 8);
   const file = `${id}.${hash}.glb`;
 
+  const triangles = info.triangles;
+  const over = triangles > BUDGET.triangles || bytes.byteLength > BUDGET.bytes;
+  refused ||= over;
+  console.log(
+    `${id.padEnd(9)} ${String(triangles).padStart(6)} triangles  ${(bytes.byteLength / 1024).toFixed(1).padStart(6)} KB  ${file}${over ? '  OVER BUDGET' : ''}`,
+  );
+  built.push({ id, file, bytes, triangles, anchors: info.anchors });
+}
+
+if (refused) {
+  console.error('nothing written: public/models/cars and the manifest are as they were');
+  process.exit(2);
+}
+
+for (const { id, file, bytes, triangles, anchors } of built) {
   for (const old of readdirSync(OUT)) {
     if (new RegExp(`^${id}\\.[0-9a-f]{8}\\.glb$`).test(old) && old !== file) rmSync(path.join(OUT, old));
   }
   writeFileSync(path.join(OUT, file), bytes);
-
-  const triangles = info.triangles;
-  const over = triangles > BUDGET.triangles || bytes.byteLength > BUDGET.bytes;
-  overBudget ||= over;
-  console.log(
-    `${id.padEnd(9)} ${String(triangles).padStart(6)} triangles  ${(bytes.byteLength / 1024).toFixed(1).padStart(6)} KB  ${file}${over ? '  OVER BUDGET' : ''}`,
-  );
-
   models[id] = {
     url: `/models/cars/${file}`,
     triangles,
     bytes: bytes.byteLength,
-    ...info.anchors,
+    ...anchors,
   };
 }
 
@@ -208,4 +244,3 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ ${data} 
 `,
 );
 console.log(`wrote ${path.relative(ROOT, MANIFEST)}`);
-if (overBudget) process.exit(2);
