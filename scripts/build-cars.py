@@ -241,6 +241,7 @@ PREVIEW = {
     'indicator': ((1.0, 0.45, 0.05, 1), 0.1, 0.2),
     'interior': ((0.03, 0.032, 0.036, 1), 0.0, 0.85),
     'plate': ((0.85, 0.87, 0.9, 1), 0.0, 0.5),
+    'rearplate': ((0.95, 0.8, 0.1, 1), 0.0, 0.5),
     'screen': ((0.02, 0.03, 0.04, 1), 0.1, 0.05),
 }
 
@@ -398,8 +399,9 @@ def circle(r, seg=12, a0=0.0):
 def prism(part, frame, outline, depth, front, side, back=None, taper=0.0, front_outline=None):
     """An outline extruded along the frame's forward axis, from 0 to `depth`.
 
-    The face at +depth is `front`; the walls are `side`. `taper` shrinks the
-    front outline towards its centre, which reads as a bevel.
+    The face at +depth is `front`, if there is one; the walls are `side`.
+    `taper` shrinks the front outline towards its centre, which reads as a
+    bevel.
     """
     n = len(outline)
     fo = front_outline or [(x * (1 - taper), y * (1 - taper)) for x, y in outline]
@@ -408,7 +410,8 @@ def prism(part, frame, outline, depth, front, side, back=None, taper=0.0, front_
     for i in range(n):
         j = (i + 1) % n
         part.f([b[i], b[j], f[j], f[i]], side)
-    part.f(f, front)
+    if front:
+        part.f(f, front)
     if back:
         part.f(list(reversed(b)), back)
 
@@ -993,20 +996,51 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     return centre
 
 
-def plate(part, centre, yaw=0.0, w=0.42, h=0.11):
-    """A number plate: a frame, a light face, and dark bars for characters."""
+class Plates(Part):
+    """The faces of a body's number plates, which the page letters.
+
+    They are a mesh of their own because they are the only faces that carry
+    texture coordinates: every other mesh would otherwise carry them too, for
+    nothing.
+    """
+
+    def __init__(self, name):
+        super().__init__(name)
+        #: Per face: its centre, the plate's right and up as seen from outside, w, h.
+        self.layout = []
+
+
+def plate(part, plates, centre, yaw=0.0, w=0.42, h=0.11):
+    """A number plate: a black frame, and a light face 4mm proud of it.
+
+    The face goes into `plates`, the front one as 'plate' and the rear one as
+    'rearplate' — the page letters them black on white and black on yellow.
+    """
     insert(part, centre, (w + 0.02, h + 0.02), 'black', 'black', yaw=yaw, radius=0.012, depth=0.05)
-    face = (centre[0], centre[1], centre[2] + 0.004 * math.cos(yaw))
-    insert(part, (face[0] + 0.004 * math.sin(yaw), face[1], face[2]), (w, h), 'plate', 'black', yaw=yaw,
-           radius=0.008, depth=0.05)
-    # Six characters in two groups, set a hair proud of the plate face.
     f = rot_frame((0, 0, 0), yaw)
-    for i in range(7):
-        if i == 3:
-            continue
-        u = (i - 3) * (w * 0.115)
-        c = (face[0] + f.r[0] * u + 0.009 * math.sin(yaw), face[1], face[2] + f.r[2] * u + 0.009 * math.cos(yaw))
-        insert(part, c, (w * 0.045, h * 0.56), 'black', 'black', yaw=yaw, radius=0.0, depth=0.01, seg=1)
+    c = tuple(centre[k] + f.w[k] * 0.004 for k in range(3))
+    outline = rounded_rect(w, h, 0.008)
+    # Its edge, down into the frame, with the rest of the details.
+    prism(part, Frame(tuple(c[k] - f.w[k] * 0.05 for k in range(3)), f.r, f.u, f.w), outline, 0.05, None, 'black')
+    face = Frame(c, f.r, f.u, f.w)
+    oriented(plates, [plates.v(face.at(u, v, 0)) for u, v in outline], 'plate' if f.w[2] > 0 else 'rearplate', f.w)
+    plates.layout.append((c, f.r, f.u, w, h))
+
+
+def realise_plates(plates, collection):
+    """The plates' faces, mapped flat: u from left to right as seen from
+    outside, v from bottom to top, each plate covering 0..1 of both."""
+    obj = realise(plates, collection)
+    mesh = obj.data
+    layer = mesh.uv_layers.new(name='UVMap')
+    for poly, (c, r, u, w, h) in zip(mesh.polygons, plates.layout):
+        for li in poly.loop_indices:
+            co = mesh.vertices[mesh.loops[li].vertex_index].co
+            p = (co.x - c[0], co.z - c[1], -co.y - c[2])
+            # Clamped: a hair outside 0..1 and the optimiser leaves them unquantised.
+            layer.data[li].uv = (clamp(sum(a * b for a, b in zip(p, r)) / w + 0.5, 0.0, 1.0),
+                                 clamp(sum(a * b for a, b in zip(p, u)) / h + 0.5, 0.0, 1.0))
+    return obj
 
 
 def wiper(part, base, tip, mat='black'):
@@ -1460,7 +1494,7 @@ def export(name, collection):
         export_apply=True,
         export_yup=True,
         export_normals=True,
-        export_texcoords=False,
+        export_texcoords=True,
         export_tangents=False,
         export_materials='EXPORT',
         export_vertex_color='NONE',
@@ -1617,6 +1651,7 @@ def hatch(col):
 
     greenhouse = cabin('hatch-cabin', glass_track, gzs, cabin_mat, col)
 
+    plates = Plates('hatch-plates')
     details = Part('hatch-details', Skin([shell, greenhouse]))
 
     # Inside: two front seats and a bench behind them, a parcel shelf under
@@ -1667,7 +1702,7 @@ def hatch(col):
     insert(details, (0, -0.105, nose + 0.004), (0.62, 0.014), 'trim', 'trim', radius=0.006, depth=0.06)
     for y in (-0.045, -0.075):
         insert(details, (0, y, nose + 0.005), (0.54, 0.008), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
-    plate(details, (0, -0.215, nose + 0.006))
+    plate(details, plates, (0, -0.215, nose + 0.006))
     insert(details, (0, -0.36, nose + 0.002), (0.98, 0.12), 'black', 'black', radius=0.04, depth=0.08)
     for y in (-0.335, -0.385):
         insert(details, (0, y, nose + 0.004), (0.84, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
@@ -1686,7 +1721,7 @@ def hatch(col):
                yaw=math.pi, radius=0.012, depth=0.08)
         tube(details, (side * 0.13, -0.405, tail + 0.05), (side * 0.13, -0.405, tail - 0.045), 0.038, 12, 'chrome')
         tube(details, (side * 0.13, -0.405, tail - 0.0451), (side * 0.13, -0.405, tail - 0.046), 0.026, 12, 'black')
-    plate(details, (0, 0.03, tail - 0.004), yaw=math.pi)
+    plate(details, plates, (0, 0.03, tail - 0.004), yaw=math.pi)
     insert(details, (0, 0.13, tail - 0.004), (0.20, 0.03), 'chrome', 'black', yaw=math.pi, radius=0.012,
            depth=0.06)
     insert(details, (0, -0.41, tail - 0.004), (0.86, 0.11), 'black', 'black', yaw=math.pi, radius=0.03,
@@ -1710,6 +1745,7 @@ def hatch(col):
     check_clearance(details)
     check_inside(details)
     realise(details, col, smooth_angle=40)
+    realise_plates(plates, col)
 
     return {
         'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
@@ -1816,6 +1852,7 @@ def van(col):
     cut(greenhouse, window_cutters(col, gtail, -1, windows))
     end_panel(col, 'van-doors', glass_track, gtail, -1, windows, rows, row_labels)
 
+    plates = Plates('van-plates')
     details = Part('van-details', Skin([shell, greenhouse]))
 
     # Inside: two front seats, two benches behind, the dash, the wheel.
@@ -1868,7 +1905,7 @@ def van(col):
               max_step=0.05)
     insert(details, (0, -0.34, nose + 0.016), (0.80, 0.09), 'black', 'black', radius=0.03, depth=0.08)
     insert(details, (0, -0.30, nose + 0.019), (0.62, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
-    plate(details, (0, -0.24, nose + 0.02))
+    plate(details, plates, (0, -0.24, nose + 0.02))
     for side in (1, -1):
         insert(details, (side * 0.60, -0.34, nose + 0.018), (0.07, 0.07), 'headlamp', 'black',
                radius=0.033, depth=0.08, outline=circle(0.033, 12))
@@ -1884,7 +1921,7 @@ def van(col):
               max_step=0.05)
     insert(details, (0, -0.21, tail - 0.026), (0.70, 0.04), 'chrome', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
-    plate(details, (0, 0.06, tail - 0.004), yaw=math.pi)
+    plate(details, plates, (0, 0.06, tail - 0.004), yaw=math.pi)
     insert(details, (0, 0.25, tail - 0.004), (0.18, 0.03), 'chrome', 'black', yaw=math.pi, radius=0.012,
            depth=0.06)
     window_surround(details, gtail, -1, windows)
@@ -1898,6 +1935,7 @@ def van(col):
     check_clearance(details)
     check_inside(details)
     realise(details, col, smooth_angle=40)
+    realise_plates(plates, col)
 
     return {
         'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
@@ -1983,6 +2021,7 @@ def roadster(col):
     tub_obj = realise(tub, col, closed=True)
     cut(shell, arch_cutters(col) + [tub_obj])
 
+    plates = Plates('roadster-plates')
     details = Part('roadster-details', Skin([shell]))
 
     # Cockpit: seats with the trim colour as their leather inserts, a tunnel,
@@ -2040,7 +2079,7 @@ def roadster(col):
     insert(details, (0, -0.30, nose + 0.002), (0.92, 0.21), 'black', 'black', outline=mouth, depth=0.1)
     for y in (-0.27, -0.33):
         insert(details, (0, y, nose + 0.005), (0.80, 0.008), 'trim', 'black', radius=0.0, depth=0.05, seg=1)
-    plate(details, (0, -0.30, nose + 0.012))
+    plate(details, plates, (0, -0.30, nose + 0.012))
     insert(details, (0, -0.465, nose + 0.025), (1.24, 0.025), 'black', 'black', radius=0.012, depth=0.14)
 
     # Rear: two round lamps a side, reversing lamps inboard, a diffuser with
@@ -2060,7 +2099,7 @@ def roadster(col):
         tube(details, (side * 0.22, -0.375, tail + 0.05), (side * 0.22, -0.375, tail - 0.05), 0.042, 14, 'chrome')
         tube(details, (side * 0.22, -0.375, tail - 0.0501), (side * 0.22, -0.375, tail - 0.051), 0.03, 14,
              'black')
-    plate(details, (0, -0.13, gt), yaw=math.pi)
+    plate(details, plates, (0, -0.13, gt), yaw=math.pi)
     insert(details, (0, -0.37, gt), (1.0, 0.13), 'black', 'black', yaw=math.pi, radius=0.04, depth=0.08)
     for x in (-0.36, -0.12, 0.12, 0.36):
         insert(details, (x, -0.39, gt - 0.02), (0.012, 0.09), 'black', 'black', yaw=math.pi, radius=0.0,
@@ -2069,6 +2108,7 @@ def roadster(col):
     check_clearance(details)
     check_inside(details)
     realise(details, col, smooth_angle=40)
+    realise_plates(plates, col)
 
     return {
         'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
@@ -2174,6 +2214,7 @@ def pickup(col):
     cut(greenhouse, window_cutters(col, gback, -1, windows))
     end_panel(col, 'pickup-back-wall', glass_track, gback, -1, windows)
 
+    plates = Plates('pickup-plates')
     details = Part('pickup-details', Skin([shell, greenhouse]))
 
     # Inside: two seats, the dash, the wheel.
@@ -2233,7 +2274,7 @@ def pickup(col):
         insert(details, (0, y, nose + 0.01), (0.90, 0.03), 'chrome', 'black', radius=0.008, depth=0.06)
     wrap_lamp(details, body, 1, -0.57, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0,
               max_step=0.05)
-    plate(details, (0, -0.28, nose + 0.022))
+    plate(details, plates, (0, -0.28, nose + 0.022))
     for side in (1, -1):
         insert(details, (side * 0.62, -0.25, nose + 0.02), (0.09, 0.09), 'headlamp', 'black',
                radius=0.04, depth=0.08, outline=circle(0.04, 12))
@@ -2254,12 +2295,13 @@ def pickup(col):
               max_step=0.05)
     insert(details, (0, -0.155, gt - 0.03), (0.60, 0.035), 'chrome', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
-    plate(details, (0, -0.33, gt - 0.018), yaw=math.pi)
+    plate(details, plates, (0, -0.33, gt - 0.018), yaw=math.pi)
     tube(details, (0, -0.47, tail + 0.05), (0, -0.47, tail - 0.12), 0.03, 8, 'black')
 
     check_clearance(details)
     check_inside(details)
     realise(details, col, smooth_angle=40)
+    realise_plates(plates, col)
 
     return {
         'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],

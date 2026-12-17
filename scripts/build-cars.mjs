@@ -96,14 +96,15 @@ for (const [id, info] of Object.entries(report)) {
     No quantize() of its own: meshopt() quantizes as part of compressing.
     Normals keep 10 bits rather than 8, because clear-coated paint shows its
     reflections, and banding in a highlight is the first thing that reads as
-    cheap.
+    cheap. prune() keeps vertex attributes no texture uses yet: the number
+    plates carry texture coordinates for the lettering the page paints on.
   */
   await doc.transform(
     dedup(),
     flatten(),
     join(),
     weld(),
-    prune(),
+    prune({ keepAttributes: true }),
     meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 10 }),
   );
   const bytes = await io.writeBinary(doc);

@@ -35,6 +35,7 @@ const SLOTS = [
   'indicator',
   'interior',
   'plate',
+  'rearplate',
   'screen',
 ] as const;
 /**
@@ -65,10 +66,51 @@ const REFLECTIVITY: Partial<Record<Key, number>> = {
   headlamp: 0.7,
   black: 0.35,
   plate: 0.25,
+  rearplate: 0.25,
   screen: 1.6,
 };
 
+/**
+ * A number plate's face: the car's code in black, on white at the front and
+ * on yellow at the back, as Singapore's plates are.
+ *
+ * The plates are mapped as glTF maps everything, top of the image at the top
+ * of the plate, so the canvas is not flipped on its way to the GPU. A plate
+ * without texture coordinates reads the canvas's corner for all of it, so it
+ * stays a plain plate in the background colour.
+ */
+function plateTexture(text: string, background: string): THREE.CanvasTexture {
+  const W = 512;
+  const H = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#111111';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    let size = 96;
+    ctx.font = `700 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    const width = ctx.measureText(text).width;
+    if (width > W * 0.84) {
+      size = Math.floor((size * W * 0.84) / width);
+      ctx.font = `700 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    }
+    /* Capitals and figures stand about 0.72 of the size tall: centred on that. */
+    ctx.fillText(text, W / 2, H / 2 + size * 0.36);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.flipY = false;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 function makeMaterials(vehicle: Vehicle): BodyMaterials {
+  const rearPlate = plateTexture(vehicle.plate, '#f2c230');
   return {
     /* Car paint is a pigment coat under a clear lacquer, and that second
        specular lobe is most of why a car reads as a car rather than as a
@@ -141,7 +183,16 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       emissiveIntensity: 0.25,
     }),
     interior: new THREE.MeshStandardMaterial({ color: '#16191d', roughness: 0.85 }),
-    plate: new THREE.MeshStandardMaterial({ color: '#e6eaee', roughness: 0.45 }),
+    plate: new THREE.MeshStandardMaterial({ map: plateTexture(vehicle.plate, '#eeeeea'), roughness: 0.45 }),
+    /* The back plate is lit after dark, as by a plate lamp above it: its own
+       lettering is the emissive map, so the characters stay dark. */
+    rearplate: new THREE.MeshStandardMaterial({
+      map: rearPlate,
+      emissiveMap: rearPlate,
+      roughness: 0.45,
+      emissive: '#fff1d6',
+      emissiveIntensity: 0,
+    }),
     /* The open car's windscreen, the one pane you can see through: tinted, and
        glazed on both faces in the model, so it reads from behind as well. */
     screen: new THREE.MeshPhysicalMaterial({
@@ -445,7 +496,10 @@ export function CarBody({
   const materials = useMemo(() => makeMaterials(vehicle), [vehicle]);
   useEffect(
     () => () => {
-      for (const material of Object.values(materials)) material.dispose();
+      for (const material of Object.values(materials)) {
+        material.map?.dispose();
+        material.dispose();
+      }
     },
     [materials],
   );
@@ -579,6 +633,7 @@ export function CarBody({
     const braking = control.brake || reversing;
     materials.taillamp.emissiveIntensity = braking ? 1.3 - 0.1 * dark : 0.55 + 0.35 * dark;
     materials.reverse.emissiveIntensity = reversing ? 4 : 0.04;
+    materials.rearplate.emissiveIntensity = dark * 0.22;
 
     /* VIEWS is read here rather than once at load: this module and the
        camera's import each other through Car, and a read at load would fail
