@@ -282,6 +282,8 @@ function SteeringPad({ label }: { label: string }) {
   const knobRef = useRef<HTMLSpanElement>(null);
   /* The pointer that is steering, if any. */
   const finger = useRef<number | null>(null);
+  /* Every finger on the pad, steering or not, and where each last was. */
+  const onPad = useRef(new Map<number, number>());
 
   const show = (offset: number, value: number, held: boolean) => {
     const knob = knobRef.current;
@@ -316,13 +318,26 @@ function SteeringPad({ label }: { label: string }) {
 
   const letGo = () => {
     finger.current = null;
+    onPad.current.clear();
     touchInput.steer(0);
     show(0, 0, false);
   };
   useLetGo(letGo);
 
+  /*
+    When the steering thumb lifts while another finger is still on the pad —
+    a re-grip the screen reports as a new touch — that finger steers from
+    where it is, rather than the pad ignoring it until it too is lifted.
+  */
   const end = (event: React.PointerEvent) => {
-    if (finger.current === event.pointerId) letGo();
+    if (!onPad.current.delete(event.pointerId) || finger.current !== event.pointerId) return;
+    const [next] = onPad.current;
+    if (!next) {
+      letGo();
+      return;
+    }
+    finger.current = next[0];
+    follow(next[1]);
   };
 
   return (
@@ -339,15 +354,22 @@ function SteeringPad({ label }: { label: string }) {
         'group pointer-events-auto relative h-[4.5rem] w-full max-w-44 touch-none rounded-full',
         'border border-white/12 bg-black/45 backdrop-blur transition-colors data-[held=true]:border-lime/45',
         'outline-none focus-visible:ring-2 focus-visible:ring-lime',
+        /* An invisible margin a thumb can land in: one that comes down just
+           above the pad still takes hold of it. Narrower at the sides, so it
+           stops short of the brake on the smallest phones. */
+        "before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']",
       )}
       onPointerDown={(event) => {
-        /* One thumb steers. A second finger landing on the pad is ignored. */
+        onPad.current.set(event.pointerId, event.clientX);
+        capture(event.currentTarget, event.pointerId);
+        /* One thumb steers. A second finger on the pad waits its turn; see end. */
         if (finger.current !== null) return;
         finger.current = event.pointerId;
-        capture(event.currentTarget, event.pointerId);
         follow(event.clientX);
       }}
       onPointerMove={(event) => {
+        if (!onPad.current.has(event.pointerId)) return;
+        onPad.current.set(event.pointerId, event.clientX);
         if (finger.current === event.pointerId) follow(event.clientX);
       }}
       onPointerUp={end}
