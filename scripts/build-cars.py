@@ -205,6 +205,8 @@ class Part:
         self.checked = []
         #: Runs of faces held inside the body by check_inside(): (first, end, depth).
         self.inside = []
+        #: Faces laid flat on the skin besides those above: door shut lines.
+        self.flush = []
 
     def v(self, p):
         self.verts.append((float(p[0]), float(p[1]), float(p[2])))
@@ -629,9 +631,11 @@ def strip_across(part, half_fn, track, z, j0, j1, width, lift, mat):
                 ln = math.hypot(nx, ny) or 1
                 row.append(part.v((side * (x + nx / ln * lift), y + ny / ln * lift, z + dz)))
             rows.append(row)
+        first = len(part.faces)
         for j in range(len(rows[0]) - 1):
             q = [rows[0][j], rows[0][j + 1], rows[1][j + 1], rows[1][j]]
             part.f(q if side > 0 else list(reversed(q)), mat)
+        part.flush.extend(range(first, len(part.faces)))
 
 
 def stand_off(part, base, direction, lift, scale=1.0):
@@ -1050,6 +1054,38 @@ def plate(part, plates, centre, yaw=0.0, w=0.42, h=0.11):
     face = Frame(c, f.r, f.u, f.w)
     oriented(plates, [plates.v(face.at(u, v, 0)) for u, v in outline], 'plate' if f.w[2] > 0 else 'rearplate', f.w)
     plates.layout.append((c, f.r, f.u, w, h))
+
+
+def realise_details(part, collection):
+    """The details, as two meshes: what is laid flat on the skin — lenses,
+    lamp housings, shut lines — and everything else.
+
+    They are one to the page, which joins them back up by material, but they
+    are kept apart for the ambient occlusion bake: a strip of black 3mm off
+    the paint hides half the sky from the paint under it, and that shadow,
+    spread across the skin's faces either side, turned every shut line into
+    a grubby band.
+    """
+    flush = {i for i, m in enumerate(part.mats) if m in LENS_SLOTS} | set(part.checked) | set(part.flush)
+    pieces = []
+    for keep, name in ((lambda i: i not in flush, part.name), (lambda i: i in flush, part.name + '-flush')):
+        piece = Part(name)
+        piece.verts = part.verts
+        for i, (face, mat) in enumerate(zip(part.faces, part.mats)):
+            if keep(i):
+                piece.faces.append(face)
+                piece.mats.append(mat)
+        obj = realise(piece, collection, smooth_angle=40)
+        # Drop the vertices this half does not use.
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        bm.to_mesh(obj.data)
+        bm.free()
+        finish_shading(obj, 40)
+        obj['flush'] = name.endswith('-flush')
+        pieces.append(obj)
+    return pieces
 
 
 def realise_plates(plates, collection):
@@ -1496,6 +1532,62 @@ def check_inside(part):
         print(f'checked {part.name}: {count} faces inside the cabin stay inside it')
 
 
+# ── Ambient occlusion ────────────────────────────────────────────────────────
+#
+# Nothing in the scene darkens a corner the sun does not reach: the page has
+# no ambient occlusion pass, so wheel wells, grille recesses and the foot of
+# the greenhouse were lit as if they were flat. Each body carries its own,
+# baked here once into a colour per vertex that the page multiplies into the
+# paint.
+
+#: How far round each point the bake looks for something that hides the sky.
+AO_DISTANCE = 0.3
+AO_SAMPLES = 64
+#: The darkest it gets. A vertex the bake finds fully hidden is usually a
+#: buried one, and its darkness is spread across every face it touches.
+AO_FLOOR = 0.4
+#: Parts that are not occluded paint but light or glass: they stay as they are.
+AO_EXEMPT = LENS_SLOTS + ('plate', 'rearplate', 'glass', 'screen')
+
+
+def bake_ao(collection):
+    """Bakes how much of the sky every vertex of a body can see, nearby."""
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = AO_SAMPLES
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new('ao')
+    scene.world.light_settings.distance = AO_DISTANCE
+    objs = [o for o in collection.objects if o.type == 'MESH']
+    for o in objs:
+        attr = o.data.color_attributes.new(name='AO', type='FLOAT_COLOR', domain='POINT')
+        o.data.color_attributes.active_color = attr
+        o.data.color_attributes.render_color_index = o.data.color_attributes.active_color_index
+    # What lies flat on the skin neither shades it nor is shaded: see realise_details().
+    flush = [o for o in objs if o.get('flush')]
+    baked = [o for o in objs if not o.get('flush')]
+    for o in flush:
+        o.hide_render = True
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in baked:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = baked[0]
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    for o in flush:
+        o.hide_render = False
+    for o in objs:
+        mesh = o.data
+        data = mesh.color_attributes['AO'].data
+        exempt = set()
+        for poly in mesh.polygons:
+            if o in flush or mesh.materials[poly.material_index].name in AO_EXEMPT:
+                exempt.update(poly.vertices)
+        for i, d in enumerate(data):
+            k = 1.0 if i in exempt else AO_FLOOR + (1 - AO_FLOOR) * d.color[0]
+            d.color = (k, k, k, 1.0)
+
+
 # ── Export ───────────────────────────────────────────────────────────────────
 
 
@@ -1522,7 +1614,7 @@ def export(name, collection):
         export_texcoords=True,
         export_tangents=False,
         export_materials='EXPORT',
-        export_vertex_color='NONE',
+        export_vertex_color='ACTIVE',
         export_extras=False,
     )
     return path
@@ -1547,7 +1639,11 @@ def main():
         bpy.context.scene.collection.children.link(collection)
         anchors = fn(collection)
         tris = triangles(collection.objects)
+        bake_ao(collection)
         export(name, collection)
+        # Out of the scene once exported: the next body is built in the same
+        # place, and this one would otherwise shade it.
+        bpy.context.scene.collection.children.unlink(collection)
         report[name] = {'triangles': tris, 'anchors': anchors}
         print(f'built {name}: {tris} triangles')
     with open(os.path.join(OUT_DIR, 'anchors.json'), 'w') as fh:
@@ -1771,7 +1867,7 @@ def hatch(col):
 
     check_clearance(details)
     check_inside(details)
-    realise(details, col, smooth_angle=40)
+    realise_details(details, col)
     realise_plates(plates, col)
 
     return {
@@ -1962,7 +2058,7 @@ def van(col):
 
     check_clearance(details)
     check_inside(details)
-    realise(details, col, smooth_angle=40)
+    realise_details(details, col)
     realise_plates(plates, col)
 
     return {
@@ -2136,7 +2232,7 @@ def roadster(col):
 
     check_clearance(details)
     check_inside(details)
-    realise(details, col, smooth_angle=40)
+    realise_details(details, col)
     realise_plates(plates, col)
 
     return {
@@ -2330,7 +2426,7 @@ def pickup(col):
 
     check_clearance(details)
     check_inside(details)
-    realise(details, col, smooth_angle=40)
+    realise_details(details, col)
     realise_plates(plates, col)
 
     return {

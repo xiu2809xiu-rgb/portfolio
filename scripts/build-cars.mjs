@@ -90,8 +90,38 @@ const previous = existsSync(MANIFEST)
 const models = { ...previous };
 let overBudget = false;
 
+/*
+  The baked ambient occlusion arrives as four 16-bit channels a vertex, one
+  grey value four times over. Three 8-bit channels hold it as well, in well
+  under half the bytes: it is a multiplier between 0.4 and 1, and 1/255 of
+  that is not a step anyone can see.
+*/
+function compactColours(doc) {
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      const colour = prim.getAttribute('COLOR_0');
+      if (!colour) continue;
+      const count = colour.getCount();
+      const array = new Uint8Array(count * 3);
+      const element = [];
+      for (let i = 0; i < count; i += 1) {
+        colour.getElement(i, element);
+        for (let k = 0; k < 3; k += 1) array[i * 3 + k] = Math.round(Math.min(1, Math.max(0, element[k])) * 255);
+      }
+      const compact = doc
+        .createAccessor()
+        .setType('VEC3')
+        .setArray(array)
+        .setNormalized(true)
+        .setBuffer(colour.getBuffer());
+      prim.setAttribute('COLOR_0', compact);
+    }
+  }
+}
+
 for (const [id, info] of Object.entries(report)) {
   const doc = await io.read(path.join(RAW, `${id}.glb`));
+  compactColours(doc);
   /*
     No quantize() of its own: meshopt() quantizes as part of compressing.
     Normals keep 10 bits rather than 8, because clear-coated paint shows its

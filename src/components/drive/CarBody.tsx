@@ -121,6 +121,7 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       roughness: 0.32,
       clearcoat: 0.85,
       clearcoatRoughness: 0.12,
+      vertexColors: true,
     }),
     /* A little of its own light, so a bright trim keeps the site's neon edge. */
     trim: new THREE.MeshStandardMaterial({
@@ -129,6 +130,7 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       roughness: 0.3,
       emissive: vehicle.trim,
       emissiveIntensity: 0.22,
+      vertexColors: true,
     }),
     /* Tinted and see-through, with the cabin modelled behind it. Plain alpha
        blending rather than `transmission`, which would draw the whole scene
@@ -152,8 +154,8 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       clearcoat: 1,
       clearcoatRoughness: 0.04,
     }),
-    black: new THREE.MeshStandardMaterial({ color: '#0c0f13', metalness: 0.15, roughness: 0.62 }),
-    chrome: new THREE.MeshStandardMaterial({ color: '#dfe5ea', metalness: 1, roughness: 0.16 }),
+    black: new THREE.MeshStandardMaterial({ color: '#0c0f13', metalness: 0.15, roughness: 0.62, vertexColors: true }),
+    chrome: new THREE.MeshStandardMaterial({ color: '#dfe5ea', metalness: 1, roughness: 0.16, vertexColors: true }),
     headlamp: new THREE.MeshStandardMaterial({
       color: '#dfe7ee',
       metalness: 0.5,
@@ -182,7 +184,7 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       emissive: '#ff8a1c',
       emissiveIntensity: 0.25,
     }),
-    interior: new THREE.MeshStandardMaterial({ color: '#16191d', roughness: 0.85 }),
+    interior: new THREE.MeshStandardMaterial({ color: '#16191d', roughness: 0.85, vertexColors: true }),
     plate: new THREE.MeshStandardMaterial({ map: plateTexture(vehicle.plate, '#eeeeea'), roughness: 0.45 }),
     /* The back plate is lit after dark, as by a plate lamp above it: its own
        lettering is the emissive map, so the characters stay dark. */
@@ -882,6 +884,22 @@ function ModelShell({ gltf, materials }: { gltf: GLTF; materials: BodyMaterials 
   return <primitive object={body} />;
 }
 
+/** White at each of a box's 24 vertices. */
+const WHITE_BOX = new Float32Array(24 * 3).fill(1);
+
+/**
+ * A box for the box body, white at every vertex: it wears the model's own
+ * materials, which multiply in the shading baked into the model's vertices,
+ * and a box with no colours of its own would come out black.
+ */
+function Box({ args }: { args: readonly [number, number, number] }) {
+  return (
+    <boxGeometry args={[...args]}>
+      <bufferAttribute attach="attributes-color" args={[WHITE_BOX, 3]} />
+    </boxGeometry>
+  );
+}
+
 /**
  * The box body: the car as it was before it had a model.
  *
@@ -902,7 +920,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
   return (
     <group>
       <mesh position={[0, hull.y, hull.z]} material={materials.paint} castShadow receiveShadow>
-        <boxGeometry args={[hull.w * 2, hull.h * 2, hull.l * 2]} />
+        <Box args={[hull.w * 2, hull.h * 2, hull.l * 2]} />
       </mesh>
 
       {/* Wheel arches, so the tyres do not appear to pass through the sills. */}
@@ -918,7 +936,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
           material={materials.paint}
           castShadow
         >
-          <boxGeometry args={[0.34, hull.h * 1.5, 0.98]} />
+          <Box args={[0.34, hull.h * 1.5, 0.98]} />
         </mesh>
       ))}
 
@@ -926,7 +944,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
       {cabin ? (
         <>
           <mesh position={[0, cabin.y, cabin.z]} material={materials.boxGlass} castShadow receiveShadow>
-            <boxGeometry args={[cabin.w * 2, cabin.h * 2, cabin.l * 2]} />
+            <Box args={[cabin.w * 2, cabin.h * 2, cabin.l * 2]} />
           </mesh>
           {vehicle.roofBars
             ? [-cabin.w * 0.6, cabin.w * 0.6].map((x) => (
@@ -936,7 +954,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
                   material={materials.trim}
                   castShadow
                 >
-                  <boxGeometry args={[0.07, 0.07, cabin.l * 1.7]} />
+                  <Box args={[0.07, 0.07, cabin.l * 1.7]} />
                 </mesh>
               ))
             : null}
@@ -944,7 +962,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
       ) : (
         /* See-through, like the model's own screen, and casting no shadow. */
         <mesh position={[0, hull.y + hull.h + 0.18, 0.35]} material={materials.screen}>
-          <boxGeometry args={[hull.w * 1.3, 0.36, 0.05]} />
+          <Box args={[hull.w * 1.3, 0.36, 0.05]} />
         </mesh>
       )}
 
@@ -952,7 +970,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
       {bed ? (
         <>
           <mesh position={[0, bed.y - bed.h, bed.z]} material={materials.black} castShadow receiveShadow>
-            <boxGeometry args={[bed.w * 2, 0.08, bed.l * 2]} />
+            <Box args={[bed.w * 2, 0.08, bed.l * 2]} />
           </mesh>
           {[
             [bed.w, 0, 0.1, bed.l * 2],
@@ -965,7 +983,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
               material={materials.paint}
               castShadow
             >
-              <boxGeometry args={[wall[2] || 0.1, bed.h * 2, wall[3] || 0.1]} />
+              <Box args={[wall[2] || 0.1, bed.h * 2, wall[3] || 0.1]} />
             </mesh>
           ))}
         </>
@@ -973,24 +991,24 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
 
       {/* Trim strip across the nose. */}
       <mesh position={[0, hull.y + hull.h * 0.45, hull.l - 0.02]} material={materials.trim}>
-        <boxGeometry args={[hull.w * 1.5, 0.12, 0.06]} />
+        <Box args={[hull.w * 1.5, 0.12, 0.06]} />
       </mesh>
 
       {/* Headlights, and tail lamps: brake outboard, reverse inboard. Each is
           placed from its outer face, which is where its glow goes. */}
       {lamps.headlamps.map(([x, y, z]) => (
         <mesh key={`head-${x}`} position={[x, y, z - BOX_HEADLAMP[2] / 2]} material={materials.headlamp}>
-          <boxGeometry args={[...BOX_HEADLAMP]} />
+          <Box args={[...BOX_HEADLAMP]} />
         </mesh>
       ))}
       {lamps.taillamps.map(([x, y, z]) => (
         <mesh key={`tail-${x}`} position={[x, y, z + BOX_TAILLAMP[2] / 2]} material={materials.taillamp}>
-          <boxGeometry args={[...BOX_TAILLAMP]} />
+          <Box args={[...BOX_TAILLAMP]} />
         </mesh>
       ))}
       {lamps.reverse.map(([x, y, z]) => (
         <mesh key={`reverse-${x}`} position={[x, y, z + BOX_REVERSE[2] / 2]} material={materials.reverse}>
-          <boxGeometry args={[...BOX_REVERSE]} />
+          <Box args={[...BOX_REVERSE]} />
         </mesh>
       ))}
     </group>
