@@ -469,6 +469,11 @@ export function CarBody({
   }, []);
   const glowShape = useMemo(() => glowGeometry(lamps), [lamps]);
   const glowMesh = useRef<THREE.Mesh>(null);
+  /* Drawn for a few frames at the start, and whenever the renderer compiles
+     anything new, whatever the lamps are doing: its shader is then compiled
+     with everything else rather than on its own the first time a lamp glows.
+     See the wheels' blur disc in Wheel.tsx. */
+  const glowWarmUp = useRef({ frames: 3, programs: -1 });
   useEffect(
     () => () => {
       glow.texture.dispose();
@@ -512,7 +517,7 @@ export function CarBody({
     times a second.
   */
   /* eslint-disable react-hooks/immutability */
-  useFrame(() => {
+  useFrame((state) => {
     const dark = clock?.current ? 1 - clock.current.daylight : 0;
 
     /*
@@ -568,7 +573,12 @@ export function CarBody({
     tailGlow.set(GLOW_TAIL.r * tail, GLOW_TAIL.g * tail, GLOW_TAIL.b * tail, braking ? 0.75 : 0.5);
     reverseGlow.set(GLOW_REVERSE.r * reverse, GLOW_REVERSE.g * reverse, GLOW_REVERSE.b * reverse, 0.45);
     glow.material.uniforms.uScreenGlow.value = 0.3 + 0.7 * dark;
-    if (glowMesh.current) glowMesh.current.visible = !inside && head + tail + reverse > 0.003;
+    const programs = state.gl.info.programs?.length ?? 0;
+    if (programs !== glowWarmUp.current.programs) glowWarmUp.current = { frames: 3, programs };
+    if (glowMesh.current) {
+      glowMesh.current.visible = glowWarmUp.current.frames > 0 || (!inside && head + tail + reverse > 0.003);
+    }
+    if (glowWarmUp.current.frames > 0) glowWarmUp.current.frames -= 1;
 
     /*
       The contact shadow lies on the road, not on the body: the body rolls and

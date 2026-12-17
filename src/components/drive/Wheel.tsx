@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -394,15 +394,30 @@ export function useWheelLook(
   );
   useSkyReflection(reflective, clock);
 
+  /*
+    The disc is drawn, invisibly, for a few frames at the start and again
+    whenever the renderer compiles anything new. A material is compiled the
+    first time it is drawn, and again whenever something it depends on
+    changes, such as the kind of shadow map, which the scene switches a few
+    seconds in; everything on screen recompiles together then, but a disc
+    left out would compile alone the first time the car passed about 20km/h
+    and cost that frame 150ms, mid-drive. The disc is never culled by the
+    camera, so this works even before the camera has turned to the car.
+  */
+  const warmUp = useRef({ frames: 3, programs: -1 });
+
   /* Fading a material in the frame loop is what the frame loop is for. */
   /* eslint-disable react-hooks/immutability */
-  useFrame(() => {
+  useFrame((state) => {
     const kph = handle?.current?.speedKph ?? 0;
     const aliasing = ONE_SPOKE_ALIAS_KPH / look.spokes;
     const opacity = THREE.MathUtils.smoothstep(kph, aliasing * 0.55, aliasing * 0.95);
     look.blur.opacity = opacity;
+    const programs = state.gl.info.programs?.length ?? 0;
+    if (programs !== warmUp.current.programs) warmUp.current = { frames: 3, programs };
     /* Not drawn at all below the speed where the spokes can be followed. */
-    look.blur.visible = opacity > 0.005;
+    look.blur.visible = opacity > 0.005 || warmUp.current.frames > 0;
+    if (warmUp.current.frames > 0) warmUp.current.frames -= 1;
 
     /* Colour and depth writes off rather than the wheels hidden, so they keep
        their shadows, as the body does from the driver's seat. */
@@ -437,7 +452,7 @@ export function Wheel({ look, side }: { look: WheelLook; side: 1 | -1 }) {
       <mesh geometry={geometry.tyre} material={look.tyre} castShadow />
       <mesh geometry={geometry.rim} material={look.rim} castShadow />
       <mesh geometry={geometry.dark} material={look.dark} />
-      <mesh geometry={geometry.blur} material={look.blur} />
+      <mesh geometry={geometry.blur} material={look.blur} frustumCulled={false} />
     </group>
   );
 }
