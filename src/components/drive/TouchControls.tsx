@@ -288,6 +288,9 @@ function SteeringPad({ label }: { label: string }) {
 
 type Pedal = 'gas' | 'brake';
 
+const pedalButton =
+  'pointer-events-auto flex touch-none flex-col items-center justify-end gap-1 rounded-2xl border pb-3 font-mono text-[0.58rem] font-bold uppercase tracking-[0.18em] backdrop-blur transition-colors duration-75';
+
 /**
  * Brake and accelerator, held like keys: gas is W, brake is S — negative
  * throttle, which slows the car and, once it has stopped, backs it up.
@@ -340,8 +343,6 @@ function Pedals({ gas, brake }: { gas: string; brake: string }) {
     if (fingers.current.delete(event.pointerId)) apply();
   };
 
-  const pedal = 'pointer-events-auto flex touch-none flex-col items-center justify-end gap-1 rounded-2xl border pb-3 font-mono text-[0.58rem] font-bold uppercase tracking-[0.18em] backdrop-blur transition-colors duration-75';
-
   return (
     <div className="flex items-end gap-2.5">
       <button
@@ -349,7 +350,7 @@ function Pedals({ gas, brake }: { gas: string; brake: string }) {
         data-pedal="brake"
         data-pressed={pressed.brake}
         className={cn(
-          pedal,
+          pedalButton,
           'h-[5.5rem] w-[4.5rem] border-white/15 bg-black/45 text-white/75',
           'data-[pressed=true]:border-white data-[pressed=true]:bg-white data-[pressed=true]:text-black',
         )}
@@ -368,7 +369,7 @@ function Pedals({ gas, brake }: { gas: string; brake: string }) {
         data-pedal="gas"
         data-pressed={pressed.gas}
         className={cn(
-          pedal,
+          pedalButton,
           'h-28 w-16 border-lime/45 bg-lime/10 text-lime',
           'data-[pressed=true]:border-lime data-[pressed=true]:bg-lime data-[pressed=true]:text-black',
         )}
