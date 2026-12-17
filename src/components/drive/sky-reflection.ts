@@ -21,9 +21,15 @@ import { daylightAt, elevationAt, paletteAt, START_AT, type DayNight } from './u
  * the ground, so chrome read as black — the van's and the pickup's grille bars
  * came out (4,12,21) — and at night the same daytime sky was only dimmed,
  * which left a grey-lavender sheen on a dark orange bonnet. The painting now
- * follows the clock instead: the sky goes dark and the ground with it, a few
- * warm street lamps come on along the horizon, and it is painted again as the
- * day moves on.
+ * follows the clock instead, and is painted again as the day moves on.
+ *
+ * After dark it is a moonlit sky. The world's own night light is a dim blue
+ * from above, and away from the street lamps nothing else, which leaves a car
+ * next to nothing to show: painted from the night palette, all but black, the
+ * white pickup came out black on the black road, (2,8,14) from the side. So
+ * after dark the sky the car reflects is lighter than the one overhead, a
+ * cool grey brightest along the horizon, enough for each body's shape and
+ * colour to read; and as it stands for no lamp, nothing in it is warm.
  */
 
 /* 256 across prefilters to cube faces of 64 texels, a little under 1.4
@@ -153,24 +159,49 @@ function paintState(step: number): Paint {
 /** Ground, as reflected: sunlit and neutral. A green one tinted the chrome olive. */
 const GROUND_DAY = new THREE.Color('#6b6862');
 const DEEP_DAY = new THREE.Color('#2f2d2a');
-const GROUND_NIGHT = new THREE.Color('#16140f');
-const DEEP_NIGHT = new THREE.Color('#050505');
+const GROUND_NIGHT = new THREE.Color('#181714');
+const DEEP_NIGHT = new THREE.Color('#080808');
 const TREES_DAY = new THREE.Color('#1b231f');
 const TREES_NIGHT = new THREE.Color('#020304');
 const BLOCKS_DAY = new THREE.Color('#1a1f27');
 const BLOCKS_NIGHT = new THREE.Color('#030405');
-const LAMP = new THREE.Color('#ffc47e');
-/** After dark, the faint warm glow street lamps put on the low sky. */
+
+/**
+ * The sky by moonlight, at the horizon and overhead: what lights a car after
+ * dark away from the street lamps. A body's flanks face the horizon, so the
+ * horizon is the brighter of the two, and that is where a side shows its
+ * shape. Cool, but only a little: the old reflection's bluer sky put that
+ * lavender sheen on the orange roadster. Under a grey one the white pickup
+ * came out no lighter than the orange car, because the tone curve takes the
+ * most from dark colours that are nearest grey.
+ */
+const MOON_HORIZON = new THREE.Color('#5e6c80');
+const MOON_ZENITH = new THREE.Color('#2c323c');
+
+/**
+ * The glow low over the horizon while the sun is just down, for the trees to
+ * stand against.
+ *
+ * It used to stay all night as the street lamps' glow, with a warm dot for
+ * each lamp, and after dark those were the brightest things the bodies
+ * reflected: an amber bar along the van's roof edge, an orange smear on the
+ * pickup's wing, an orange spoke on a black wheel, a brown wash in the hatch's
+ * rear side window. The world's lamps stand on the ring road, forty metres and
+ * more from the plaza, and blurred across the rougher finishes even dim dots
+ * came out as stains rather than glints. So there are no dots, and the glow
+ * belongs to dusk and dawn, fading as the moonlit sky takes over.
+ */
 const GLOW = new THREE.Color('#3a2c1e');
 const BLACK = new THREE.Color('#000000');
+
+/** Linear luminance, as the tone curve and the eye weigh the channels. */
+const luminance = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 interface Skyline {
   /** Height of the tree band above the horizon, in pixels, per column. */
   readonly trees: Float32Array;
   /** Buildings: left edge, width and height, in pixels. */
   readonly blocks: readonly (readonly [number, number, number])[];
-  /** Street lamps along the horizon: x, and height above it, in pixels. */
-  readonly lamps: readonly (readonly [number, number])[];
 }
 
 /** The same skyline every time, from a fixed seed. */
@@ -190,9 +221,7 @@ function makeSkyline(): Skyline {
   for (let i = 0; i < 6; i += 1) {
     blocks.push([Math.floor(random() * WIDTH), 4 + Math.floor(random() * 8), 4 + Math.floor(random() * 3)]);
   }
-  const lamps: [number, number][] = [];
-  for (let i = 0; i < 14; i += 1) lamps.push([Math.floor(random() * WIDTH), 1 + Math.floor(random() * 3)]);
-  return { trees, blocks, lamps };
+  return { trees, blocks };
 }
 
 const mixed = new THREE.Color();
@@ -204,15 +233,28 @@ function css(a: THREE.Color, b: THREE.Color, k: number, alpha = 1): string {
   return `rgba(${c(srgb.r)},${c(srgb.g)},${c(srgb.b)},${alpha})`;
 }
 
+const row = new THREE.Color();
+const moon = new THREE.Color();
+
 function paint(ctx: CanvasRenderingContext2D, state: Paint, skyline: Skyline) {
   const { daylight } = state;
+  const dark = 1 - daylight;
 
   /* Sky: the dome's own gradient, a tight band at the horizon rising to the
-     zenith colour, row by row as Sky.tsx's shader has it. */
+     zenith colour, row by row as Sky.tsx's shader has it.
+
+     After dark, moonlight makes up whatever the palette's sky lacks of its
+     own brightness, in its own colour: in full night nearly all of it, at
+     dusk, while the palette's sky is still bright, nothing, so sunset keeps
+     its own colours. */
   for (let y = 0; y < HORIZON; y += 1) {
     const h = Math.sin(((HORIZON - y - 0.5) / HORIZON) * (Math.PI / 2));
     const k = Math.pow(THREE.MathUtils.clamp(h * 1.5 + 0.06, 0, 1), 0.55);
-    ctx.fillStyle = css(state.horizon, state.zenith, k);
+    row.copy(state.horizon).lerp(state.zenith, k);
+    moon.copy(MOON_HORIZON).lerp(MOON_ZENITH, k);
+    const short = dark - luminance(row) / luminance(moon);
+    if (short > 0) row.add(moon.multiplyScalar(short));
+    ctx.fillStyle = css(row, row, 0);
     ctx.fillRect(0, y, WIDTH, 1);
   }
 
@@ -234,13 +276,13 @@ function paint(ctx: CanvasRenderingContext2D, state: Paint, skyline: Skyline) {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /* After dark, a faint warm glow low over the horizon from the street
-     lamps, for the trees to stand against. */
-  const dark = 1 - daylight;
-  if (dark > 0.05) {
+  /* Dusk's glow, faded out over the sun's last few degrees below the
+     horizon, by when the night is as dark as it gets. */
+  const glowing = dark * THREE.MathUtils.smoothstep(state.elevation, -0.18, -0.1);
+  if (glowing > 0.01) {
     const glow = ctx.createLinearGradient(0, HORIZON - 16, 0, HORIZON);
-    glow.addColorStop(0, css(BLACK, GLOW, dark, 0));
-    glow.addColorStop(1, css(BLACK, GLOW, dark, 1));
+    glow.addColorStop(0, css(BLACK, GLOW, glowing, 0));
+    glow.addColorStop(1, css(BLACK, GLOW, glowing, 1));
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = glow;
     ctx.fillRect(0, HORIZON - 16, WIDTH, 16);
@@ -268,12 +310,6 @@ function paint(ctx: CanvasRenderingContext2D, state: Paint, skyline: Skyline) {
   ctx.lineTo(WIDTH, HORIZON);
   ctx.closePath();
   ctx.fill();
-
-  /* And the street lamps themselves, along the horizon. */
-  if (dark > 0.05) {
-    ctx.fillStyle = css(TREES_NIGHT, LAMP, Math.min(1, dark * 1.2));
-    for (const [x, h] of skyline.lamps) ctx.fillRect(x, HORIZON - h - 2, 3, 2);
-  }
 }
 
 /**
@@ -281,7 +317,7 @@ function paint(ctx: CanvasRenderingContext2D, state: Paint, skyline: Skyline) {
  *
  * Bound on the first frame, inside the render loop, rather than while React is
  * rendering. `entries` pairs each material with how strongly it reflects; the
- * painting itself goes dark at night, so the strength no longer has to.
+ * painting itself follows the day into night, so the strength does not have to.
  */
 export function useSkyReflection(
   entries: readonly (readonly [THREE.MeshStandardMaterial, number])[],
