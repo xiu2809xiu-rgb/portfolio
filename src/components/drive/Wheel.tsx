@@ -430,12 +430,17 @@ export function useWheelLook(
 
   /*
     The disc is drawn, invisibly, for a few frames at the start and again
-    whenever the renderer compiles anything new. A material is compiled the
-    first time it is drawn, and again whenever something it depends on
-    changes, such as the kind of shadow map, which the scene switches a few
-    seconds in; everything on screen recompiles together then, but a disc
-    left out would compile alone the first time the car passed about 20km/h
-    and cost that frame 150ms, mid-drive. The disc is never culled by the
+    whenever the renderer has compiled anything new. A material is compiled
+    the first time it is drawn, and again whenever something it depends on
+    changes: the lights, when the sun sets or rises and stops or starts
+    casting a shadow, and when the street lamps and the headlights come on
+    at dusk; the kind of shadow map; the cockpit's own materials the first
+    time it is entered. Everything on screen recompiles together then, but a
+    disc left out would compile alone the next time the car passed about
+    20km/h and cost that frame 150ms, mid-drive. The count of programs is
+    read here, before the frame that compiled them is drawn, so the disc
+    compiles a frame later: a second slow frame straight after the first,
+    rather than one of its own later on. The disc is never culled by the
     camera, so this works even before the camera has turned to the car.
   */
   const warmUp = useRef({ frames: 3, programs: -1 });

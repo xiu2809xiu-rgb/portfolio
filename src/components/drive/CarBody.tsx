@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Vehicle } from '@/content/drive-vehicles';
@@ -577,8 +577,13 @@ export function CarBody({
   );
 
   const loaded = useModel(model?.url);
+  const dressed = useMemo(() => (loaded.gltf ? dress(loaded.gltf, materials) : null), [loaded.gltf, materials]);
+  /* The render target the car was last drawn into, for compiling the model's
+     shaders as they will be drawn: the composer's, or the screen's. */
+  const drawnInto = useRef<THREE.WebGLRenderTarget | null | undefined>(undefined);
+  const body = usePrecompiled(dressed, drawnInto, materials.paint);
   /* False while the model is on its way; the visual harness waits on it. */
-  const ready = !model || loaded.gltf !== null || loaded.failed;
+  const ready = !model || body !== null || loaded.failed;
 
   /*
     The model is kept for the life of the page, and every renderer that draws
@@ -608,10 +613,7 @@ export function CarBody({
   useSkyReflection(reflective, clock);
 
   /* The lamps of whichever body is on show, so the glow sits on a lens. */
-  const lamps = useMemo<Lamps>(
-    () => (loaded.gltf && model ? model : boxLamps(vehicle)),
-    [loaded.gltf, model, vehicle],
-  );
+  const lamps = useMemo<Lamps>(() => (body && model ? model : boxLamps(vehicle)), [body, model, vehicle]);
   const headlamps = lamps.headlamps;
   const beams = useRef<(THREE.SpotLight | null)[]>([]);
   const aims = useRef<(THREE.Object3D | null)[]>([]);
@@ -623,10 +625,11 @@ export function CarBody({
   }, []);
   const glowShape = useMemo(() => glowGeometry(lamps), [lamps]);
   const glowMesh = useRef<THREE.Mesh>(null);
-  /* Drawn for a few frames at the start, and whenever the renderer compiles
-     anything new, whatever the lamps are doing: its shader is then compiled
-     with everything else rather than on its own the first time a lamp glows.
-     See the wheels' blur disc in Wheel.tsx. */
+  /* Drawn for a few frames at the start, and whenever the renderer has
+     compiled anything new, whatever the lamps are doing, as is the contact
+     shadow: their shaders then compile with everything else rather than on
+     their own the first time a lamp glows or the car lands. See the wheels'
+     blur disc in Wheel.tsx. */
   const glowWarmUp = useRef({ frames: 3, programs: -1 });
   useEffect(
     () => () => {
@@ -640,6 +643,13 @@ export function CarBody({
   const root = useRef<THREE.Group>(null);
   const contact = useMemo(() => contactShadow(), []);
   const contactMesh = useRef<THREE.Mesh>(null);
+  /* Drawn every frame the car is, so it notes where the car is drawn to. */
+  const noteTarget = useMemo(
+    () => (renderer: THREE.WebGLRenderer) => {
+      drawnInto.current = renderer.getRenderTarget();
+    },
+    [],
+  );
   const wheelNodes = useRef<THREE.Object3D[]>([]);
   useEffect(
     () => () => {
@@ -736,10 +746,11 @@ export function CarBody({
     glow.material.uniforms.uScreenGlow.value = 0.3 + 0.7 * dark;
     const programs = state.gl.info.programs?.length ?? 0;
     if (programs !== glowWarmUp.current.programs) glowWarmUp.current = { frames: 3, programs };
+    const warming = glowWarmUp.current.frames > 0;
     if (glowMesh.current) {
-      glowMesh.current.visible = glowWarmUp.current.frames > 0 || (!inside && head + tail + reverse + brake > 0.003);
+      glowMesh.current.visible = warming || (!inside && head + tail + reverse + brake > 0.003);
     }
-    if (glowWarmUp.current.frames > 0) glowWarmUp.current.frames -= 1;
+    if (warming) glowWarmUp.current.frames -= 1;
 
     /*
       The contact shadow lies on the road, not on the body: the body rolls and
@@ -776,8 +787,11 @@ export function CarBody({
         if (node.position.z > 0) front += y / 2;
         else back += y / 2;
       }
-      shadow.visible = !inside && wheels.length === 4 && grounded > 0;
-      if (shadow.visible) {
+      const placed = !inside && wheels.length === 4 && grounded > 0;
+      /* During the warm-up it is drawn whatever it is doing, if need be at
+         nothing: drawn, it has its shader compiled. */
+      shadow.visible = placed || warming;
+      if (placed) {
         shadow.position.set(0, (left + right) / 2 + 0.015, (WHEEL.front + WHEEL.back) / 2);
         shadow.rotation.set(
           Math.atan2(back - front, WHEEL.front - WHEEL.back),
@@ -785,6 +799,8 @@ export function CarBody({
           Math.atan2(left - right, WHEEL.halfTrack * 2),
         );
         contact.material.opacity = THREE.MathUtils.lerp(CONTACT_OPACITY[0], CONTACT_OPACITY[1], dark) * (grounded / 4);
+      } else {
+        contact.material.opacity = 0;
       }
     }
 
@@ -844,11 +860,7 @@ export function CarBody({
 
   return (
     <group ref={root} name="car-body" userData={{ ready }}>
-      {loaded.gltf ? (
-        <ModelShell gltf={loaded.gltf} materials={materials} />
-      ) : (
-        <BoxShell vehicle={vehicle} materials={materials} />
-      )}
+      {body ? <primitive object={body} /> : <BoxShell vehicle={vehicle} materials={materials} />}
 
       {/* Drawn after the see-through glass whichever is nearer the camera:
           transparent things are drawn far to near by their middles, and from
@@ -862,7 +874,13 @@ export function CarBody({
         visible={false}
         renderOrder={1}
       />
-      <mesh ref={contactMesh} geometry={contact.geometry} material={contact.material} visible={false} />
+      <mesh
+        ref={contactMesh}
+        geometry={contact.geometry}
+        material={contact.material}
+        visible={false}
+        onBeforeRender={noteTarget}
+      />
 
       {headlamps.map(([x, y, z], i) => (
         <group key={`beam-${i}`}>
@@ -942,22 +960,81 @@ function useModel(url: string | undefined): { gltf: GLTF | null; failed: boolean
 }
 
 /** The modelled body: the chosen car's file, wearing this car's materials. */
-function ModelShell({ gltf, materials }: { gltf: GLTF; materials: BodyMaterials }) {
-  const body = useMemo(() => {
-    const root = gltf.scene.clone(true);
-    root.traverse((node) => {
-      if (!(node instanceof THREE.Mesh)) return;
-      const slot = (node.material as THREE.Material).name;
-      node.material = (materials as Record<string, THREE.Material>)[slot] ?? materials.black;
-      /* Glass casts: the cabin's shadow on the road should be a cabin's, not a
-         roof floating over four pillars. The open car's screen does not. */
-      node.castShadow = !LENSES.has(slot) && slot !== 'screen';
-      node.receiveShadow = slot === 'paint';
-    });
-    return root;
-  }, [gltf, materials]);
+function dress(gltf: GLTF, materials: BodyMaterials): THREE.Group {
+  const root = gltf.scene.clone(true);
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const slot = (node.material as THREE.Material).name;
+    node.material = (materials as Record<string, THREE.Material>)[slot] ?? materials.black;
+    /* Glass casts: the cabin's shadow on the road should be a cabin's, not a
+       roof floating over four pillars. The open car's screen does not. */
+    node.castShadow = !LENSES.has(slot) && slot !== 'screen';
+    node.receiveShadow = slot === 'paint';
+  });
+  return root;
+}
 
-  return <primitive object={body} />;
+/** However the compile goes, the model is shown by then: a lost context never finishes one. */
+const COMPILE_LIMIT_MS = 4000;
+
+/**
+ * The model, once its shaders are compiled; until then null, and the box
+ * stays.
+ *
+ * The model wears materials the box never draws, or draws differently: the
+ * see-through glass, both of its sides, the plates and their lettering, the
+ * cabin. Swapped straight in, all of them compiled at once in the frame that
+ * first drew it, and the scene froze for about half a second just as the car
+ * settled. So they are compiled beforehand, without blocking — three hands
+ * the work to the GPU driver where it can, and the box goes on being drawn
+ * meanwhile — and only then does the model replace it. They are compiled as
+ * the car is drawn, into the same target and with the reflection bound,
+ * which is why this waits for the car to have been drawn once.
+ */
+function usePrecompiled(
+  model: THREE.Group | null,
+  drawnInto: React.RefObject<THREE.WebGLRenderTarget | null | undefined>,
+  reflecting: THREE.MeshStandardMaterial,
+): THREE.Group | null {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+  const [compiled, setCompiled] = useState<THREE.Group | null>(null);
+  useEffect(() => {
+    if (!model) return;
+    let live = true;
+    let frame = 0;
+    const show = () => {
+      if (live) setCompiled(model);
+    };
+    const limit = window.setTimeout(show, COMPILE_LIMIT_MS);
+    const compile = () => {
+      if (!live) return;
+      const target = drawnInto.current;
+      if (target === undefined || !reflecting.envMap) {
+        frame = requestAnimationFrame(compile);
+        return;
+      }
+      const previous = gl.getRenderTarget();
+      gl.setRenderTarget(target);
+      let compiling: Promise<unknown> = Promise.resolve();
+      try {
+        compiling = gl.compileAsync(model, camera, scene);
+      } catch {
+        /* Shown without it, then. */
+      } finally {
+        gl.setRenderTarget(previous);
+      }
+      compiling.then(show, show);
+    };
+    compile();
+    return () => {
+      live = false;
+      window.clearTimeout(limit);
+      cancelAnimationFrame(frame);
+    };
+  }, [model, drawnInto, reflecting, gl, scene, camera]);
+  return compiled === model ? compiled : null;
 }
 
 /** White at each of a box's 24 vertices. */
