@@ -12,6 +12,10 @@
  * nose, +Y is up. The physics chassis is 0.78 × 0.30 × 1.70, and the hulls below
  * are deliberately a little larger — the collider sits well inside the bodywork,
  * which is what stops the car looking like it is hovering.
+ *
+ * The boxes describe the stand-in body: what the car wears while its modelled
+ * body downloads, or if that never arrives. The modelled bodies are built by
+ * scripts/build-cars.py around the same wheels and take the same colours.
  */
 
 export interface Box {
@@ -96,6 +100,8 @@ export interface Vehicle {
   /** Roof bars — reads as a working vehicle rather than a styling choice. */
   readonly roofBars: boolean;
   readonly rim: string;
+  /** Spokes per wheel. Five for the quick ones; six reads as a working vehicle. */
+  readonly spokes: number;
   readonly tune: Tune;
   readonly engine: Engine;
   /** Where the driver's eyes sit, for the first-person view. */
@@ -118,6 +124,7 @@ export const vehicles: readonly Vehicle[] = [
     trim: '#39ffd8',
     glass: '#0b0e13',
     rim: '#cfd6dd',
+    spokes: 5,
     hull: { w: 0.84, h: 0.42, l: 1.72, y: -0.11, z: 0 },
     cabin: { w: 0.72, h: 0.26, l: 0.86, y: 0.52, z: -0.2 },
     bed: null,
@@ -151,6 +158,7 @@ export const vehicles: readonly Vehicle[] = [
     trim: '#0e1a18',
     glass: '#0b0e13',
     rim: '#9aa4ad',
+    spokes: 6,
     hull: { w: 0.86, h: 0.46, l: 1.74, y: -0.07, z: 0 },
     cabin: { w: 0.8, h: 0.52, l: 1.2, y: 0.82, z: -0.3 },
     bed: null,
@@ -184,6 +192,7 @@ export const vehicles: readonly Vehicle[] = [
     trim: '#2a1a12',
     glass: '#101820',
     rim: '#e6c37a',
+    spokes: 5,
     hull: { w: 0.86, h: 0.34, l: 1.74, y: -0.16, z: 0 },
     cabin: null,
     bed: null,
@@ -218,6 +227,7 @@ export const vehicles: readonly Vehicle[] = [
     trim: '#1b232c',
     glass: '#0b0e13',
     rim: '#78838d',
+    spokes: 6,
     hull: { w: 0.84, h: 0.42, l: 1.72, y: -0.11, z: 0 },
     cabin: { w: 0.74, h: 0.3, l: 0.6, y: 0.56, z: 0.42 },
     bed: { w: 0.78, h: 0.2, l: 0.78, y: 0.38, z: -0.82 },

@@ -29,6 +29,10 @@
  *                     droop under a car still floating at the spawn point.
  *   --channel=chrome  Use the installed Google Chrome instead of Playwright's
  *                     own build, for when that build is not downloaded.
+ *   --block-models    Refuse every car model request, to see the box body the
+ *                     page falls back on. The output lists the model files the
+ *                     page asked for either way: only the chosen car's should
+ *                     ever be fetched.
  */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
@@ -49,6 +53,7 @@ const SET = flag('set') || 'world';
 const NIGHT = !!flag('night');
 const GPU = !!flag('gpu');
 const CHANNEL = flag('channel');
+const BLOCK_MODELS = !!flag('block-models');
 
 /** [name, camera position, look-at target] in world space. */
 const WORLD_VIEWS = [
@@ -84,6 +89,11 @@ const browser = await chromium.launch(launch);
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+const models = [];
+await page.route('**/models/cars/**', (route) => {
+  models.push(new URL(route.request().url()).pathname);
+  return BLOCK_MODELS ? route.abort() : route.continue();
+});
 
 await page.goto(`${BASE}/drive?shot`, { waitUntil: 'domcontentloaded', timeout: 240000 });
 await page.waitForTimeout(2000);
@@ -272,5 +282,5 @@ for (const f of frames.out) {
   writeFileSync(`${OUT}/${TAG}-${f.name}.png`, Buffer.from(f.url.split(',')[1], 'base64'));
   saved += 1;
 }
-console.log(JSON.stringify({ ok: true, saved, armed: frames.armed, composer: frames.composer, stats: frames.stats, errors: errors.slice(0, 3) }));
+console.log(JSON.stringify({ ok: true, saved, armed: frames.armed, composer: frames.composer, models, stats: frames.stats, errors: errors.slice(0, 3) }));
 await browser.close();

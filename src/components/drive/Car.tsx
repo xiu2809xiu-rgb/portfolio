@@ -13,6 +13,7 @@ import {
 import { vehicleById, type Vehicle } from '@/content/drive-vehicles';
 import { CarBody } from './CarBody';
 import { Cockpit } from './Cockpit';
+import { useWheelLook, Wheel } from './Wheel';
 import type { DriveInputRef } from './useDriveControls';
 import type { DayNight } from './useDayNight';
 
@@ -156,6 +157,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId }: CarP
     [handle],
   );
   const wheelRefs = useRef<(THREE.Object3D | null)[]>([]);
+  const wheelLook = useWheelLook(vehicle.rim, vehicle.spokes, clock);
   const { world, rapier } = useRapier();
 
   /* Per-wheel state, written in the physics step and read when rendering. */
@@ -458,7 +460,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId }: CarP
             wheelRefs.current[i] = node;
           }}
         >
-          <Wheel rim={vehicle.rim} />
+          <Wheel look={wheelLook} side={i % 2 === 0 ? 1 : -1} />
         </group>
       ))}
     </RigidBody>
@@ -471,35 +473,3 @@ function respawn(body: RapierRigidBody, spawn: [number, number, number]) {
   body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 }
-
-/**
- * Tyre plus rim.
- *
- * The rim is not decoration. A plain cylinder is rotationally symmetric, so a
- * wheel spinning at 40kph looks exactly like a wheel standing still — the spin
- * animation was always correct and simply had nothing to show. Spokes are the
- * honest way to break that symmetry.
- */
-function Wheel({ rim }: { rim: string }) {
-  return (
-    <group rotation={[0, 0, Math.PI / 2]}>
-      <mesh castShadow>
-        <cylinderGeometry args={[WHEEL.radius, WHEEL.radius, 0.3, 18]} />
-        <meshStandardMaterial color="#15181e" roughness={0.85} />
-      </mesh>
-      {[-0.151, 0.151].map((y) => (
-        <mesh key={y} position={[0, y, 0]}>
-          <cylinderGeometry args={[WHEEL.radius * 0.62, WHEEL.radius * 0.62, 0.02, 14]} />
-          <meshStandardMaterial color={rim} metalness={0.8} roughness={0.3} />
-        </mesh>
-      ))}
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={`spoke-${i}`} rotation={[0, 0, (i / 5) * Math.PI * 2]}>
-          <boxGeometry args={[WHEEL.radius * 1.1, 0.07, 0.312]} />
-          <meshStandardMaterial color={rim} metalness={0.75} roughness={0.35} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-

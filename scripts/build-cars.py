@@ -635,6 +635,30 @@ def surface_point(half_fn, track, z, row, side=1):
     return (side * x, y, z)
 
 
+def top_y(track, z, x):
+    """Height of the lower body's top surface at half-width x, at z."""
+    pts, _ = lower_half(track.at(z))
+    for j in range(len(pts) - 1, 0, -1):
+        (x1, y1), (x0, y0) = pts[j], pts[j - 1]
+        if x0 >= x >= x1:
+            t = (x - x1) / (x0 - x1) if x0 != x1 else 0.0
+            return lerp(y1, y0, t)
+    return pts[-1][1]
+
+
+def top_stripes(part, track, z0, z1, x0, x1, mat, lift=0.003, step=0.05):
+    """A pair of stripes laid along the top of the body, either side of the centreline."""
+    n = max(2, int(abs(z1 - z0) / step))
+    for side in (1, -1):
+        rows = []
+        for i in range(n + 1):
+            z = lerp(z0, z1, i / n)
+            rows.append([part.v((side * x, top_y(track, z, x) + lift, z)) for x in (x0, 0.5 * (x0 + x1), x1)])
+        for i in range(n):
+            for k in range(2):
+                oriented(part, [rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]], mat, (0, 1, 0))
+
+
 def side_x(track, z, y):
     """Half-width of the lower body's side at height y, at z."""
     pts, labels = lower_half(track.at(z))
@@ -1062,10 +1086,12 @@ def hatch(col):
 
     details = Part('hatch-details')
 
-    # Shut lines: the door, and the bonnet's edges along the wings.
+    # Shut lines: the door, and the bonnet's edges along the wings. A pinstripe
+    # in the trim colour under the shoulder line, arch to arch.
     for z in (0.56, -0.62):
         strip_across(details, lower_half, body, z, 3, 13, 0.008, 0.002, 'black')
     strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.008, 0.002, 'black')
+    strip_along(details, lower_half, body, 8.4, -0.80, 0.80, 0.014, 0.0025, 'trim')
 
     # Door handle and fuel filler.
     for side in (1, -1):
@@ -1416,6 +1442,10 @@ def roadster(col):
     tube(details, (-0.31, 0.19, 0.08), (-0.31, 0.11, 0.25), 0.022, 6, 'black')
 
     screen_panel(details, 0.15, 0.50, 0.37, 0.18, 0.73, 0.66)
+
+    # Twin stripes in the trim colour, nose to screen and deck to tail.
+    top_stripes(details, body, 0.40, 1.73, 0.06, 0.17, 'trim')
+    top_stripes(details, body, -1.70, -0.80, 0.06, 0.17, 'trim')
 
     # Doors, vents behind the front wheels, mirrors, a filler cap on the deck.
     for z in (0.32, -0.74):

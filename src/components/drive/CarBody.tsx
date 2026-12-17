@@ -1,14 +1,15 @@
 'use client';
 
-import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useFrame, useLoader } from '@react-three/fiber';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { useFrame } from '@react-three/fiber';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Vehicle } from '@/content/drive-vehicles';
 import { carModels, type Point } from '@/content/drive-car-models';
 import { CHASSIS, WHEEL } from './Car';
 import { VIEWS } from './FollowCamera';
+import { useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
@@ -127,51 +128,6 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
   };
 }
 
-/**
- * The sky, as something for paint and glass to reflect.
- *
- * The world has no environment map — nothing else in it is glossy enough to
- * need one — and without one a clear coat has nothing to show but the sun's
- * highlight, which is why the old bodies read as matt plastic. This is a
- * gradient dome, sky over a bright horizon over dark ground, prefiltered once
- * per renderer. It is only ever bound to the car's own materials, so the rest
- * of the world looks exactly as it did; daylight scales it, so the car does not
- * go on reflecting a noon sky at midnight.
- */
-const skies = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
-
-function skyReflection(gl: THREE.WebGLRenderer): THREE.Texture {
-  const cached = skies.get(gl);
-  if (cached) return cached;
-
-  const geometry = new THREE.SphereGeometry(1, 48, 24);
-  const position = geometry.getAttribute('position');
-  const zenith = new THREE.Color('#4a78b0');
-  const horizon = new THREE.Color('#e4eef7');
-  const ground = new THREE.Color('#3b3833');
-  const deep = new THREE.Color('#121110');
-  const colour = new THREE.Color();
-  const colours: number[] = [];
-  for (let i = 0; i < position.count; i += 1) {
-    const y = position.getY(i);
-    if (y >= 0) colour.copy(horizon).lerp(zenith, Math.pow(y, 0.55));
-    else colour.copy(ground).lerp(deep, Math.min(1, -y * 3));
-    colours.push(colour.r, colour.g, colour.b);
-  }
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
-  const scene = new THREE.Scene();
-  scene.add(new THREE.Mesh(geometry, material));
-
-  const pmrem = new THREE.PMREMGenerator(gl);
-  const target = pmrem.fromScene(scene, 0.03);
-  pmrem.dispose();
-  geometry.dispose();
-  material.dispose();
-  skies.set(gl, target.texture);
-  return target.texture;
-}
-
 /** Where the old box body had its lamps, for a car with no model of its own. */
 function boxLamps(vehicle: Vehicle) {
   const { hull } = vehicle;
@@ -215,14 +171,23 @@ export function CarBody({
     [materials],
   );
 
+  const loaded = useModel(model?.url);
   /* False while the model is on its way; the visual harness waits on it. */
-  const [ready, setReady] = useState(!model);
-  const markReady = useCallback(() => setReady(true), []);
+  const ready = !model || loaded.gltf !== null || loaded.failed;
+
+  const reflective = useMemo(
+    () =>
+      SLOTS.flatMap((slot) => {
+        const strength = REFLECTIVITY[slot];
+        return strength === undefined ? [] : [[materials[slot], strength] as const];
+      }),
+    [materials],
+  );
+  useSkyReflection(reflective, clock);
 
   const headlamps = model?.headlamps ?? boxLamps(vehicle).headlamps;
   const beams = useRef<(THREE.SpotLight | null)[]>([]);
   const aims = useRef<(THREE.Object3D | null)[]>([]);
-  const sky = useRef<THREE.Texture | null>(null);
   const hidden = useRef(false);
 
   /*
@@ -246,24 +211,8 @@ export function CarBody({
     times a second.
   */
   /* eslint-disable react-hooks/immutability */
-  useFrame((state) => {
-    const daylight = clock?.current ? clock.current.daylight : 1;
-    const dark = 1 - daylight;
-
-    /* The sky is prefiltered on the first frame, inside the render loop, rather
-       than while React is rendering. */
-    if (!sky.current) {
-      sky.current = skyReflection(state.gl);
-      for (const slot of SLOTS) {
-        if (REFLECTIVITY[slot] === undefined) continue;
-        materials[slot].envMap = sky.current;
-        materials[slot].needsUpdate = true;
-      }
-    }
-    for (const slot of SLOTS) {
-      const strength = REFLECTIVITY[slot];
-      if (strength !== undefined) materials[slot].envMapIntensity = strength * (0.15 + 0.85 * daylight);
-    }
+  useFrame(() => {
+    const dark = clock?.current ? 1 - clock.current.daylight : 0;
 
     /*
       Headlights follow the same daylight curve as the street lamps rather than a
@@ -309,12 +258,8 @@ export function CarBody({
 
   return (
     <group name="car-body" userData={{ ready }}>
-      {model ? (
-        <ModelBoundary fallback={<BoxShell vehicle={vehicle} materials={materials} />} onFail={markReady}>
-          <Suspense fallback={<BoxShell vehicle={vehicle} materials={materials} />}>
-            <ModelShell url={model.url} materials={materials} onReady={markReady} />
-          </Suspense>
-        </ModelBoundary>
+      {loaded.gltf ? (
+        <ModelShell gltf={loaded.gltf} materials={materials} />
       ) : (
         <BoxShell vehicle={vehicle} materials={materials} />
       )}
@@ -346,20 +291,58 @@ export function CarBody({
   );
 }
 
-/** The modelled body: the chosen car's file, wearing this car's materials. */
-function ModelShell({
-  url,
-  materials,
-  onReady,
-}: {
-  url: string;
-  materials: BodyMaterials;
-  onReady: () => void;
-}) {
-  const gltf = useLoader(GLTFLoader, url, (loader) => {
-    loader.setMeshoptDecoder(MeshoptDecoder);
-  });
+/*
+  One request per file for the life of the page, however often the scene is
+  rebuilt; a failure is forgotten, so a later rebuild tries again.
+*/
+const models = new Map<string, Promise<GLTF>>();
 
+function loadModel(url: string): Promise<GLTF> {
+  let pending = models.get(url);
+  if (!pending) {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    pending = loader.loadAsync(url);
+    pending.catch(() => models.delete(url));
+    models.set(url, pending);
+  }
+  return pending;
+}
+
+/**
+ * The chosen car's model, or null until it arrives.
+ *
+ * Loaded by hand rather than through Suspense. A suspended loader that fails
+ * throws, and even an error boundary that catches it leaves React reporting an
+ * uncaught error. Here a failure is an ordinary outcome: the box body stays,
+ * and the console gets a warning saying why.
+ */
+function useModel(url: string | undefined): { gltf: GLTF | null; failed: boolean } {
+  const [state, setState] = useState<{ url?: string; gltf: GLTF | null; failed: boolean }>({
+    gltf: null,
+    failed: false,
+  });
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    loadModel(url).then(
+      (gltf) => {
+        if (live) setState({ url, gltf, failed: false });
+      },
+      (error: unknown) => {
+        console.warn('drive: car model unavailable, keeping the box body', error);
+        if (live) setState({ url, gltf: null, failed: true });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return state.url === url ? state : { gltf: null, failed: false };
+}
+
+/** The modelled body: the chosen car's file, wearing this car's materials. */
+function ModelShell({ gltf, materials }: { gltf: GLTF; materials: BodyMaterials }) {
   const body = useMemo(() => {
     const root = gltf.scene.clone(true);
     root.traverse((node) => {
@@ -374,37 +357,7 @@ function ModelShell({
     return root;
   }, [gltf, materials]);
 
-  useEffect(() => {
-    onReady();
-  }, [onReady]);
-
   return <primitive object={body} />;
-}
-
-/**
- * Falls back to the box body if the model cannot be fetched or read.
- *
- * Without this the error would climb to the scene's own boundary, which swaps
- * the whole canvas for a failure notice — far worse than an older-looking car.
- */
-class ModelBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode; onFail: () => void },
-  { failed: boolean }
-> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch(error: unknown) {
-    console.warn('drive: car model unavailable, keeping the box body', error);
-    this.props.onFail();
-  }
-
-  render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
 }
 
 /**
