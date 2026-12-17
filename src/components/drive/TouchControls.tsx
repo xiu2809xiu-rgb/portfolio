@@ -182,9 +182,15 @@ export function TouchControls({ speed }: { speed: ReactNode }) {
     A long press is a held pedal, or a thumb resting on the scene — never a
     request for a context menu. Anywhere on the page, for as long as these
     controls are on it: the drive covers the whole page while they are.
+
+    Links are the exception. Their menu is how a chapter is opened in a new
+    tab, which is the one way to read it without leaving the drive.
   */
   useEffect(() => {
-    const block = (event: Event) => event.preventDefault();
+    const block = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('a[href]')) return;
+      event.preventDefault();
+    };
     window.addEventListener('contextmenu', block);
     return () => window.removeEventListener('contextmenu', block);
   }, []);

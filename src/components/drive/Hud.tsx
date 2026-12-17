@@ -378,7 +378,9 @@ export function Hud({
  * way and the panel is one row.
  *
  * Open answers a tap from a second finger too, with a thumb still on the
- * steering or a pedal: see useFingerTap.
+ * steering or a pedal: see useFingerTap. A long press keeps the link's own
+ * menu, which the rest of the drive turns off, so a chapter can be opened in
+ * a new tab without leaving.
  */
 function TouchChapter({ here }: { here: District }) {
   const t = useT(driveDict);
@@ -403,7 +405,7 @@ function TouchChapter({ here }: { here: District }) {
       <Link
         href={here.href}
         {...open}
-        className="inline-flex min-h-11 items-center rounded-full bg-lime px-5 font-mono text-[0.62rem] font-bold uppercase tracking-widest text-black [-webkit-tap-highlight-color:transparent]"
+        className="inline-flex min-h-11 items-center rounded-full bg-lime px-5 font-mono text-[0.62rem] font-bold uppercase tracking-widest text-black [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:default]"
       >
         {t.hud.openTouch}
       </Link>
