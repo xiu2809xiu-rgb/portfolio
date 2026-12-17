@@ -170,11 +170,19 @@ export function Sky({
       /* Rides with the camera, so the horizon never approaches and the far
          plane never clips a corner of it. */
       dome.position.copy(camera.position);
-      uniforms.uZenith.value.copy(colours.sky);
-      uniforms.uHorizon.value.copy(colours.fog);
-      uniforms.uSun.value.copy(colours.sun);
-      uniforms.uSunDir.value.copy(sunPosition).normalize();
-      uniforms.uNight.value = 1 - state.daylight;
+      /* The material's own uniforms, not the memoised ones above: R3F copies
+         each uniform object into the material when it applies the prop. The
+         colours survived that because the copy shares their Color objects,
+         but uNight is a plain number, so writing the memoised one never
+         reached the shader and the stars never came out. */
+      const u = (dome.material as THREE.ShaderMaterial).uniforms;
+      u.uZenith.value.copy(colours.sky);
+      u.uHorizon.value.copy(colours.fog);
+      u.uSun.value.copy(colours.sun);
+      u.uSunDir.value.copy(sunPosition).normalize();
+      /* Stars only once the sun is well down. 1 - daylight would already be
+         0.67 at sunset, and would show them faintly with the sun still up. */
+      u.uNight.value = 1 - THREE.MathUtils.smoothstep(state.daylight, 0, 0.24);
     }
 
     if (scene.fog instanceof THREE.FogExp2) {
