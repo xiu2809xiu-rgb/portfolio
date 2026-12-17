@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CarHandle } from './Car';
+import { VIEWS } from './FollowCamera';
 import type { DayNight } from './useDayNight';
+import type { DriveInputRef } from './useDriveControls';
 import { useSkyReflection } from './sky-reflection';
 
 /*
@@ -332,12 +334,17 @@ const BLUR_OPACITY = 1;
  * seen turning backwards; at 100 it barely seems to move. Past the speed where
  * that starts, a disc smeared the way motion blur would smear them fades in
  * over the spokes.
+ *
+ * `input` is for the camera. From the driver's seat the wheels are not drawn,
+ * as the body is not: the roadster's front tyre showed beside the dash, and a
+ * sliver of the hatch's.
  */
 export function useWheelLook(
   rim: string,
   spokes: number,
   clock?: React.RefObject<DayNight>,
   handle?: React.RefObject<CarHandle>,
+  input?: DriveInputRef,
 ): WheelLook {
   const look = useMemo<WheelLook>(() => {
     const shared = wheelTextures();
@@ -396,6 +403,16 @@ export function useWheelLook(
     look.blur.opacity = opacity;
     /* Not drawn at all below the speed where the spokes can be followed. */
     look.blur.visible = opacity > 0.005;
+
+    /* Colour and depth writes off rather than the wheels hidden, so they keep
+       their shadows, as the body does from the driver's seat. */
+    const view = input ? ((input.current.view % VIEWS.length) + VIEWS.length) % VIEWS.length : -1;
+    const inside = view === VIEWS.indexOf('Cockpit');
+    for (const material of [look.tyre, look.rim, look.dark, look.blur]) {
+      material.colorWrite = !inside;
+      /* The disc is see-through and never writes depth, in or out. */
+      material.depthWrite = !inside && material !== look.blur;
+    }
   });
   /* eslint-enable react-hooks/immutability */
 

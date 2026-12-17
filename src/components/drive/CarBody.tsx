@@ -14,8 +14,6 @@ import { useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
-/** Matches the index of 'Cockpit' in the camera's view list. */
-const COCKPIT_VIEW = VIEWS.indexOf('Cockpit');
 
 /**
  * The material slots every body is exported with.
@@ -376,6 +374,23 @@ export function CarBody({
   /* False while the model is on its way; the visual harness waits on it. */
   const ready = !model || loaded.gltf !== null || loaded.failed;
 
+  /*
+    The model is kept for the life of the page, and every renderer that draws
+    it leaves a listener on its geometry that keeps that renderer alive, so a
+    restarted scene held on to the one before. When the body leaves the scene
+    its geometry is disposed of: the old renderer lets go, and the next one
+    uploads it again from what the cache still holds.
+  */
+  useEffect(() => {
+    const gltf = loaded.gltf;
+    if (!gltf) return;
+    return () => {
+      gltf.scene.traverse((node) => {
+        if (node instanceof THREE.Mesh) node.geometry.dispose();
+      });
+    };
+  }, [loaded.gltf]);
+
   const reflective = useMemo(
     () =>
       SLOTS.flatMap((slot) => {
@@ -467,8 +482,11 @@ export function CarBody({
     materials.taillamp.emissiveIntensity = braking ? 1.3 - 0.1 * dark : 0.55 + 0.35 * dark;
     materials.reverse.emissiveIntensity = reversing ? 4 : 0.04;
 
+    /* VIEWS is read here rather than once at load: this module and the
+       camera's import each other through Car, and a read at load would fail
+       if the camera's module were ever the first of them to load. */
     const view = ((control.view % VIEWS.length) + VIEWS.length) % VIEWS.length;
-    const inside = view === COCKPIT_VIEW;
+    const inside = view === VIEWS.indexOf('Cockpit');
 
     /*
       The halos follow the same cues as the lenses: the headlamps' with the
@@ -707,7 +725,8 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
             : null}
         </>
       ) : (
-        <mesh position={[0, hull.y + hull.h + 0.18, 0.35]} material={materials.glass} castShadow>
+        /* See-through, like the model's own screen, and casting no shadow. */
+        <mesh position={[0, hull.y + hull.h + 0.18, 0.35]} material={materials.screen}>
           <boxGeometry args={[hull.w * 1.3, 0.36, 0.05]} />
         </mesh>
       )}

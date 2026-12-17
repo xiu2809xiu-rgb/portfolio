@@ -137,7 +137,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId }: CarP
     [handle],
   );
   const wheelRefs = useRef<(THREE.Object3D | null)[]>([]);
-  const wheelLook = useWheelLook(vehicle.rim, vehicle.spokes, clock, handle);
+  const wheelLook = useWheelLook(vehicle.rim, vehicle.spokes, clock, handle, input);
   const { world, rapier } = useRapier();
 
   /* Per-wheel state, written in the physics step and read when rendering. */
