@@ -46,6 +46,9 @@ const BARREL: readonly (readonly [number, number])[] = [
 /** The disc that stands in for the spokes at speed: its radius and how far out it sits. */
 const BLUR_RADIUS = 0.236;
 const BLUR_AXIAL = 0.133;
+/** Its finish: between the rim's polished metal and the dark parts' duller one. */
+const BLUR_METALNESS = 0.75;
+const BLUR_ROUGHNESS = 0.4;
 
 function lathe(profile: readonly (readonly [number, number])[], segments: number): THREE.BufferGeometry {
   const geometry = new THREE.LatheGeometry(
@@ -172,15 +175,26 @@ interface WheelTextures {
   /** Tread and sidewall: colour, then roughness, wrapped once round the tyre. */
   readonly tyre: THREE.Texture;
   readonly tyreRoughness: THREE.Texture;
-  /** The spokes as a turning wheel smears them: rings, no spokes. */
-  readonly blur: THREE.Texture;
 }
 
 let textures: WheelTextures | null = null;
 
 function wheelTextures(): WheelTextures {
-  textures ??= { ...tyreTextures(), blur: blurTexture() };
+  textures ??= tyreTextures();
   return textures;
+}
+
+/** The spokes as a turning wheel smears them, one per rim colour and spoke count. */
+const blurs = new Map<string, THREE.Texture>();
+
+function blurFor(rim: string, spokes: number): THREE.Texture {
+  const key = `${rim}/${spokes}`;
+  let texture = blurs.get(key);
+  if (!texture) {
+    texture = blurTexture(rim, spokes);
+    blurs.set(key, texture);
+  }
+  return texture;
 }
 
 /**
@@ -191,7 +205,7 @@ function wheelTextures(): WheelTextures {
  * No lettering: the right-hand wheels are the left ones mirrored, so any
  * writing on the sidewall would read backwards on one side of the car.
  */
-function tyreTextures(): Pick<WheelTextures, 'tyre' | 'tyreRoughness'> {
+function tyreTextures(): WheelTextures {
   const W = 512;
   const H = 128;
   const colour = document.createElement('canvas');
@@ -253,15 +267,30 @@ function tyreTextures(): Pick<WheelTextures, 'tyre' | 'tyreRoughness'> {
   return { tyre, tyreRoughness };
 }
 
+/** The colour behind the spokes: the brake disc and the plate closing the rim. */
+const DARK = '#2a2f35';
+
 /**
  * The spokes as the eye sees them once they turn too fast to follow: smeared
- * round into rings. Where the spokes are thick, near the hub, the smear is
- * more metal; out towards the rim it is more the gap between them. Nothing in
- * it changes round the circle, so however fast it turns it never shows. The
- * hub and the lip are left showing through: they are round already.
+ * round into rings, each the colour the wheel averages out to at that radius
+ * as it turns — the rim's metal where the spokes pass, the dark disc behind
+ * them in between. Near the hub, where the spokes are thick, it is mostly
+ * metal; out towards the rim, mostly the dark. Nothing in it changes round the
+ * circle, so however fast it turns it never shows. The hub and the lip are
+ * left showing through: they are round already.
+ *
+ * It used to be the rim's colour at a fixed share of light, the same for every
+ * wheel. But the dark behind the spokes is the same on every car, so a dark
+ * rim's wheel took on a disc darker than it looked standing, and the gold one
+ * a brighter one: the van's and the pickup's wheels went 35-43% darker as the
+ * disc came in, and the roadster's 15% brighter.
  */
-function blurTexture(): THREE.Texture {
+function blurTexture(rim: string, spokes: number): THREE.Texture {
   const size = 128;
+  const metal = new THREE.Color(rim);
+  const dark = new THREE.Color(DARK);
+  const mixed = new THREE.Color();
+  const srgb = { r: 0, g: 0, b: 0 };
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -273,21 +302,27 @@ function blurTexture(): THREE.Texture {
         /* Radius in metres on the wheel. */
         const r = Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2 * BLUR_RADIUS;
         const inside = THREE.MathUtils.smoothstep(r, 0.06, 0.07) * (1 - THREE.MathUtils.smoothstep(r, 0.218, 0.228));
-        /* Metal's share of each ring: spokes taper from 54mm to 34mm, five
-           or six of them round a widening circle, with the dark of the barrel
-           between them. Scaled to what the wheel averages out to turning. */
+        /* Metal's share of each ring: the spokes taper from 54mm to 34mm
+           round a widening circle. Towards the rim the wheel standing reads
+           brighter than that share of metal alone, up to half as bright again,
+           where the spokes broaden into the rim and its barrel shows between
+           them. Mixed in linear light, as the eye averages a turning wheel. */
         const width = THREE.MathUtils.lerp(0.054, 0.034, THREE.MathUtils.clamp((r - 0.058) / 0.168, 0, 1));
-        const spokes = THREE.MathUtils.clamp((5.5 * width) / (2 * Math.PI * Math.max(r, 0.058)), 0, 1);
-        const shade = 0.09 + 0.25 * spokes;
+        const bare = (spokes * width) / (2 * Math.PI * Math.max(r, 0.058));
+        const share = THREE.MathUtils.clamp(bare * (1 + 0.5 * THREE.MathUtils.smoothstep(r, 0.08, 0.2)), 0, 1);
+        mixed.copy(dark).lerp(metal, share).getRGB(srgb, THREE.SRGBColorSpace);
         const k = (y * size + x) * 4;
-        image.data[k] = image.data[k + 1] = image.data[k + 2] = Math.round(shade * 255);
+        image.data[k] = Math.round(srgb.r * 255);
+        image.data[k + 1] = Math.round(srgb.g * 255);
+        image.data[k + 2] = Math.round(srgb.b * 255);
         image.data[k + 3] = Math.round(inside * 255);
       }
     }
     ctx.putImageData(image, 0, 0);
   }
-  /* Linear on purpose: the shade is a share of light, not a colour. */
-  return new THREE.CanvasTexture(canvas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
 /** Frees what the shared geometry and textures hold on the GPU; they upload again on next use. */
@@ -301,8 +336,8 @@ function releaseShared() {
   if (textures) {
     textures.tyre.dispose();
     textures.tyreRoughness.dispose();
-    textures.blur.dispose();
   }
+  for (const texture of blurs.values()) texture.dispose();
 }
 
 /* ── The look ──────────────────────────────────────────────────────────── */
@@ -356,12 +391,11 @@ export function useWheelLook(
         roughnessMap: shared.tyreRoughness,
       }),
       rim: new THREE.MeshStandardMaterial({ color: rim, metalness: 0.85, roughness: 0.26 }),
-      dark: new THREE.MeshStandardMaterial({ color: '#2a2f35', metalness: 0.7, roughness: 0.45 }),
+      dark: new THREE.MeshStandardMaterial({ color: DARK, metalness: 0.7, roughness: 0.45 }),
       blur: new THREE.MeshStandardMaterial({
-        color: rim,
-        map: shared.blur,
-        metalness: 0.6,
-        roughness: 0.45,
+        map: blurFor(rim, spokes),
+        metalness: BLUR_METALNESS,
+        roughness: BLUR_ROUGHNESS,
         transparent: true,
         opacity: 0,
         depthWrite: false,
