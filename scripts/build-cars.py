@@ -237,6 +237,7 @@ PREVIEW = {
     'indicator': ((1.0, 0.45, 0.05, 1), 0.1, 0.2),
     'interior': ((0.03, 0.032, 0.036, 1), 0.0, 0.85),
     'plate': ((0.85, 0.87, 0.9, 1), 0.0, 0.5),
+    'screen': ((0.02, 0.03, 0.04, 1), 0.1, 0.05),
 }
 
 
@@ -534,9 +535,10 @@ def half_index(j, n_half):
 # a frame row along the top edge and then the roof or screen itself.
 
 GLASS_ROWS = (0.0, 0.07, 0.5, 0.92)
+GLASS_LABELS = ('belt', 'glass', 'glass', 'frame')
 
 
-def cabin_half(s):
+def cabin_half(s, rows=GLASS_ROWS, row_labels=GLASS_LABELS):
     p0 = (0.0, s['yb'])
     p1 = (s['wb'], s['yb'])
     p3 = (s['wt'], s['yt'])
@@ -557,8 +559,7 @@ def cabin_half(s):
     labels.append('floor')
     pts.append((p1[0] * 0.5, p1[1]))
     labels.append('floor')
-    side_labels = ('belt', 'glass', 'glass', 'frame')
-    for t, lab in zip(GLASS_ROWS, side_labels):
+    for t, lab in zip(rows, row_labels):
         pts.append((lerp(p1[0], a3[0], t), lerp(p1[1], a3[1], t)))
         labels.append(lab)
     for i in range(3):
@@ -667,71 +668,159 @@ def arch_cutters(collection):
     return cutters
 
 
-def arch_lip(part, z, side, outer, inner_r, depth, mat, x_in, x_out, a0=8, a1=172, seg=18):
-    """A band around the top of an arch opening, as a flare or plastic trim."""
-    frame = Frame((side * x_in, ARCH_Y, z), (0, 0, 1), (0, 1, 0), (side, 0, 0))
-    outline = []
-    for i in range(seg + 1):
-        a = math.radians(lerp(a0, a1, i / seg))
-        outline.append(((inner_r + outer) * math.cos(a), (inner_r + outer) * math.sin(a)))
-    for i in range(seg, -1, -1):
-        a = math.radians(lerp(a0, a1, i / seg))
-        outline.append((inner_r * math.cos(a), inner_r * math.sin(a)))
-    if side < 0:
-        outline = [(x, y) for x, y in reversed(outline)]
-    n = len(outline)
-    b = [part.v(frame.at(x, y, 0)) for x, y in outline]
-    f = [part.v(frame.at(x, y, x_out - x_in)) for x, y in outline]
-    for i in range(n):
-        j = (i + 1) % n
-        part.f([b[i], b[j], f[j], f[i]], mat)
-    # The face is concave; split it into quads between the two arcs.
-    half = seg + 1
-    for i in range(seg):
-        outer_i, outer_j = f[i], f[i + 1]
-        inner_i, inner_j = f[n - 1 - i], f[n - 2 - i]
-        part.f([outer_i, outer_j, inner_j, inner_i], mat)
+def arch_lip(part, z, width, x_in, x_out, mat, a0=6, a1=174, seg=20, bevel=0.012):
+    """A band round the top of an arch opening — plastic cladding or a flare lip.
+
+    It runs from inside the skin at x_in to x_out, so only its outer face and
+    its edges show. The outer face is pulled in at both rims by `bevel`, which
+    gives the band a rounded section instead of a sawn-off one.
+    """
+    r0, r1 = ARCH_R - 0.004, ARCH_R + width
+    for side in (1, -1):
+        def ring(r, x):
+            return [part.v((side * x, ARCH_Y + r * math.sin(math.radians(a)), z + r * math.cos(math.radians(a))))
+                    for a in (lerp(a0, a1, i / seg) for i in range(seg + 1))]
+        inner_back, outer_back = ring(r0, x_in), ring(r1, x_in)
+        inner_face, outer_face = ring(r0 + bevel, x_out), ring(r1 - bevel, x_out)
+        inner_edge, outer_edge = ring(r0, x_out - bevel), ring(r1, x_out - bevel)
+        for i in range(seg):
+            mid = math.radians(lerp(a0, a1, (i + 0.5) / seg))
+            radial = (0, math.sin(mid), math.cos(mid))
+            inward = (0, -radial[1], -radial[2])
+            oriented(part, [outer_back[i], outer_back[i + 1], outer_edge[i + 1], outer_edge[i]], mat, radial)
+            oriented(part, [outer_edge[i], outer_edge[i + 1], outer_face[i + 1], outer_face[i]], mat,
+                     (side, radial[1], radial[2]))
+            oriented(part, [outer_face[i], outer_face[i + 1], inner_face[i + 1], inner_face[i]], mat, (side, 0, 0))
+            oriented(part, [inner_face[i], inner_face[i + 1], inner_edge[i + 1], inner_edge[i]], mat,
+                     (side, inward[1], inward[2]))
+            oriented(part, [inner_edge[i], inner_edge[i + 1], inner_back[i + 1], inner_back[i]], mat, inward)
+        # Close both ends; each faces back along the arc, away from the band.
+        for k, a, sign in ((0, a0, -1), (seg, a1, 1)):
+            t = math.radians(a)
+            end = (0, sign * math.cos(t), -sign * math.sin(t))
+            oriented(part, [outer_back[k], outer_edge[k], outer_face[k], inner_face[k], inner_edge[k], inner_back[k]],
+                     mat, end)
 
 
 # ── Lamps, grilles and other inserts ─────────────────────────────────────────
 
 
 def insert(part, centre, size, mat_front, mat_side='black', yaw=0.0, pitch=0.0, roll=0.0,
-           radius=0.02, depth=0.12, taper=0.0, seg=3, outline=None):
+           radius=0.02, depth=0.12, taper=0.0, seg=3, outline=None, closed=False):
     """A shallow solid pushed into the skin so only its face shows.
 
     `centre` is the middle of the visible face. The block runs back from there
     by `depth`, so wherever the skin curves away the block is still inside it.
+    `closed` gives it a back as well, for a part that stands free — a seat.
     """
     frame = rot_frame((0, 0, 0), yaw, pitch, roll)
     back = (centre[0] - frame.w[0] * depth, centre[1] - frame.w[1] * depth,
             centre[2] - frame.w[2] * depth)
     frame = Frame(back, frame.r, frame.u, frame.w)
     shape = outline or rounded_rect(size[0], size[1], radius, seg)
-    prism(part, frame, shape, depth, mat_front, mat_side, taper=taper)
+    prism(part, frame, shape, depth, mat_front, mat_side, taper=taper, back=mat_side if closed else None)
 
 
-def mirror_pair(part, x, y, z, cap_mat, body_mat='black', length=0.2, height=0.12, width=0.1):
-    """Door mirrors: a stalk from the door, a rounded housing, glass facing back."""
+def oriented(part, idx, mat, outward):
+    """Adds a face, wound so its normal points along `outward`."""
+    a, b, c = (part.verts[i] for i in idx[:3])
+    u = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+    w = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+    n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+    if n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2] < 0:
+        idx = list(reversed(idx))
+    part.f(idx, mat)
+
+
+def mirror_pair(part, x, y, z, cap_mat, body_mat='black', reach=0.19, height=0.11, depth=0.10):
+    """Door mirrors: a black base on the door, an arm, a housing with a coloured
+    cap over its front and outer end, and the glass facing back down the car."""
     for side in (1, -1):
-        # Stalk.
-        tube(part, (side * (x - 0.1), y - 0.02, z), (side * (x + 0.02), y + 0.005, z - 0.01), 0.018, 6, body_mat)
-        frame = Frame((side * (x + 0.02), y + 0.01, z - 0.03), (0, 0, 1), (0, 1, 0), (side, 0, 0))
-        shape = rounded_rect(width, height, 0.035, 3)
-        # Housing body, swept forward; the back face is the mirror glass.
+        # Base plate on the door, and the arm out to the housing.
+        insert(part, (side * (x - 0.005), y - 0.03, z + 0.02), (0.11, 0.07), body_mat, body_mat,
+               yaw=side * math.pi / 2, radius=0.02, depth=0.06)
+        tube(part, (side * (x - 0.03), y - 0.025, z + 0.0), (side * (x + 0.06), y - 0.005, z - 0.015), 0.016, 6,
+             body_mat)
+        # Housing: a rounded section in the side view, run outward and tapering.
+        shape = rounded_rect(depth, height, 0.04, 3)
+        x0, x1 = x + 0.04, x + 0.04 + reach
+        rings = []
+        for k, (xx, s) in enumerate(((x0, 0.86), (x0 + reach * 0.35, 1.0), (x1 - 0.02, 0.97), (x1, 0.8))):
+            rings.append([part.v((side * xx, y + 0.01 + v * s, z - 0.02 + u * s)) for u, v in shape])
         n = len(shape)
-        back = [part.v(frame.at(u, v, 0)) for u, v in shape]
-        front = [part.v(frame.at(u * 0.9 + 0.012, v * 0.92, length)) for u, v in shape]
-        for i in range(n):
-            j = (i + 1) % n
-            q = [back[i], back[j], front[j], front[i]]
-            part.f(q if side > 0 else list(reversed(q)), cap_mat)
-        part.f(front if side > 0 else list(reversed(front)), cap_mat)
-        part.f(list(reversed(back)) if side > 0 else back, body_mat)
-        # The glass, set into the rear face.
-        g = Frame((side * (x + 0.02 + 0.006 * side * side), y + 0.01, z - 0.03 - 0.006), (0, 0, 1), (0, 1, 0), (side, 0, 0))
-        glass = [part.v(g.at(u * 0.82, v * 0.8, 0.0)) for u, v in shape]
-        part.f(list(reversed(glass)) if side > 0 else glass, 'chrome')
+        for k in range(len(rings) - 1):
+            for i in range(n):
+                j = (i + 1) % n
+                u_mid = 0.5 * (shape[i][0] + shape[j][0])
+                # The front half of the housing is the cap; the back is black.
+                mat = cap_mat if u_mid > -0.01 or k == len(rings) - 2 else body_mat
+                oriented(part, [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]], mat,
+                         (side * 0.2, shape[i][1], shape[i][0]))
+        oriented(part, list(rings[-1]), cap_mat, (side, 0, 0))
+        oriented(part, list(rings[0]), body_mat, (-side, 0, 0))
+        # The glass, a hair proud of the housing's rear face.
+        glass = [part.v((side * lerp(x0 + 0.015, x1 - 0.015, t), y + 0.01 + v, z - 0.02 - depth / 2 - 0.004))
+                 for t, v in ((0, -height * 0.36), (1, -height * 0.36), (1, height * 0.36), (0, height * 0.36))]
+        oriented(part, glass, 'chrome', (0, 0, -1))
+
+
+def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.004, border=0.012,
+              cols_cap=4, cols_side=5, rows=2):
+    """A lamp cluster that runs across an end face and round the corner.
+
+    end is +1 for the nose and -1 for the tail. The lens spans heights y0..y1,
+    starts x_inner out from the centreline on the end face, follows the skin
+    round the corner and runs `wrap` metres along the flank. `zones` divides it
+    along that path: [(u0, u1, material), ...] with u from 0 at the inner end
+    to 1 at the far end of the wrap. A black housing shows as a border round it.
+
+    Returns the centre of the part of the lens on the end face, which is where
+    the page puts the light it casts.
+    """
+    z_end = track.z1 if end > 0 else track.z0
+
+    def grid(ya, yb, xa, wrap_len, lift_by):
+        rows_out = []
+        for r in range(rows + 1):
+            y = lerp(ya, yb, r / rows)
+            xc = side_x(track, z_end, y)
+            row = []
+            for c in range(cols_cap + 1):
+                row.append((lerp(xa, xc, c / cols_cap), y, z_end + end * lift_by))
+            for c in range(1, cols_side + 1):
+                z = z_end - end * wrap_len * c / cols_side
+                row.append((side_x(track, z, y) + lift_by, y, z))
+            rows_out.append(row)
+        return rows_out
+
+    def lay(points, mat_at, side):
+        idx = [[part.v((side * p[0], p[1], p[2])) for p in row] for row in points]
+        lengths = [0.0]
+        mid = points[len(points) // 2]
+        for a, b in zip(mid, mid[1:]):
+            lengths.append(lengths[-1] + math.dist(a, b))
+        total = lengths[-1] or 1.0
+        for r in range(len(points) - 1):
+            for c in range(len(points[0]) - 1):
+                u = 0.5 * (lengths[c] + lengths[c + 1]) / total
+                p = points[r][c]
+                out = (side * (1.0 if c >= cols_cap else 0.15), 0, end * (1.0 if c < cols_cap else 0.3))
+                oriented(part, [idx[r][c], idx[r][c + 1], idx[r + 1][c + 1], idx[r + 1][c]], mat_at(u), out)
+
+    for side in (1, -1):
+        lay(grid(y0 - border, y1 + border, x_inner - border, wrap + border, lift * 0.5),
+            lambda u: 'black', side)
+
+        def zone(u):
+            for u0, u1, mat in zones:
+                if u0 <= u <= u1:
+                    return mat
+            return zones[-1][2]
+
+        lay(grid(y0, y1, x_inner, wrap, lift), zone, side)
+
+    xc = side_x(track, z_end, 0.5 * (y0 + y1))
+    return [0.5 * (x_inner + xc), 0.5 * (y0 + y1), z_end]
 
 
 def plate(part, centre, yaw=0.0, w=0.42, h=0.11):
@@ -776,11 +865,12 @@ def lower_body(name, track, zs, mat_of_label, collection, cap_front='paint', cap
     return realise(part, collection, closed=True)
 
 
-def cabin(name, track, zs, mat_of_label, collection, cap_front='paint', cap_rear='paint'):
+def cabin(name, track, zs, mat_of_label, collection, cap_front='paint', cap_rear='paint',
+          rows=GLASS_ROWS, row_labels=GLASS_LABELS):
     part = Part(name)
     loops, label_rows = [], []
     for z in zs:
-        half, labels = cabin_half(track.at(z))
+        half, labels = cabin_half(track.at(z), rows, row_labels)
         loops.append(full_loop(half, z))
         label_rows.append(labels)
     n_half = len(label_rows[0])
@@ -872,14 +962,21 @@ def section(**over):
 
 
 class Flared:
-    """A Track with the wheel-arch blisters added on top of it."""
+    """A Track with the wheel-arch blisters added on top of it.
 
-    def __init__(self, track, w, wb, wt, half=0.66):
+    The track is wider than any of these bodies, so every one of them has to
+    swell out over its wheels. `rear` scales the back pair, for a car that
+    should look heavier over the driven wheels.
+    """
+
+    def __init__(self, track, w, wb, wt, half=0.66, rear=1.0):
         self.track, self.fw, self.fwb, self.fwt, self.half = track, w, wb, wt, half
+        self.rear = rear
+        self.z0, self.z1 = track.z0, track.z1
 
     def at(self, z):
         s = self.track.at(z)
-        k = sum(bump(z, a, self.half) for a in AXLES)
+        k = bump(z, AXLES[0], self.half) + self.rear * bump(z, AXLES[1], self.half)
         s['w'] += self.fw * k
         s['wb'] += self.fwb * k
         s['wt'] += self.fwt * k
@@ -988,23 +1085,20 @@ def hatch(col):
                yaw=side * math.pi / 2, radius=0.01, depth=0.05)
 
     # Mirrors, capped in the trim colour.
-    mirror_pair(details, 0.83, 0.37, 0.50, 'trim')
+    mirror_pair(details, 0.80, 0.37, 0.50, 'trim')
 
-    # Front: lamps either side of a slim grille, the trim stripe across the nose,
-    # the plate, a wide lower intake with fog lamps, and a splitter.
+    # Front: lamps that wrap round the corners either side of a slim grille, the
+    # trim stripe across the nose, the plate, a wide lower intake with fog lamps,
+    # and a splitter.
+    head = wrap_lamp(details, body, 1, -0.105, -0.012, 0.33, 0.13,
+                     [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')])
     for side in (1, -1):
-        insert(details, (side * 0.545, -0.055, nose - 0.012), (0.30, 0.095), 'headlamp', 'black',
-               yaw=side * 0.30, radius=0.03, depth=0.16)
-        # Daytime running strip under each lamp.
-        insert(details, (side * 0.53, -0.112, nose - 0.008), (0.24, 0.014), 'headlamp', 'black',
-               yaw=side * 0.30, radius=0.006, depth=0.14)
-        # Fog lamps.
         insert(details, (side * 0.56, -0.355, nose - 0.006), (0.075, 0.075), 'headlamp', 'black',
                radius=0.035, depth=0.08, outline=circle(0.035, 12))
-    insert(details, (0, -0.075, nose + 0.002), (0.70, 0.10), 'black', 'black', radius=0.03, depth=0.08)
-    insert(details, (0, -0.023, nose + 0.004), (0.66, 0.016), 'trim', 'trim', radius=0.006, depth=0.06)
-    for y in (-0.06, -0.09):
-        insert(details, (0, y, nose + 0.005), (0.62, 0.008), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
+    insert(details, (0, -0.06, nose + 0.002), (0.60, 0.09), 'black', 'black', radius=0.025, depth=0.08)
+    insert(details, (0, -0.105, nose + 0.004), (0.62, 0.014), 'trim', 'trim', radius=0.006, depth=0.06)
+    for y in (-0.045, -0.075):
+        insert(details, (0, y, nose + 0.005), (0.54, 0.008), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
     plate(details, (0, -0.215, nose + 0.006))
     insert(details, (0, -0.36, nose + 0.002), (0.98, 0.12), 'black', 'black', radius=0.04, depth=0.08)
     for y in (-0.335, -0.385):
@@ -1017,11 +1111,9 @@ def hatch(col):
 
     # Rear: wrap-around tail lamps with reverse lamps inboard, the plate on the
     # tailgate, a diffuser and twin exhausts. Roof spoiler over the glass.
+    rear = wrap_lamp(details, body, -1, 0.07, 0.19, 0.40, 0.10,
+                     [(0.0, 0.2, 'reverse'), (0.2, 1.0, 'taillamp')])
     for side in (1, -1):
-        insert(details, (side * 0.60, 0.12, tail + 0.01), (0.27, 0.12), 'taillamp', 'black',
-               yaw=side * -0.32 + math.pi, radius=0.03, depth=0.18)
-        insert(details, (side * 0.415, 0.12, tail - 0.002), (0.085, 0.10), 'reverse', 'black',
-               yaw=math.pi, radius=0.02, depth=0.1)
         insert(details, (side * 0.62, -0.30, tail + 0.002), (0.12, 0.03), 'taillamp', 'black',
                yaw=math.pi, radius=0.012, depth=0.08)
         tube(details, (side * 0.13, -0.405, tail + 0.05), (side * 0.13, -0.405, tail - 0.045), 0.038, 12, 'chrome')
@@ -1050,9 +1142,504 @@ def hatch(col):
     realise(details, col, smooth_angle=40)
 
     return {
-        'headlamps': [[s * 0.545, -0.055, nose] for s in (1, -1)],
-        'taillamps': [[s * 0.60, 0.12, tail] for s in (1, -1)],
-        'reverse': [[s * 0.415, 0.12, tail] for s in (1, -1)],
+        'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
+        'taillamps': [[s * rear[0], rear[1], rear[2]] for s in (1, -1)],
+        'reverse': [[s * 0.43, rear[1], rear[2]] for s in (1, -1)],
+    }
+
+
+# ── The van ──────────────────────────────────────────────────────────────────
+#
+# A compact people-carrier: a short sloping nose, a steep screen, and a long
+# flat roof carried to a vertical tail with split rear doors. Black plastic over
+# the arches and round both bumpers, windows all the way back behind black
+# pillars, a sliding side door, and the roof bars the data asks for.
+
+
+@builder
+def van(col):
+    nose, tail = 1.79, -1.78
+
+    def sec(**over):
+        base = dict(yb=-0.55, ysh=0.12, yt=0.44, ytc=0.45, w=0.92, wb=0.885, wt=0.87,
+                    rb=0.05, rs=0.04, rt=0.05)
+        base.update(over)
+        return base
+
+    body = Flared(Track([
+        (tail, sec(yb=-0.48, ysh=0.10, yt=0.40, ytc=0.41, w=0.84, wb=0.80, wt=0.80, rb=0.04, rt=0.04)),
+        (-1.76, sec(yb=-0.52, yt=0.43, ytc=0.44, w=0.89, wb=0.86, wt=0.85)),
+        (-1.70, sec(yb=-0.54, w=0.915, wb=0.88, wt=0.865)),
+        (-1.55, sec()),
+        (0.80, sec()),
+        (1.18, sec(yt=0.43, ytc=0.45, ysh=0.10)),
+        (1.45, sec(yt=0.34, ytc=0.37, ysh=0.06)),
+        (1.66, sec(yb=-0.55, ysh=0.03, yt=0.25, ytc=0.28, w=0.90, wb=0.865, wt=0.84)),
+        (1.74, sec(yb=-0.53, ysh=0.0, yt=0.20, ytc=0.22, w=0.87, wb=0.83, wt=0.80, rt=0.06)),
+        (nose, sec(yb=-0.50, ysh=-0.02, yt=0.15, ytc=0.17, w=0.80, wb=0.76, wt=0.74, rb=0.04, rt=0.06)),
+    ]), w=0.075, wb=0.07, wt=0.02)
+
+    zs = stations(tail, nose, 0.09, dense=[(tail, -1.6, 0.03), (1.55, nose, 0.025)],
+                  extra=[1.15, 0.42, -0.58])
+
+    def lower_mat(label, h, z, side):
+        if label == 'bottom':
+            return 'black'
+        if label == 'sill':
+            return 'black'
+        return 'paint'
+
+    shell = lower_body('van-body', body, zs, lower_mat, col)
+    cut(shell, arch_cutters(col))
+
+    def cab(**over):
+        base = dict(yb=0.40, wb=0.865, yt=1.31, ytc=1.36, wt=0.80, rt=0.11)
+        base.update(over)
+        return base
+
+    glass_track = Track([
+        (-1.765, cab(yt=1.26, ytc=1.30, wt=0.75, wb=0.84, rt=0.09)),
+        (-1.735, cab(yt=1.30, ytc=1.345, wt=0.785, wb=0.86)),
+        (-1.65, cab()),
+        (0.70, cab()),
+        (0.78, cab(yt=1.25, ytc=1.30, wt=0.795)),
+        (1.10, cab(yt=0.62, ytc=0.66, wt=0.83, rt=0.07)),
+        (1.19, cab(yt=0.45, ytc=0.47, wt=0.845, rt=0.03)),
+        (1.215, cab(yt=0.42, ytc=0.425, wt=0.85, wb=0.85, rt=0.02)),
+    ])
+    gzs = stations(-1.765, 1.215, 0.08, dense=[(-1.765, -1.6, 0.03), (1.05, 1.215, 0.03)],
+                   extra=[0.70, 0.76, 0.44, 0.38, -0.50, -0.58, -1.58])
+    rows = (0.0, 0.17, 0.21, 0.6, 0.94)
+    row_labels = ('panel', 'belt', 'glass', 'glass', 'frame')
+
+    def cabin_mat(label, h, z, side):
+        if label == 'floor':
+            return 'black'
+        if label in ('screen', 'screenedge'):
+            if 0.70 <= z <= 0.76:
+                return 'black'
+            if z > 0.76:
+                return 'black' if label == 'screenedge' else 'glass'
+            return 'paint'
+        if label in ('rail', 'panel'):
+            return 'paint'
+        if label == 'belt':
+            return 'black'
+        if z < -1.58:
+            return 'paint'
+        if 0.38 <= z <= 0.44 or -0.58 <= z <= -0.50:
+            return 'black'
+        return 'black' if label == 'frame' else 'glass'
+
+    cabin('van-cabin', glass_track, gzs, cabin_mat, col, rows=rows, row_labels=row_labels)
+
+    details = Part('van-details')
+
+    # Plastic over every arch, and the shut lines of the front and sliding doors.
+    for z in AXLES:
+        arch_lip(details, z, 0.075, 0.86, 1.03, 'black')
+    strip_across(details, lower_half, body, 1.15, 9, 13, 0.008, 0.002, 'black')
+    for z in (0.42, -0.58):
+        strip_across(details, lower_half, body, z, 5, 13, 0.008, 0.002, 'black')
+
+    for side in (1, -1):
+        for z in (0.55, 0.30):
+            x = side_x(body, z, 0.30)
+            insert(details, (side * (x + 0.006), 0.30, z), (0.14, 0.026), 'black', 'black',
+                   yaw=side * math.pi / 2, radius=0.01, depth=0.06)
+        x = side_x(body, 1.47, 0.08)
+        insert(details, (side * (x + 0.004), 0.08, 1.47), (0.07, 0.022), 'indicator', 'black',
+               yaw=side * math.pi / 2, radius=0.01, depth=0.05)
+    x = side_x(body, -1.15, 0.26)
+    insert(details, (x + 0.003, 0.26, -1.15), (0.13, 0.11), 'black', 'black', yaw=math.pi / 2,
+           radius=0.03, depth=0.05)
+    insert(details, (x + 0.006, 0.26, -1.15), (0.12, 0.10), 'paint', 'paint', yaw=math.pi / 2,
+           radius=0.028, depth=0.05)
+
+    mirror_pair(details, 0.85, 0.60, 1.12, 'trim', reach=0.21, height=0.19, depth=0.11)
+
+    # Roof bars, in the trim colour, on three feet each.
+    for side in (1, -1):
+        tube(details, (side * 0.62, 1.405, 0.55), (side * 0.62, 1.405, -1.55), 0.024, 8, 'trim')
+        for z in (0.45, -0.5, -1.45):
+            insert(details, (side * 0.62, 1.395, z), (0.06, 0.09), 'black', 'black', pitch=-math.pi / 2,
+                   radius=0.015, depth=0.1)
+
+    # Front.
+    head = wrap_lamp(details, body, 1, 0.02, 0.135, 0.40, 0.12,
+                     [(0.0, 0.82, 'headlamp'), (0.82, 1.0, 'indicator')])
+    insert(details, (0, 0.075, nose + 0.002), (0.74, 0.12), 'black', 'black', radius=0.03, depth=0.08)
+    for y in (0.045, 0.075, 0.105):
+        insert(details, (0, y, nose + 0.005), (0.66, 0.012), 'trim', 'black', radius=0.0, depth=0.05, seg=1)
+    wrap_lamp(details, body, 1, -0.50, -0.17, 0.0, 0.30, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
+    insert(details, (0, -0.34, nose + 0.016), (0.80, 0.09), 'black', 'black', radius=0.03, depth=0.08)
+    insert(details, (0, -0.30, nose + 0.019), (0.62, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
+    plate(details, (0, -0.24, nose + 0.02))
+    for side in (1, -1):
+        insert(details, (side * 0.60, -0.34, nose + 0.018), (0.07, 0.07), 'headlamp', 'black',
+               radius=0.033, depth=0.08, outline=circle(0.033, 12))
+    wiper(details, (-0.66, 0.475, 1.17), (0.0, 0.49, 1.165))
+    wiper(details, (0.04, 0.475, 1.17), (0.66, 0.49, 1.155))
+
+    # Rear: tall lamps up the corners, split doors with their own windows, a
+    # high brake lamp, and a black bumper with a step.
+    rear = wrap_lamp(details, body, -1, 0.13, 0.37, 0.70, 0.06, [(0.0, 1.0, 'taillamp')])
+    wrap_lamp(details, body, -1, -0.04, 0.10, 0.70, 0.06, [(0.0, 1.0, 'reverse')])
+    wrap_lamp(details, body, -1, -0.50, -0.22, 0.0, 0.25, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
+    insert(details, (0, -0.21, tail - 0.026), (0.70, 0.04), 'chrome', 'black', yaw=math.pi, radius=0.01,
+           depth=0.06)
+    plate(details, (0, 0.06, tail - 0.004), yaw=math.pi)
+    insert(details, (0, 0.25, tail - 0.004), (0.18, 0.03), 'chrome', 'black', yaw=math.pi, radius=0.012,
+           depth=0.06)
+    gtail = -1.765
+    for side in (1, -1):
+        insert(details, (side * 0.37, 0.95, gtail - 0.004), (0.64, 0.46), 'black', 'black', yaw=math.pi,
+               radius=0.05, depth=0.06)
+        insert(details, (side * 0.37, 0.95, gtail - 0.008), (0.60, 0.42), 'glass', 'black', yaw=math.pi,
+               radius=0.04, depth=0.06)
+    insert(details, (0, 1.245, gtail - 0.01), (0.40, 0.03), 'taillamp', 'black', yaw=math.pi, radius=0.01,
+           depth=0.06)
+    insert(details, (0, 0.85, gtail - 0.003), (0.008, 0.9), 'black', 'black', yaw=math.pi, radius=0.0,
+           depth=0.04, seg=1)
+    insert(details, (0, 0.08, tail - 0.002), (0.008, 0.5), 'black', 'black', yaw=math.pi, radius=0.0,
+           depth=0.04, seg=1)
+
+    realise(details, col, smooth_angle=40)
+
+    return {
+        'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
+        'taillamps': [[s * rear[0], rear[1], rear[2]] for s in (1, -1)],
+        'reverse': [[s * rear[0], 0.03, rear[2]] for s in (1, -1)],
+    }
+
+
+# ── The roadster ─────────────────────────────────────────────────────────────
+#
+# Long bonnet, the cabin set well back, and the front wings standing proud of
+# the bonnet the way they do on a front-engined sports car. Wide hips over the
+# driven wheels, a ducktail, round lamps at the back. Open: a low raked screen
+# in a black frame, and a cockpit with seats, a wheel and a dash in it, because
+# from the chase camera you look straight down into it. Nothing behind the
+# seats — the picker promises nothing behind your head.
+
+
+def screen_panel(part, y0, y1, z0, z1, hw0, hw1, wrap=0.06, cols=8, rows=3):
+    """A raked, slightly wrapped windscreen, glazed on both faces."""
+    grid = []
+    for r in range(rows + 1):
+        v = r / rows
+        y, zc, hw = lerp(y0, y1, v), lerp(z0, z1, v), lerp(hw0, hw1, v)
+        grid.append([(lerp(-hw, hw, c / cols), y, zc - wrap * (lerp(-1, 1, c / cols) ** 2))
+                     for c in range(cols + 1)])
+    for face, out in (('front', (0, 0.4, 1)), ('back', (0, -0.4, -1))):
+        idx = [[part.v(p) for p in row] for row in grid]
+        for r in range(rows):
+            for c in range(cols):
+                oriented(part, [idx[r][c], idx[r][c + 1], idx[r + 1][c + 1], idx[r + 1][c]], 'screen', out)
+    # The frame round it: a slim black tube along each edge.
+    corners = [grid[0][0], grid[0][-1], grid[-1][-1], grid[-1][0]]
+    for row in (grid[0], grid[-1]):
+        for a, b in zip(row, row[1:]):
+            tube(part, a, b, 0.014, 6, 'black', caps=False)
+    for a, b in ((corners[0], corners[3]), (corners[1], corners[2])):
+        tube(part, a, b, 0.016, 6, 'black')
+
+
+@builder
+def roadster(col):
+    nose, tail = 1.78, -1.76
+
+    def sec(**over):
+        base = dict(yb=-0.53, ysh=-0.01, yt=0.16, ytc=0.17, w=0.90, wb=0.86, wt=0.80,
+                    rb=0.06, rs=0.04, rt=0.07)
+        base.update(over)
+        return base
+
+    body = Flared(Track([
+        (tail, sec(yb=-0.44, ysh=-0.02, yt=0.15, ytc=0.17, w=0.76, wb=0.70, wt=0.66, rb=0.05, rt=0.06)),
+        (-1.73, sec(yb=-0.49, yt=0.20, ytc=0.22, w=0.84, wb=0.79, wt=0.74)),
+        (-1.66, sec(yb=-0.52, yt=0.215, ytc=0.235, w=0.88, wb=0.83, wt=0.78)),
+        (-1.45, sec(yt=0.20, ytc=0.215)),
+        (-0.80, sec(yt=0.18, ytc=0.19)),
+        (0.35, sec(yt=0.16, ytc=0.165)),
+        (0.80, sec(yt=0.13, ytc=0.10)),
+        (1.25, sec(yt=0.09, ytc=0.04)),
+        (1.55, sec(ysh=-0.04, yt=0.03, ytc=-0.01)),
+        (1.70, sec(yb=-0.52, ysh=-0.06, yt=-0.02, ytc=-0.05, w=0.86, wb=0.81, wt=0.74)),
+        (1.75, sec(yb=-0.50, ysh=-0.08, yt=-0.05, ytc=-0.075, w=0.80, wb=0.75, wt=0.68)),
+        (nose, sec(yb=-0.47, ysh=-0.10, yt=-0.08, ytc=-0.10, w=0.72, wb=0.67, wt=0.60, rb=0.04, rt=0.05)),
+    ]), w=0.115, wb=0.105, wt=0.06, rear=1.25)
+
+    zs = stations(tail, nose, 0.08, dense=[(tail, -1.5, 0.03), (1.5, nose, 0.025)],
+                  extra=[0.32, -0.74])
+
+    def lower_mat(label, h, z, side):
+        if label == 'bottom':
+            return 'black'
+        if label == 'sill' and -0.80 < z < 0.80:
+            return 'black'
+        return 'paint'
+
+    shell = lower_body('roadster-body', body, zs, lower_mat, col)
+
+    # The cockpit is cut out of the body like the arches are.
+    tub = Part('cutter')
+    outline = rounded_rect(1.32, 1.04, 0.17, 4)
+    frame = Frame((0, -0.27, -0.22), (1, 0, 0), (0, 0, -1), (0, 1, 0))
+    prism(tub, frame, outline, 1.4, 'interior', 'interior', back='interior')
+    tub_obj = realise(tub, col, closed=True)
+    cut(shell, arch_cutters(col) + [tub_obj])
+
+    details = Part('roadster-details')
+
+    # Cockpit: seats with the trim colour as their leather inserts, a tunnel,
+    # the dash, and the wheel on the right.
+    recline = -0.25
+    for side in (1, -1):
+        x = side * 0.31
+        insert(details, (x, -0.13, -0.14), (0.44, 0.42), 'interior', 'interior', pitch=-math.pi / 2,
+               radius=0.07, depth=0.14, closed=True)
+        insert(details, (x, 0.07, -0.30), (0.44, 0.44), 'interior', 'interior', pitch=recline,
+               radius=0.08, depth=0.1, closed=True)
+        insert(details, (x, 0.07, -0.296), (0.16, 0.36), 'trim', 'interior', pitch=recline,
+               radius=0.05, depth=0.04)
+        insert(details, (x, 0.37, -0.37), (0.24, 0.13), 'interior', 'interior', pitch=recline,
+               radius=0.05, depth=0.08, closed=True)
+    insert(details, (0, -0.10, -0.12), (0.16, 0.74), 'black', 'black', pitch=-math.pi / 2, radius=0.05,
+           depth=0.2)
+    tube(details, (0, -0.06, 0.02), (0, 0.04, -0.01), 0.008, 5, 'chrome')
+    insert(details, (0, 0.14, 0.26), (1.30, 0.17), 'black', 'black', pitch=-math.pi / 2, radius=0.05,
+           depth=0.26, closed=True)
+    tilt = 0.45
+    torus(details, Frame((-0.31, 0.19, 0.08), (1, 0, 0), (0, math.cos(tilt), -math.sin(tilt)),
+                         (0, math.sin(tilt), math.cos(tilt))), 0.15, 0.017, 22, 6, 'black')
+    tube(details, (-0.31, 0.19, 0.08), (-0.31, 0.11, 0.25), 0.022, 6, 'black')
+
+    screen_panel(details, 0.15, 0.50, 0.37, 0.18, 0.73, 0.66)
+
+    # Doors, vents behind the front wheels, mirrors, a filler cap on the deck.
+    for z in (0.32, -0.74):
+        strip_across(details, lower_half, body, z, 5, 13, 0.008, 0.002, 'black')
+    for side in (1, -1):
+        x = side_x(body, 0.62, -0.03)
+        insert(details, (side * (x + 0.004), -0.03, 0.62), (0.26, 0.09), 'black', 'black',
+               yaw=side * math.pi / 2, radius=0.03, depth=0.08)
+        for k in range(3):
+            insert(details, (side * (x + 0.008), -0.03, 0.54 + k * 0.08), (0.012, 0.08), 'trim', 'black',
+                   yaw=side * math.pi / 2, radius=0.0, depth=0.06, seg=1)
+        x = side_x(body, -0.62, 0.11)
+        insert(details, (side * (x + 0.005), 0.11, -0.62), (0.10, 0.02), 'chrome', 'black',
+               yaw=side * math.pi / 2, radius=0.008, depth=0.05)
+    mirror_pair(details, 0.74, 0.22, 0.30, 'trim', reach=0.15, height=0.085, depth=0.09)
+    insert(details, (0.56, 0.215, -1.25), (0.1, 0.1), 'chrome', 'black', pitch=-math.pi / 2,
+           radius=0.05, depth=0.05, outline=circle(0.05, 14))
+
+    # Front: lamps swept back along the wings, a wide mouth with the plate on
+    # it, and a splitter under the lot.
+    head = wrap_lamp(details, body, 1, -0.17, -0.105, 0.30, 0.17,
+                     [(0.0, 0.85, 'headlamp'), (0.85, 1.0, 'indicator')])
+    mouth = rounded_rect(0.92, 0.21, 0.09, 4)
+    insert(details, (0, -0.30, nose + 0.002), (0.92, 0.21), 'black', 'black', outline=mouth, depth=0.1)
+    for y in (-0.27, -0.33):
+        insert(details, (0, y, nose + 0.005), (0.80, 0.008), 'trim', 'black', radius=0.0, depth=0.05, seg=1)
+    plate(details, (0, -0.30, nose + 0.012))
+    insert(details, (0, -0.465, nose + 0.025), (1.24, 0.025), 'black', 'black', radius=0.012, depth=0.14)
+
+    # Rear: two round lamps a side, reversing lamps inboard, a diffuser with
+    # twin exhausts, the plate between.
+    gt = tail - 0.003
+    for side in (1, -1):
+        for x, r in ((0.60, 0.062), (0.44, 0.056)):
+            insert(details, (side * x, 0.05, gt), (2 * r + 0.02, 2 * r + 0.02), 'black', 'black', yaw=math.pi,
+                   outline=circle(r + 0.012, 16), depth=0.06)
+            insert(details, (side * x, 0.05, gt - 0.004), (2 * r, 2 * r), 'taillamp', 'black', yaw=math.pi,
+                   outline=circle(r, 16), depth=0.06)
+        insert(details, (side * 0.30, 0.05, gt - 0.002), (0.08, 0.08), 'reverse', 'black', yaw=math.pi,
+               outline=circle(0.038, 12), depth=0.06)
+        tube(details, (side * 0.22, -0.375, tail + 0.05), (side * 0.22, -0.375, tail - 0.05), 0.042, 14, 'chrome')
+        tube(details, (side * 0.22, -0.375, tail - 0.0501), (side * 0.22, -0.375, tail - 0.051), 0.03, 14,
+             'black')
+    plate(details, (0, -0.13, gt), yaw=math.pi)
+    insert(details, (0, -0.37, gt), (1.0, 0.13), 'black', 'black', yaw=math.pi, radius=0.04, depth=0.08)
+    for x in (-0.36, -0.12, 0.12, 0.36):
+        insert(details, (x, -0.39, gt - 0.02), (0.012, 0.09), 'black', 'black', yaw=math.pi, radius=0.0,
+               depth=0.05, seg=1)
+
+    realise(details, col, smooth_angle=40)
+
+    return {
+        'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
+        'taillamps': [[s * 0.60, 0.05, tail] for s in (1, -1)],
+        'reverse': [[s * 0.30, 0.05, tail] for s in (1, -1)],
+    }
+
+
+# ── The pickup ───────────────────────────────────────────────────────────────
+#
+# Cab forward, tray behind. A tall, square nose with a big framed grille, a cab
+# with a high beltline, and a bed cut into the body with ribbed floor, capped
+# rails and a tailgate. Black plastic over the arches and both bumpers, steps
+# under the doors, upright lamps at the back, and a sports bar behind the cab
+# in the trim colour.
+
+
+@builder
+def pickup(col):
+    nose, tail = 1.77, -1.76
+
+    def sec(**over):
+        base = dict(yb=-0.56, ysh=0.10, yt=0.48, ytc=0.49, w=0.92, wb=0.89, wt=0.875,
+                    rb=0.05, rs=0.03, rt=0.045)
+        base.update(over)
+        return base
+
+    body = Flared(Track([
+        (tail, sec(yb=-0.47, ysh=0.08, yt=0.50, ytc=0.50, w=0.86, wb=0.82, wt=0.84, rb=0.04, rt=0.03)),
+        (-1.74, sec(yb=-0.52, yt=0.525, ytc=0.525, w=0.905, wb=0.87, wt=0.875)),
+        (-1.68, sec(yb=-0.55, yt=0.53, ytc=0.53, wt=0.88)),
+        (-0.22, sec(yt=0.53, ytc=0.53)),
+        (-0.12, sec()),
+        (1.02, sec(yt=0.47, ytc=0.49)),
+        (1.40, sec(yt=0.42, ytc=0.45, ysh=0.08)),
+        (1.66, sec(ysh=0.06, yt=0.36, ytc=0.39, w=0.91, wb=0.88, wt=0.86)),
+        (1.73, sec(yb=-0.53, ysh=0.03, yt=0.32, ytc=0.35, w=0.88, wb=0.84, wt=0.83, rt=0.05)),
+        (nose, sec(yb=-0.50, ysh=0.0, yt=0.28, ytc=0.31, w=0.82, wb=0.78, wt=0.78, rb=0.04, rt=0.05)),
+    ]), w=0.07, wb=0.065, wt=0.03)
+
+    zs = stations(tail, nose, 0.09, dense=[(tail, -1.6, 0.03), (1.55, nose, 0.025), (-0.3, -0.05, 0.03)],
+                  extra=[1.0, 0.18, -0.16])
+
+    def lower_mat(label, h, z, side):
+        if label in ('bottom', 'sill'):
+            return 'black'
+        return 'paint'
+
+    shell = lower_body('pickup-body', body, zs, lower_mat, col)
+
+    bed = Part('cutter')
+    frame = Frame((0, 0.065, -0.94), (1, 0, 0), (0, 0, -1), (0, 1, 0))
+    prism(bed, frame, rounded_rect(1.60, 1.48, 0.03, 2), 1.2, 'interior', 'interior', back='interior')
+    bed_obj = realise(bed, col, closed=True)
+    cut(shell, arch_cutters(col) + [bed_obj])
+
+    def cab(**over):
+        base = dict(yb=0.44, wb=0.86, yt=0.90, ytc=0.94, wt=0.78, rt=0.08)
+        base.update(over)
+        return base
+
+    glass_track = Track([
+        (-0.125, cab(yt=0.86, ytc=0.895, wt=0.76, wb=0.85, rt=0.06)),
+        (-0.10, cab(yt=0.89, ytc=0.932, wt=0.775)),
+        (-0.02, cab()),
+        (0.58, cab()),
+        (0.66, cab(yt=0.86, ytc=0.90, wt=0.785)),
+        (0.95, cab(yt=0.56, ytc=0.59, wt=0.82, rt=0.05)),
+        (1.02, cab(yt=0.49, ytc=0.50, wt=0.835, rt=0.03)),
+        (1.04, cab(yt=0.465, ytc=0.47, wt=0.84, wb=0.84, rt=0.02)),
+    ])
+    gzs = stations(-0.125, 1.04, 0.07, dense=[(0.9, 1.04, 0.025), (-0.125, -0.05, 0.025)],
+                   extra=[0.58, 0.64, 0.20, 0.14, -0.04])
+
+    def cabin_mat(label, h, z, side):
+        if label == 'floor':
+            return 'black'
+        if label in ('screen', 'screenedge'):
+            if 0.58 <= z <= 0.64:
+                return 'black'
+            if z > 0.64:
+                return 'black' if label == 'screenedge' else 'glass'
+            return 'paint'
+        if label == 'rail':
+            return 'paint'
+        if label == 'belt':
+            return 'black'
+        if z < -0.04:
+            return 'paint'
+        if 0.14 <= z <= 0.20:
+            return 'black'
+        return 'black' if label == 'frame' else 'glass'
+
+    cabin('pickup-cabin', glass_track, gzs, cabin_mat, col)
+
+    details = Part('pickup-details')
+    for z in AXLES:
+        arch_lip(details, z, 0.09, 0.86, 1.035, 'black')
+    strip_across(details, lower_half, body, 1.0, 9, 13, 0.008, 0.002, 'black')
+    strip_across(details, lower_half, body, 0.18, 5, 13, 0.008, 0.002, 'black')
+    strip_across(details, lower_half, body, -0.16, 3, 13, 0.012, 0.002, 'black')
+
+    for side in (1, -1):
+        x = side_x(body, 0.30, 0.40)
+        insert(details, (side * (x + 0.006), 0.40, 0.30), (0.14, 0.026), 'black', 'black',
+               yaw=side * math.pi / 2, radius=0.01, depth=0.06)
+        x = side_x(body, 1.47, 0.16)
+        insert(details, (side * (x + 0.004), 0.16, 1.47), (0.07, 0.022), 'indicator', 'black',
+               yaw=side * math.pi / 2, radius=0.01, depth=0.05)
+        # Steps under the doors.
+        insert(details, (side * 0.95, -0.585, 0.0), (0.15, 1.36), 'black', 'black', pitch=-math.pi / 2,
+               radius=0.02, depth=0.035, closed=True)
+        # Bed rail caps.
+        insert(details, (side * 0.855, 0.538, -0.95), (0.11, 1.50), 'black', 'black', pitch=-math.pi / 2,
+               radius=0.02, depth=0.04, closed=True)
+    x = side_x(body, -1.25, 0.30)
+    insert(details, (x + 0.003, 0.30, -1.25), (0.13, 0.11), 'black', 'black', yaw=math.pi / 2,
+           radius=0.03, depth=0.05)
+    insert(details, (x + 0.006, 0.30, -1.25), (0.12, 0.10), 'paint', 'paint', yaw=math.pi / 2,
+           radius=0.028, depth=0.05)
+
+    mirror_pair(details, 0.84, 0.58, 0.96, 'trim', reach=0.2, height=0.15, depth=0.1)
+
+    # The bed: a ribbed floor, and a sports bar over its front.
+    for k in range(6):
+        xr = -0.6 + k * 0.24
+        insert(details, (xr, 0.075, -0.94), (0.035, 1.40), 'black', 'black', pitch=-math.pi / 2,
+               radius=0.0, depth=0.03, seg=1)
+    for side in (1, -1):
+        tube(details, (side * 0.72, 0.50, -0.30), (side * 0.72, 0.93, -0.30), 0.03, 8, 'trim')
+        tube(details, (side * 0.72, 0.93, -0.30), (side * 0.72, 0.55, -0.66), 0.025, 8, 'trim')
+    tube(details, (-0.72, 0.93, -0.30), (0.72, 0.93, -0.30), 0.03, 8, 'trim')
+
+    # Cab rear window.
+    insert(details, (0, 0.70, -0.127), (0.96, 0.30), 'black', 'black', yaw=math.pi, radius=0.05, depth=0.05)
+    insert(details, (0, 0.70, -0.131), (0.90, 0.25), 'glass', 'black', yaw=math.pi, radius=0.04, depth=0.05)
+
+    # Front: a framed grille the height of the lamps, the bumper wrapped round
+    # in black with fog lamps and a skid plate.
+    head = wrap_lamp(details, body, 1, 0.11, 0.245, 0.52, 0.12,
+                     [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')])
+    insert(details, (0, 0.085, nose + 0.002), (1.02, 0.40), 'chrome', 'black', radius=0.05, depth=0.08)
+    insert(details, (0, 0.085, nose + 0.006), (0.94, 0.34), 'black', 'black', radius=0.04, depth=0.08)
+    for y in (-0.03, 0.04, 0.11, 0.18):
+        insert(details, (0, y, nose + 0.01), (0.90, 0.03), 'trim', 'black', radius=0.008, depth=0.06)
+    wrap_lamp(details, body, 1, -0.50, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
+    plate(details, (0, -0.28, nose + 0.022))
+    for side in (1, -1):
+        insert(details, (side * 0.62, -0.25, nose + 0.02), (0.09, 0.09), 'headlamp', 'black',
+               radius=0.04, depth=0.08, outline=circle(0.04, 12))
+    insert(details, (0, -0.455, nose + 0.025), (0.74, 0.07), 'chrome', 'black', radius=0.02, depth=0.08)
+    wiper(details, (-0.64, 0.505, 0.995), (0.02, 0.52, 0.99))
+    wiper(details, (0.06, 0.505, 0.995), (0.66, 0.52, 0.98))
+
+    # Rear: upright lamps, the tailgate's shut lines and handle, a black step
+    # bumper with the plate in it.
+    rear = wrap_lamp(details, body, -1, 0.20, 0.47, 0.74, 0.05, [(0.0, 1.0, 'taillamp')])
+    wrap_lamp(details, body, -1, 0.05, 0.17, 0.74, 0.05, [(0.0, 1.0, 'reverse')])
+    gt = tail - 0.002
+    insert(details, (0, -0.135, gt), (1.50, 0.01), 'black', 'black', yaw=math.pi, radius=0.0, depth=0.04, seg=1)
+    insert(details, (0, 0.40, gt - 0.002), (0.22, 0.045), 'black', 'black', yaw=math.pi, radius=0.015,
+           depth=0.05)
+    wrap_lamp(details, body, -1, -0.50, -0.17, 0.0, 0.20, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
+    insert(details, (0, -0.155, gt - 0.03), (0.60, 0.035), 'chrome', 'black', yaw=math.pi, radius=0.01,
+           depth=0.06)
+    plate(details, (0, -0.33, gt - 0.018), yaw=math.pi)
+    tube(details, (0, -0.47, tail + 0.05), (0, -0.47, tail - 0.12), 0.03, 8, 'black')
+
+    realise(details, col, smooth_angle=40)
+
+    return {
+        'headlamps': [[s * head[0], head[1], head[2]] for s in (1, -1)],
+        'taillamps': [[s * rear[0], rear[1], rear[2]] for s in (1, -1)],
+        'reverse': [[s * rear[0], 0.11, rear[2]] for s in (1, -1)],
     }
 
 

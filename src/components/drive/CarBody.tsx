@@ -36,6 +36,7 @@ const SLOTS = [
   'indicator',
   'interior',
   'plate',
+  'screen',
 ] as const;
 type Slot = (typeof SLOTS)[number];
 type BodyMaterials = Record<Slot, THREE.MeshStandardMaterial>;
@@ -51,6 +52,7 @@ const REFLECTIVITY: Partial<Record<Slot, number>> = {
   headlamp: 0.7,
   black: 0.35,
   plate: 0.25,
+  screen: 1.6,
 };
 
 function makeMaterials(vehicle: Vehicle): BodyMaterials {
@@ -112,6 +114,16 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
     }),
     interior: new THREE.MeshStandardMaterial({ color: '#16191d', roughness: 0.85 }),
     plate: new THREE.MeshStandardMaterial({ color: '#e6eaee', roughness: 0.45 }),
+    /* The open car's windscreen, the one pane you can see through: tinted, and
+       glazed on both faces in the model, so it reads from behind as well. */
+    screen: new THREE.MeshPhysicalMaterial({
+      color: vehicle.glass,
+      metalness: 0,
+      roughness: 0.05,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    }),
   };
 }
 
@@ -288,7 +300,8 @@ export function CarBody({
       hidden.current = inside;
       for (const slot of SLOTS) {
         materials[slot].colorWrite = !inside;
-        materials[slot].depthWrite = !inside;
+        /* The see-through screen never writes depth, in or out. */
+        materials[slot].depthWrite = !inside && slot !== 'screen';
       }
     }
   });
@@ -353,7 +366,9 @@ function ModelShell({
       if (!(node instanceof THREE.Mesh)) return;
       const slot = (node.material as THREE.Material).name;
       node.material = (materials as Record<string, THREE.Material>)[slot] ?? materials.black;
-      node.castShadow = !LENSES.has(slot) && slot !== 'glass';
+      /* Glass casts: the cabin's shadow on the road should be a cabin's, not a
+         roof floating over four pillars. The open car's screen does not. */
+      node.castShadow = !LENSES.has(slot) && slot !== 'screen';
       node.receiveShadow = slot === 'paint';
     });
     return root;
