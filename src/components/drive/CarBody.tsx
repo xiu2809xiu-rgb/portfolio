@@ -7,7 +7,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Vehicle } from '@/content/drive-vehicles';
 import { carModels, type Point } from '@/content/drive-car-models';
-import { CHASSIS, WHEEL } from './Car';
+import { WHEEL } from './Car';
 import { BONNET_REACH } from './Cockpit';
 import { VIEWS } from './FollowCamera';
 import { useSkyReflection } from './sky-reflection';
@@ -129,17 +129,213 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
   };
 }
 
-/** Where the old box body had its lamps, for a car with no model of its own. */
-function boxLamps(vehicle: Vehicle) {
+/** A body's lamps: the middle of each lens, in the car's own space. */
+interface Lamps {
+  readonly headlamps: readonly Point[];
+  readonly taillamps: readonly Point[];
+  readonly reverse: readonly Point[];
+}
+
+/** The box body's lamps, as width, height and depth. */
+const BOX_HEADLAMP = [0.3, 0.16, 0.08] as const;
+const BOX_TAILLAMP = [0.22, 0.14, 0.07] as const;
+const BOX_REVERSE = [0.12, 0.1, 0.07] as const;
+
+/**
+ * Where the box body's lamps face out: the middle of each lamp's outer face,
+ * as the model's own lamp positions are the middle of each lens.
+ *
+ * Each lamp is centred on the end of the hull, so it stands proud of it by
+ * half its depth. They used to sit at the collider's length instead, which on
+ * the two bodies with longer hulls left the tail lamps 5mm inside the paint
+ * and the headlamps flush with it, flickering.
+ */
+function boxLamps(vehicle: Vehicle): Lamps {
   const { hull } = vehicle;
   const x = hull.w * 0.58;
-  const l = CHASSIS.halfLength;
+  const front = hull.z + hull.l + BOX_HEADLAMP[2] / 2;
+  const back = hull.z - hull.l - BOX_TAILLAMP[2] / 2;
+  const headY = hull.y + hull.h * 0.35;
+  const tailY = hull.y + hull.h * 0.4;
   return {
     headlamps: [
-      [-x, hull.y + hull.h * 0.35, l],
-      [x, hull.y + hull.h * 0.35, l],
-    ] as Point[],
+      [x, headY, front],
+      [-x, headY, front],
+    ],
+    taillamps: [
+      [x, tailY, back],
+      [-x, tailY, back],
+    ],
+    reverse: [
+      [x * 0.52, tailY, back],
+      [-x * 0.52, tailY, back],
+    ],
   };
+}
+
+/* ── Lamp glow ─────────────────────────────────────────────────────────────
+   A soft halo round each lamp, drawn as a square that always faces the
+   camera. The composer's bloom cannot give these lamps one: it only picks up
+   light brighter than the tone curve's white, and a red lamp pushed that far
+   comes out pink. The safe tier has no bloom at all. So the lamps carry their
+   own, all of them in one draw.                                             */
+
+/** How far proud of its lens a glow sits. */
+const GLOW_PROUD = 0.03;
+const CORNERS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const;
+
+/** Linear colours of the glows: headlamp, tail and brake, reverse. */
+const GLOW_HEAD = new THREE.Color('#eaffd0');
+const GLOW_TAIL = new THREE.Color('#ff1d12');
+const GLOW_REVERSE = new THREE.Color('#f2f6ff');
+
+const GLOW_VERTEX = /* glsl */ `
+  attribute vec2 corner;
+  attribute vec3 facing;
+  attribute float kind;
+  /* Per kind of lamp: linear colour times strength, and size in metres. */
+  uniform vec4 uLamps[3];
+  varying vec2 vCorner;
+  varying vec3 vColour;
+  #include <fog_pars_vertex>
+
+  void main() {
+    vec4 lamp = kind < 0.5 ? uLamps[0] : (kind < 1.5 ? uLamps[1] : uLamps[2]);
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+
+    /* A lamp glows towards where it points. Edge on, or from behind, the glow
+       fades out, which also keeps a headlamp's halo from showing round the
+       body to someone standing behind the car. */
+    vec3 toEye = normalize(-mvPosition.xyz);
+    float towards = smoothstep(0.08, 0.5, dot(normalize(normalMatrix * facing), toEye));
+
+    /* Drawn a little nearer the eye than the lamp, so the bodywork round the
+       lens does not cut into the halo, and spread into a square facing it. */
+    mvPosition.xyz += toEye * 0.12;
+    mvPosition.xy += corner * lamp.w * 0.5 * step(0.001, towards);
+
+    vCorner = corner;
+    vColour = lamp.rgb * towards;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const GLOW_FRAGMENT = /* glsl */ `
+  uniform sampler2D uGlow;
+  uniform float uScreenGlow;
+  varying vec2 vCorner;
+  varying vec3 vColour;
+  #include <fog_pars_fragment>
+
+  void main() {
+    vec3 colour = vColour * texture2D(uGlow, vCorner * 0.5 + 0.5).r;
+    /* Glow is light added to the frame, so fog takes it away rather than
+       tinting it the fog's colour. */
+    #ifdef USE_FOG
+      #ifdef FOG_EXP2
+        colour *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+      #else
+        colour *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+      #endif
+    #endif
+    /* Drawn straight to the screen, as in the safe tier, the glow is added to
+       colours already through the tone curve, which over a sunlit body is far
+       stronger than the same light added before it: a red halo on lime paint
+       came out yellow. There it is scaled back by day. */
+    #ifdef TONE_MAPPING
+      colour *= uScreenGlow;
+    #endif
+    gl_FragColor = vec4(colour, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+/** One camera-facing square per lamp, all in one geometry. */
+function glowGeometry(lamps: Lamps): THREE.BufferGeometry {
+  const position: number[] = [];
+  const corner: number[] = [];
+  const facing: number[] = [];
+  const kind: number[] = [];
+  const index: number[] = [];
+  const sets = [
+    [lamps.headlamps, 0, 1],
+    [lamps.taillamps, 1, -1],
+    [lamps.reverse, 2, -1],
+  ] as const;
+  const out = new THREE.Vector3();
+  for (const [points, k, end] of sets) {
+    for (const [x, y, z] of points) {
+      /* Out of the end the lamp is on, and a little towards its own side:
+         most of the lenses wrap round the corners. */
+      out.set(Math.sign(x) * 0.3, 0, end).normalize();
+      const base = position.length / 3;
+      for (const [u, v] of CORNERS) {
+        position.push(x, y, z + end * GLOW_PROUD);
+        corner.push(u, v);
+        facing.push(out.x, out.y, out.z);
+        kind.push(k);
+      }
+      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
+  geometry.setAttribute('facing', new THREE.Float32BufferAttribute(facing, 3));
+  geometry.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 1));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/**
+ * The halo's shape: soft all the way in, brought to nothing at the edge. No
+ * bright core — the middle of the square lands on the lens, and anything it
+ * adds there is more light on a red lamp, which turns it pink.
+ */
+function glowTexture(): THREE.Texture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const r = Math.min(1, Math.hypot(((x + 0.5) / size) * 2 - 1, ((y + 0.5) / size) * 2 - 1));
+        const glow = (0.6 * Math.exp(-((r / 0.3) ** 2)) + 0.4 * Math.exp(-((r / 0.6) ** 2))) * (1 - r * r) ** 2;
+        const k = (y * size + x) * 4;
+        image.data[k] = image.data[k + 1] = image.data[k + 2] = Math.round(glow * 255);
+        image.data[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function glowMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      uGlow: { value: texture },
+      uScreenGlow: { value: 1 },
+      uLamps: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+    },
+    vertexShader: GLOW_VERTEX,
+    fragmentShader: GLOW_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: true,
+  });
 }
 
 /**
@@ -186,10 +382,30 @@ export function CarBody({
   );
   useSkyReflection(reflective, clock);
 
-  const headlamps = useMemo(() => model?.headlamps ?? boxLamps(vehicle).headlamps, [model, vehicle]);
+  /* The lamps of whichever body is on show, so the glow sits on a lens. */
+  const lamps = useMemo<Lamps>(
+    () => (loaded.gltf && model ? model : boxLamps(vehicle)),
+    [loaded.gltf, model, vehicle],
+  );
+  const headlamps = lamps.headlamps;
   const beams = useRef<(THREE.SpotLight | null)[]>([]);
   const aims = useRef<(THREE.Object3D | null)[]>([]);
   const hidden = useRef(false);
+
+  const glow = useMemo(() => {
+    const texture = glowTexture();
+    return { texture, material: glowMaterial(texture) };
+  }, []);
+  const glowShape = useMemo(() => glowGeometry(lamps), [lamps]);
+  const glowMesh = useRef<THREE.Mesh>(null);
+  useEffect(
+    () => () => {
+      glow.texture.dispose();
+      glow.material.dispose();
+    },
+    [glow],
+  );
+  useEffect(() => () => glowShape.dispose(), [glowShape]);
 
   /*
     A SpotLight aims at its `target`, which is a separate object three.js expects
@@ -242,12 +458,30 @@ export function CarBody({
       the point where red starts to wash out.
     */
     const control = input.current;
-    const braking = control.brake || control.throttle < -0.05;
-    materials.taillamp.emissiveIntensity = braking ? 1.3 + 0.3 * dark : 0.55 + 0.45 * dark;
-    materials.reverse.emissiveIntensity = control.throttle < -0.05 ? 4 : 0.04;
+    const reversing = control.throttle < -0.05;
+    const braking = control.brake || reversing;
+    materials.taillamp.emissiveIntensity = braking ? 1.3 - 0.1 * dark : 0.55 + 0.35 * dark;
+    materials.reverse.emissiveIntensity = reversing ? 4 : 0.04;
 
     const view = ((control.view % VIEWS.length) + VIEWS.length) % VIEWS.length;
     const inside = view === COCKPIT_VIEW;
+
+    /*
+      The halos follow the same cues as the lenses: the headlamps' with the
+      dark, the brake lamps' by day as well, and none from inside the car. The
+      halo also lands on its own lens, so at night it is the halo that grows
+      under braking while the lens holds back: a red lamp has only so much
+      light to give before the tone curve turns it pink.
+    */
+    const [headGlow, tailGlow, reverseGlow] = glow.material.uniforms.uLamps.value as THREE.Vector4[];
+    const head = dark * 0.45;
+    const tail = braking ? 0.25 + 0.2 * dark : 0.22 * dark;
+    const reverse = reversing ? 0.15 + 0.25 * dark : 0;
+    headGlow.set(GLOW_HEAD.r * head, GLOW_HEAD.g * head, GLOW_HEAD.b * head, 0.9);
+    tailGlow.set(GLOW_TAIL.r * tail, GLOW_TAIL.g * tail, GLOW_TAIL.b * tail, braking ? 0.75 : 0.5);
+    reverseGlow.set(GLOW_REVERSE.r * reverse, GLOW_REVERSE.g * reverse, GLOW_REVERSE.b * reverse, 0.45);
+    glow.material.uniforms.uScreenGlow.value = 0.3 + 0.7 * dark;
+    if (glowMesh.current) glowMesh.current.visible = !inside && head + tail + reverse > 0.003;
 
     /*
       The beams leave from the lenses — except from the driver's seat, where the
@@ -289,6 +523,8 @@ export function CarBody({
       ) : (
         <BoxShell vehicle={vehicle} materials={materials} />
       )}
+
+      <mesh ref={glowMesh} geometry={glowShape} material={glow.material} frustumCulled={false} visible={false} />
 
       {headlamps.map(([x, y, z], i) => (
         <group key={`beam-${i}`}>
@@ -399,10 +635,9 @@ function ModelShell({ gltf, materials }: { gltf: GLTF; materials: BodyMaterials 
  * visibly hovering with daylight under the sills.
  */
 function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMaterials }) {
-  const { halfLength: l } = CHASSIS;
   const { hull, cabin, bed } = vehicle;
   /* Lamps sit at the hull's own corners, so they move with the body style. */
-  const lampX = hull.w * 0.58;
+  const lamps = boxLamps(vehicle);
 
   return (
     <group>
@@ -480,19 +715,22 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
         <boxGeometry args={[hull.w * 1.5, 0.12, 0.06]} />
       </mesh>
 
-      {/* Headlights, and tail lamps: brake outboard, reverse inboard. */}
-      {[-lampX, lampX].map((x) => (
-        <group key={`lamps-${x}`}>
-          <mesh position={[x, hull.y + hull.h * 0.35, l]} material={materials.headlamp}>
-            <boxGeometry args={[0.3, 0.16, 0.08]} />
-          </mesh>
-          <mesh position={[x, hull.y + hull.h * 0.4, -l]} material={materials.taillamp}>
-            <boxGeometry args={[0.22, 0.14, 0.07]} />
-          </mesh>
-          <mesh position={[x * 0.52, hull.y + hull.h * 0.4, -l]} material={materials.reverse}>
-            <boxGeometry args={[0.12, 0.1, 0.07]} />
-          </mesh>
-        </group>
+      {/* Headlights, and tail lamps: brake outboard, reverse inboard. Each is
+          placed from its outer face, which is where its glow goes. */}
+      {lamps.headlamps.map(([x, y, z]) => (
+        <mesh key={`head-${x}`} position={[x, y, z - BOX_HEADLAMP[2] / 2]} material={materials.headlamp}>
+          <boxGeometry args={[...BOX_HEADLAMP]} />
+        </mesh>
+      ))}
+      {lamps.taillamps.map(([x, y, z]) => (
+        <mesh key={`tail-${x}`} position={[x, y, z + BOX_TAILLAMP[2] / 2]} material={materials.taillamp}>
+          <boxGeometry args={[...BOX_TAILLAMP]} />
+        </mesh>
+      ))}
+      {lamps.reverse.map(([x, y, z]) => (
+        <mesh key={`reverse-${x}`} position={[x, y, z + BOX_REVERSE[2] / 2]} material={materials.reverse}>
+          <boxGeometry args={[...BOX_REVERSE]} />
+        </mesh>
       ))}
     </group>
   );
