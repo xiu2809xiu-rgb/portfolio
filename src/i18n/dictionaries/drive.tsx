@@ -72,6 +72,26 @@ const en = {
     reset: 'Reset',
   },
 
+  /**
+   * Phones and tablets, which have no keys: the names of the on-screen
+   * controls, and the list that takes the key list's place on the start card
+   * and in the HUD. Horn, view and reset reuse the names under `controls`.
+   */
+  touch: {
+    /** The pad under the left thumb, named for screen readers. */
+    steer: 'Steering',
+    /** Printed on the two pedals, which makes it their names too. */
+    gas: 'Gas',
+    brake: 'Brake',
+    /** [control, what it does], in the order they sit on the screen. */
+    hints: [
+      ['Steering', 'Slide left or right'],
+      ['Gas', 'Hold to drive'],
+      ['Brake', 'Hold to stop, then reverse'],
+      ['Buttons', 'Horn, view, reset'],
+    ],
+  },
+
   /** Shown while the physics engine and the renderer download. */
   loading: 'Warming the engine',
 
@@ -92,6 +112,8 @@ const en = {
     clockHolding: 'Holding',
     clockRunning: 'Running',
     open: 'Press E to open',
+    /** The same link on a touch screen, where there is no E to press. */
+    tapToOpen: 'Tap to open',
   },
 
   reducedMotion: {
@@ -156,6 +178,18 @@ const zh: typeof en = {
     reset: '重置',
   },
 
+  touch: {
+    steer: '转向',
+    gas: '油门',
+    brake: '刹车',
+    hints: [
+      ['转向', '左右滑动'],
+      ['油门', '按住前进'],
+      ['刹车', '按住减速，停稳后倒车'],
+      ['按钮', '喇叭、视角、重置'],
+    ],
+  },
+
   loading: '正在热车',
 
   sound: {
@@ -174,6 +208,7 @@ const zh: typeof en = {
     clockHolding: '时间定格',
     clockRunning: '时间流动',
     open: '按 E 打开',
+    tapToOpen: '点击打开',
   },
 
   reducedMotion: {
