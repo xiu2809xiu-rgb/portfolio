@@ -72,9 +72,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "pickup": {
-    "url": "/models/cars/pickup.e70e85f2.glb",
-    "triangles": 11574,
-    "bytes": 108328,
+    "url": "/models/cars/pickup.89a5cf8d.glb",
+    "triangles": 11838,
+    "bytes": 109996,
     "headlamps": [
       [0.659, 0.169, 1.77],
       [-0.659, 0.169, 1.77]

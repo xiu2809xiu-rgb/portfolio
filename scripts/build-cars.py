@@ -1153,6 +1153,30 @@ def cabin(name, track, zs, mat_of_label, collection, cap_front='paint', cap_rear
     return realise(part, collection, closed=True)
 
 
+def grid_walls(obj, heights, along_z=(), along_x=()):
+    """Cuts a cutter's upright faces into a grid before it cuts anything.
+
+    A boolean keeps the faces it is given, so a cutter's flat wall becomes
+    one big face of the body with no vertices inside it, and the ambient
+    occlusion, baked per vertex, is then spread across a few long triangles:
+    the pickup's bed walls came out split by a hard diagonal into a light half
+    and a dark one. Cut at these heights (car y) and across these stations
+    (car z, car x), the walls carry the bake's gradients properly.
+    """
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    cuts = [((0, 0, y), (0, 0, 1)) for y in heights]
+    cuts += [((0, -z, 0), (0, 1, 0)) for z in along_z]
+    cuts += [((x, 0, 0), (1, 0, 0)) for x in along_x]
+    for co, no in cuts:
+        walls = [f for f in bm.faces if abs(f.normal.z) < 0.5]
+        edges = {e for f in walls for e in f.edges}
+        verts = {v for f in walls for v in f.verts}
+        bmesh.ops.bisect_plane(bm, geom=[*verts, *edges, *walls], plane_co=co, plane_no=no)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
 def dissolve_underside(obj, below=-0.4, smooth_angle=34.0):
     """Merges the flat faces under the car into as few as still hold their shape.
 
@@ -2313,6 +2337,8 @@ def pickup(col):
     frame = Frame((0, 0.065, -0.94), (1, 0, 0), (0, 0, -1), (0, 1, 0))
     prism(bed, frame, rounded_rect(1.60, 1.48, 0.03, 2), 1.2, 'paint', 'paint', back='black')
     bed_obj = realise(bed, col, closed=True)
+    grid_walls(bed_obj, (0.20, 0.35), along_z=[-1.50 + 0.2 * k for k in range(7)],
+               along_x=[-0.6 + 0.2 * k for k in range(7)])
     cut(shell, arch_cutters(col) + [bed_obj])
     dissolve_underside(shell)
 
@@ -2367,8 +2393,9 @@ def pickup(col):
         # Steps under the doors.
         insert(details, (side * 0.95, -0.585, 0.0), (0.15, 1.36), 'black', 'black', pitch=-math.pi / 2,
                radius=0.02, depth=0.035, closed=True)
-        # Bed rail caps.
-        insert(details, (side * 0.855, 0.538, -0.95), (0.11, 1.50), 'black', 'black', pitch=-math.pi / 2,
+        # Bed rail caps, overhanging the bed by 5mm: flush with its walls,
+        # their inner faces fought with the paint as a ragged black comb.
+        insert(details, (side * 0.85, 0.538, -0.95), (0.11, 1.50), 'black', 'black', pitch=-math.pi / 2,
                radius=0.02, depth=0.04, closed=True)
     flank_insert(details, body, 1.47, 0.16, (0.07, 0.022), 'indicator', radius=0.01, depth=0.05)
     x = side_x(body, -1.25, 0.30)
