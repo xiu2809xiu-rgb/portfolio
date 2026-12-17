@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CarHandle } from '@/components/drive/Car';
 import { makeZoneState, type ZoneState } from '@/components/drive/Zones';
 import { makeClock, type DayNight } from '@/components/drive/useDayNight';
@@ -104,9 +104,26 @@ const TOUCH_ONLY = 'hidden [@media(hover:none)_and_(pointer:coarse)]:grid';
 const SMALL_LIST_END =
   '[@media(max-width:767px),(max-height:500px)]:mt-6 [@media(max-width:767px),(max-height:500px)]:pb-6';
 
+/* ── Pinch zoom ──────────────────────────────────────────────────────────── */
+
+const subscribeToZoom = (onChange: () => void) => {
+  const viewport = window.visualViewport;
+  viewport?.addEventListener('resize', onChange);
+  return () => viewport?.removeEventListener('resize', onChange);
+};
+
+/* A hair over 1, so rounding in the browser's own number does not count. */
+const zoomedIn = () => (window.visualViewport?.scale ?? 1) > 1.01;
+
+/** Whether the visitor has pinched the page bigger than it is laid out. */
+function useZoomedIn(): boolean {
+  return useSyncExternalStore(subscribeToZoom, zoomedIn, () => false);
+}
+
 export function DriveClient() {
   const t = useT(driveDict);
   const reduced = useStillness();
+  const zoomed = useZoomedIn();
   const [started, setStarted] = useState(false);
   const [vehicleId, setVehicleId] = useState<string>(DEFAULT_VEHICLE);
   const [soundOn, setSoundOn] = useState(true);
@@ -244,11 +261,19 @@ export function DriveClient() {
         touch to the page — no panning, so no pull-to-refresh or swipe back out
         of it mid-corner, no pinch, no double-tap zoom — and on a touch screen a
         long press selects nothing and opens no callout. A mouse is left alone.
+
+        Except while the page is zoomed in. Someone who pinched the start card
+        bigger to read it and pressed Start would otherwise be stuck there, with
+        the pedals and the way back off the screen and no gesture to undo it.
+        So until they are back at full size, a pinch on the scene zooms. The
+        controls keep `touch-none` of their own, and a gesture with a finger on
+        one of them does not zoom.
       */
       className={cn(
         'fixed inset-0 z-[60] bg-[#04060a]',
         started &&
-          'touch-none [-webkit-touch-callout:none] [@media(hover:none)_and_(pointer:coarse)]:select-none',
+          '[-webkit-touch-callout:none] [@media(hover:none)_and_(pointer:coarse)]:select-none',
+        started && (zoomed ? 'touch-pinch-zoom' : 'touch-none'),
       )}
     >
       {started ? (
