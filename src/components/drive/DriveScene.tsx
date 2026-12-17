@@ -10,7 +10,8 @@ import { FollowCamera } from './FollowCamera';
 import { Post } from './Post';
 import { Sky } from './Sky';
 import { World } from './World';
-import { Zones, type ZoneState } from './Zones';
+import { ZoneTracker } from './ZoneTracker';
+import type { ZoneState } from './zone-state';
 import { Beacon } from './Beacon';
 import { useDayNight, type DayNight } from './useDayNight';
 import { useDriveControls, type DriveInputRef } from './useDriveControls';
@@ -180,7 +181,7 @@ export function DriveScene({
         <Car input={input} spawn={SPAWN} handle={handle} clock={clockRef} vehicleId={vehicleId} />
       </Physics>
 
-      <Zones handle={handle} zoneRef={zoneRef} input={input} />
+      <ZoneTracker handle={handle} zoneRef={zoneRef} input={input} />
       <Beacon zoneRef={zoneRef} />
       <EngineSound audio={audio} handle={handle} input={input} />
       <FollowCamera handle={handle} input={input} vehicleId={vehicleId} />
