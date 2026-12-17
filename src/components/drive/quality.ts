@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import * as THREE from 'three';
+import type { PCFShadowMap, ShadowMapType, VSMShadowMap } from 'three';
 
 /**
  * Graphics tiers.
@@ -42,7 +42,7 @@ export interface Quality {
    * by per-pixel noise, which reads as dither on paint and grass. VSM costs two
    * blur passes and a half-float map; PCF is the cheap one.
    */
-  readonly shadowType: THREE.ShadowMapType;
+  readonly shadowType: ShadowMapType;
   readonly shadowBlurSamples: number;
   readonly shadowRadius: number;
   readonly trees: number;
@@ -60,6 +60,15 @@ export interface Quality {
   readonly power: WebGLPowerPreference;
 }
 
+/*
+  three's own numbers for the two shadow types used here, written out because
+  the start card reads this file and three's core is a lot to load for two
+  numbers. Each is typed as three's constant, so if three ever renumbers one,
+  this stops compiling instead of quietly asking for the wrong shadows.
+*/
+const VSM: typeof VSMShadowMap = 3;
+const PCF: typeof PCFShadowMap = 1;
+
 export const QUALITIES: readonly Quality[] = [
   {
     id: 'high',
@@ -67,7 +76,7 @@ export const QUALITIES: readonly Quality[] = [
     post: true,
     shadows: true,
     shadowMapSize: 2048,
-    shadowType: THREE.VSMShadowMap,
+    shadowType: VSM,
     shadowBlurSamples: 12,
     shadowRadius: 4,
     trees: 620,
@@ -80,7 +89,7 @@ export const QUALITIES: readonly Quality[] = [
     post: true,
     shadows: true,
     shadowMapSize: 1024,
-    shadowType: THREE.VSMShadowMap,
+    shadowType: VSM,
     shadowBlurSamples: 6,
     shadowRadius: 3,
     trees: 480,
@@ -93,7 +102,7 @@ export const QUALITIES: readonly Quality[] = [
     post: false,
     shadows: true,
     shadowMapSize: 1024,
-    shadowType: THREE.PCFShadowMap,
+    shadowType: PCF,
     shadowBlurSamples: 1,
     shadowRadius: 0,
     trees: 320,
