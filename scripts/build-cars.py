@@ -238,6 +238,8 @@ PREVIEW = {
     'black': ((0.012, 0.013, 0.015, 1), 0.0, 0.6),
     'chrome': ((0.8, 0.82, 0.85, 1), 1.0, 0.15),
     'headlamp': ((0.9, 0.93, 0.95, 1), 0.5, 0.1),
+    'reflector': ((0.85, 0.87, 0.9, 1), 1.0, 0.3),
+    'projector': ((0.1, 0.13, 0.18, 1), 0.6, 0.05),
     'taillamp': ((0.5, 0.02, 0.03, 1), 0.1, 0.2),
     'reverse': ((0.9, 0.92, 0.95, 1), 0.1, 0.2),
     'indicator': ((1.0, 0.45, 0.05, 1), 0.1, 0.2),
@@ -909,9 +911,11 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     2mm under the lens.
 
     What is behind the lens, for a lamp that should not read as one flat
-    colour. With `drl` the headlamp zone becomes a chrome reflector under a
+    colour. With `drl` the headlamp zone becomes a reflector, the lamp's chrome
+    bowl in a slot of its own so the page can light it at night, under a
     running-light strip that high along its top; `projectors`, (dx, r) apart
-    from the lamp's centre, stand round lenses on the reflector; `inner`,
+    from the lamp's centre, stand round lenses on the reflector, again in a
+    slot of their own, dark glass by day and the hottest light at night; `inner`,
     (dx, w, h), sets a dark element in the middle of a tail lamp, which then
     reads as a lit ring round it. Each stands 4mm proud of the lens.
 
@@ -996,7 +1000,7 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     def zone(u, y):
         mat = next((m for u0, u1, m in zones if u0 <= u <= u1), zones[-1][2])
         if split is not None and mat == 'headlamp':
-            return 'headlamp' if y > split else 'chrome'
+            return 'headlamp' if y > split else 'reflector'
         return mat
 
     housing = grid(y0 - border, y1 + border, x_inner - border, wrap + border) if border > 0 else None
@@ -1016,7 +1020,7 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     yaw = 0.0 if end > 0 else math.pi
     for side in (1, -1):
         for dx, r in projectors:
-            insert(part, (side * (centre[0] + dx), centre[1], proud), (2 * r, 2 * r), 'headlamp', 'chrome', yaw=yaw,
+            insert(part, (side * (centre[0] + dx), centre[1], proud), (2 * r, 2 * r), 'projector', 'chrome', yaw=yaw,
                    outline=circle(r, 16), depth=0.008, taper=0.12)
         if inner:
             dx, w, h = inner
@@ -1415,7 +1419,7 @@ def steering_wheel(part, centre, tilt, reach, radius=0.15):
 # both are easy to miss in a viewer and plain on the road. So the build measures
 # them, and refuses to export a body where any lamp dips into it.
 
-LENS_SLOTS = ('headlamp', 'taillamp', 'reverse', 'indicator')
+LENS_SLOTS = ('headlamp', 'reflector', 'projector', 'taillamp', 'reverse', 'indicator')
 #: How far every point of a lamp has to stand clear of the skin under it.
 MIN_CLEARANCE = 0.001
 

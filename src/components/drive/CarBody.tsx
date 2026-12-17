@@ -30,6 +30,8 @@ const SLOTS = [
   'black',
   'chrome',
   'headlamp',
+  'reflector',
+  'projector',
   'taillamp',
   'reverse',
   'indicator',
@@ -47,7 +49,22 @@ const KEYS = [...SLOTS, 'boxGlass'] as const;
 type Key = (typeof KEYS)[number];
 type BodyMaterials = Record<Key, THREE.MeshStandardMaterial>;
 
-const LENSES: ReadonlySet<string> = new Set(['headlamp', 'taillamp', 'reverse', 'indicator']);
+const LENSES: ReadonlySet<string> = new Set([
+  'headlamp',
+  'reflector',
+  'projector',
+  'taillamp',
+  'reverse',
+  'indicator',
+]);
+
+/**
+ * How brightly a headlamp's reflector glows: a little by day, so it reads as
+ * polished metal rather than a hole in the lens, and this much more at night,
+ * when the whole unit lights up. That stays under the point where the bloom
+ * picks it up, so the running light and the projectors still burn hottest.
+ */
+const REFLECTOR_GLOW = [0.2, 0.95] as const;
 
 /** How much of the cabin behind it the glass lets through, as opacity. */
 const GLASS_OPACITY = 0.5;
@@ -64,6 +81,8 @@ const REFLECTIVITY: Partial<Record<Key, number>> = {
   chrome: 1,
   trim: 0.8,
   headlamp: 0.7,
+  reflector: 1.4,
+  projector: 1,
   black: 0.35,
   plate: 0.25,
   rearplate: 0.25,
@@ -160,6 +179,28 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       color: '#dfe7ee',
       metalness: 0.5,
       roughness: 0.12,
+      emissive: '#eaffd0',
+      emissiveIntensity: 0.04,
+      toneMapped: false,
+    }),
+    /* The chrome bowl behind a headlamp's lens, round its projectors. Rough
+       enough to catch the sky and not only the dark band of trees on the
+       horizon, which made the lamps look smoked by day; lit with the lamp at
+       night. */
+    reflector: new THREE.MeshStandardMaterial({
+      color: '#e9eef3',
+      metalness: 1,
+      roughness: 0.3,
+      emissive: '#eaffd0',
+      emissiveIntensity: REFLECTOR_GLOW[0],
+      toneMapped: false,
+    }),
+    /* The projectors' lenses: dark glass by day, which a pale disc on the
+       reflector was not, and lit with the running light at night. */
+    projector: new THREE.MeshStandardMaterial({
+      color: '#1a2230',
+      metalness: 0.6,
+      roughness: 0.05,
       emissive: '#eaffd0',
       emissiveIntensity: 0.04,
       toneMapped: false,
@@ -618,6 +659,8 @@ export function CarBody({
     /* All but off by day. Lit at 0.4 the whole lens glowed one flat colour, a
        sticker over the lamp; unlit, it shows what it reflects. */
     materials.headlamp.emissiveIntensity = 0.04 + dark * 3.4;
+    materials.projector.emissiveIntensity = materials.headlamp.emissiveIntensity;
+    materials.reflector.emissiveIntensity = REFLECTOR_GLOW[0] + dark * REFLECTOR_GLOW[1];
 
     /*
       Tail lamps carry information rather than being a constant red rectangle:
