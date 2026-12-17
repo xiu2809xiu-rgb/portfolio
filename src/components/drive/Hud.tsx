@@ -13,6 +13,52 @@ import type { ZoneState } from './Zones';
 import { clockLabel, DAY_LENGTH_SECONDS, START_AT, type DayNight } from './useDayNight';
 import { cn } from '@/lib/utils';
 
+/*
+  Class lists for the parts of the HUD that rearrange with the screen. The
+  three arrangements are described on Hud below; these name the pieces.
+*/
+
+/** The column under the top edge: the next stop and, on a touch screen, the hints or the chapter. */
+const NEXT_COLUMN = cn(
+  /* Wide: centred, kept clear of the corner buttons and the clock on either side. */
+  'pointer-events-none absolute inset-x-0 top-[max(1.25rem,env(safe-area-inset-top))] z-20 flex flex-col items-center gap-2 px-[15.25rem]',
+  /* Portrait: a second row under the icons and the clock, the full width. */
+  '[@media(max-width:767px)_and_(min-height:501px)]:top-[calc(max(.75rem,env(safe-area-inset-top))+3.25rem)] [@media(max-width:767px)_and_(min-height:501px)]:px-3',
+  /* Landscape: in the top row itself, between the two icons and the clock. */
+  '[@media(max-height:500px)]:left-[calc(max(.75rem,env(safe-area-inset-left))+6.75rem)] [@media(max-height:500px)]:right-[calc(max(.75rem,env(safe-area-inset-right))+11.75rem)] [@media(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-height:500px)]:px-0',
+);
+
+const NEXT_PANEL =
+  'flex max-w-full items-center gap-4 rounded-2xl border border-white/10 bg-black/50 px-5 py-3 backdrop-blur [@media(max-width:767px),(max-height:500px)]:gap-3 [@media(max-width:767px),(max-height:500px)]:px-3.5 [@media(max-width:767px),(max-height:500px)]:py-2';
+
+const NEEDLE =
+  'grid size-9 shrink-0 place-items-center rounded-full border border-lime/40 bg-lime/10 text-lime [@media(max-width:767px),(max-height:500px)]:size-8';
+
+/** The clock: a panel on a large screen, a single 44px pill on a small one. */
+const CLOCK_PANEL = cn(
+  'absolute right-[max(1.5rem,env(safe-area-inset-right))] top-[max(1.25rem,env(safe-area-inset-top))] z-30 w-52 rounded-2xl border border-white/10 bg-black/45 p-3 backdrop-blur',
+  '[@media(max-width:767px),(max-height:500px)]:right-[max(.75rem,env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:flex [@media(max-width:767px),(max-height:500px)]:h-11 [@media(max-width:767px),(max-height:500px)]:w-44 [@media(max-width:767px),(max-height:500px)]:items-center [@media(max-width:767px),(max-height:500px)]:gap-3 [@media(max-width:767px),(max-height:500px)]:rounded-full [@media(max-width:767px),(max-height:500px)]:px-4 [@media(max-width:767px),(max-height:500px)]:py-0',
+);
+
+const CLOCK_DIGITS =
+  'font-mono text-lg font-bold tabular-nums tracking-widest text-white [@media(max-width:767px),(max-height:500px)]:text-sm [@media(max-width:767px),(max-height:500px)]:tracking-wider';
+
+/** What the one-line clock leaves out: how long a day is, and whether it is held. */
+const SMALL_HIDDEN = '[@media(max-width:767px),(max-height:500px)]:hidden';
+
+/*
+  On a small screen, and anywhere the pointer is a finger, the scrubber's line
+  is drawn in the middle of a 44px box, so a thumb has something to hit; the
+  background stops at the content box, which is the line. In the full-size
+  panel, negative margins give the box back, so the line and the panel stay
+  exactly where they were.
+*/
+const CLOCK_RANGE = cn(
+  'pitch-range mt-2 w-full',
+  'pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-mb-[21px] pointer-coarse:-mt-[13px] pointer-coarse:h-11 pointer-coarse:bg-clip-content pointer-coarse:py-[21px]',
+  '[@media(max-width:767px),(max-height:500px)]:mb-0 [@media(max-width:767px),(max-height:500px)]:mt-0 [@media(max-width:767px),(max-height:500px)]:h-11 [@media(max-width:767px),(max-height:500px)]:min-w-0 [@media(max-width:767px),(max-height:500px)]:flex-1 [@media(max-width:767px),(max-height:500px)]:bg-clip-content [@media(max-width:767px),(max-height:500px)]:py-[21px]',
+);
+
 /**
  * Speed, time of day, the compass, the controls card, and the panel that names
  * whichever chapter the car is standing in front of.
@@ -62,8 +108,8 @@ export function Hud({
   const needleRef = useRef<HTMLSpanElement>(null);
   const distanceRef = useRef<HTMLSpanElement>(null);
   const [showKeys, setShowKeys] = useState(true);
-  /* Once faded, the touch list leaves the layout too, so a chapter panel
-     arriving later takes its place instead of sitting below an empty gap. */
+  /* Once it has faded, the touch list is taken off the page rather than left
+     on it invisible. The key card on a desktop stays, as it always has. */
   const [keysGone, setKeysGone] = useState(false);
   const [zone, setZone] = useState<District | null>(null);
   const [target, setTarget] = useState<District | null>(districts[0]);
@@ -145,7 +191,12 @@ export function Hud({
           ref={speedRef}
           className={cn(
             'font-heading font-black leading-none tabular-nums tracking-tight text-white',
-            touch ? 'text-4xl' : 'text-5xl',
+            /* Smaller on a phone held upright, smaller again on a narrow
+               one: the car takes the middle half of the width, and the
+               readout keeps to the quarter left of it. */
+            touch
+              ? 'text-4xl [@media(max-width:767px)_and_(min-height:501px)]:text-3xl max-[374px]:text-2xl'
+              : 'text-5xl',
           )}
         >
           0
@@ -157,7 +208,7 @@ export function Hud({
       <div
         className={cn(
           'mt-2 h-0.5 overflow-hidden rounded-full bg-white/15',
-          touch ? 'w-20' : 'w-32',
+          touch ? 'w-16 max-[374px]:w-12' : 'w-32',
         )}
       >
         <div
@@ -177,19 +228,13 @@ export function Hud({
         clock at any width; on a desktop the panel is far narrower than the
         space left, so it sits exactly where it always has.
       */}
-      <div
-        className={cn(
-          'pointer-events-none absolute inset-x-0 top-[max(1.25rem,env(safe-area-inset-top))] z-20 flex flex-col items-center gap-2 px-[15.25rem]',
-          '[@media(max-width:767px)_and_(min-height:501px)]:top-[calc(max(.75rem,env(safe-area-inset-top))+3.25rem)] [@media(max-width:767px)_and_(min-height:501px)]:px-3',
-          '[@media(max-height:500px)]:left-[calc(max(.75rem,env(safe-area-inset-left))+6.75rem)] [@media(max-height:500px)]:right-[calc(max(.75rem,env(safe-area-inset-right))+11.75rem)] [@media(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-height:500px)]:px-0',
-        )}
-      >
-        <div className="flex max-w-full items-center gap-4 rounded-2xl border border-white/10 bg-black/50 px-5 py-3 backdrop-blur [@media(max-width:767px),(max-height:500px)]:gap-3 [@media(max-width:767px),(max-height:500px)]:px-3.5 [@media(max-width:767px),(max-height:500px)]:py-2">
+      <div className={NEXT_COLUMN}>
+        <div className={NEXT_PANEL}>
           {next ? (
             <>
               <span
                 ref={needleRef}
-                className="grid size-9 shrink-0 place-items-center rounded-full border border-lime/40 bg-lime/10 text-lime [@media(max-width:767px),(max-height:500px)]:size-8"
+                className={NEEDLE}
                 style={{ transform: 'rotate(0rad)' }}
               >
                 <Navigation className="size-4 fill-current" />
@@ -229,15 +274,15 @@ export function Hud({
       {touch ? <TouchControls speed={speedometer} /> : speedometer}
 
       {/* ── Time of day ── */}
-      <div className="absolute right-[max(1.5rem,env(safe-area-inset-right))] top-[max(1.25rem,env(safe-area-inset-top))] z-30 w-52 rounded-2xl border border-white/10 bg-black/45 p-3 backdrop-blur [@media(max-width:767px),(max-height:500px)]:right-[max(.75rem,env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:flex [@media(max-width:767px),(max-height:500px)]:h-11 [@media(max-width:767px),(max-height:500px)]:w-44 [@media(max-width:767px),(max-height:500px)]:items-center [@media(max-width:767px),(max-height:500px)]:gap-3 [@media(max-width:767px),(max-height:500px)]:rounded-full [@media(max-width:767px),(max-height:500px)]:px-4 [@media(max-width:767px),(max-height:500px)]:py-0">
+      <div className={CLOCK_PANEL}>
         <div className="flex items-baseline justify-between">
           <span
             ref={clockTextRef}
-            className="font-mono text-lg font-bold tabular-nums tracking-widest text-white [@media(max-width:767px),(max-height:500px)]:text-sm [@media(max-width:767px),(max-height:500px)]:tracking-wider"
+            className={CLOCK_DIGITS}
           >
             00:00
           </span>
-          <span className="font-mono text-[0.55rem] uppercase tracking-[0.2em] text-white/40 [@media(max-width:767px),(max-height:500px)]:hidden">
+          <span className={cn('font-mono text-[0.55rem] uppercase tracking-[0.2em] text-white/40', SMALL_HIDDEN)}>
             {t.hud.dayLength(Math.round(DAY_LENGTH_SECONDS / 60))}
           </span>
         </div>
@@ -245,10 +290,6 @@ export function Hud({
           A scrubber, not a toggle. Time runs on its own; dragging this holds it
           somewhere while you look, and letting go hands it back to the clock —
           which is the difference between choosing a moment and freezing one.
-
-          On a small screen the line is drawn in the middle of a 44px box, so a
-          thumb has something to hit; the background stops at the content box,
-          which is the line.
         */}
         <input
           type="range"
@@ -270,9 +311,9 @@ export function Hud({
           onBlur={() => {
             if (clockRef.current) clockRef.current.scrub = null;
           }}
-          className="pitch-range mt-2 w-full [@media(max-width:767px),(max-height:500px)]:mt-0 [@media(max-width:767px),(max-height:500px)]:h-11 [@media(max-width:767px),(max-height:500px)]:min-w-0 [@media(max-width:767px),(max-height:500px)]:flex-1 [@media(max-width:767px),(max-height:500px)]:bg-clip-content [@media(max-width:767px),(max-height:500px)]:py-[21px]"
+          className={CLOCK_RANGE}
         />
-        <p className="mt-1 font-mono text-[0.55rem] uppercase tracking-[0.18em] text-white/35 [@media(max-width:767px),(max-height:500px)]:hidden">
+        <p className={cn('mt-1 font-mono text-[0.55rem] uppercase tracking-[0.18em] text-white/35', SMALL_HIDDEN)}>
           {scrubbing ? t.hud.clockHolding : t.hud.clockRunning}
         </p>
       </div>
@@ -331,36 +372,39 @@ export function Hud({
 
 /**
  * The chapter panel on a touch screen: under the next stop, where it covers
- * sky rather than the car, with a link a thumb can hit in place of "press E".
- * On a phone on its side it is one row, and the blurb gives way.
+ * sky rather than the car, with a button a thumb can hit in place of "press E".
+ * Kept short — the link sits beside the name, not under the blurb — so that on
+ * a phone held upright it ends well above the car. On its side the blurb gives
+ * way and the panel is one row.
  */
 function TouchChapter({ here }: { here: District }) {
   const t = useT(driveDict);
   return (
     <div
       className={cn(
-        'pointer-events-auto w-[min(92vw,32rem)] max-w-full rounded-2xl border border-lime/30 bg-black/65 p-4 backdrop-blur',
+        'pointer-events-auto grid w-[min(92vw,32rem)] max-w-full grid-cols-[1fr_auto] items-center gap-x-4',
+        'rounded-2xl border border-lime/30 bg-black/65 px-4 py-3 backdrop-blur',
         'animate-in fade-in slide-in-from-top-2 duration-300',
-        '[@media(max-height:500px)]:flex [@media(max-height:500px)]:items-center [@media(max-height:500px)]:gap-4 [@media(max-height:500px)]:py-2.5',
+        '[@media(max-height:500px)]:py-2.5',
       )}
     >
-      <div className="min-w-0 [@media(max-height:500px)]:flex-1">
+      <div className="min-w-0">
         <p className="truncate font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime">
           {here.kicker}
         </p>
-        <h2 className="mt-1.5 truncate font-heading text-xl font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base">
+        <h2 className="mt-1 truncate font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base">
           {here.name}
         </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-white/70 [@media(max-height:500px)]:hidden">
-          {here.blurb}
-        </p>
       </div>
       <Link
         href={here.href}
-        className="mt-3 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-lime px-5 font-mono text-[0.62rem] font-bold uppercase tracking-widest text-black [-webkit-tap-highlight-color:transparent] [@media(max-height:500px)]:mt-0"
+        className="inline-flex min-h-11 items-center rounded-full bg-lime px-5 font-mono text-[0.62rem] font-bold uppercase tracking-widest text-black [-webkit-tap-highlight-color:transparent]"
       >
-        {t.hud.tapToOpen}
+        {t.hud.openTouch}
       </Link>
+      <p className="col-span-2 mt-2 text-[0.8rem] leading-snug text-white/70 [@media(max-height:500px)]:hidden">
+        {here.blurb}
+      </p>
     </div>
   );
 }

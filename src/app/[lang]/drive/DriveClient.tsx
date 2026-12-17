@@ -37,6 +37,50 @@ const DriveScene = dynamic(
   },
 );
 
+/*
+  "A small screen", below, is one narrower than 768px or 500px tall or less —
+  a phone either way up, and the two compact arrangements of the HUD. Tailwind
+  only finds whole class names, so that media query is spelled out in each
+  class that uses it rather than built from a variable.
+*/
+
+/** The way back and the mute button. A finger gets at least 44px of height. */
+const CORNER_BUTTON =
+  'absolute z-20 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-4 py-2 font-mono text-[0.62rem] uppercase tracking-[0.2em] text-white/70 backdrop-blur transition-colors hover:border-lime/50 hover:text-white pointer-coarse:min-h-11';
+
+/** Once driving on a small screen: a round 44px icon in the top row, inside the safe area. */
+const CORNER_ICON =
+  '[@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:size-11 [@media(max-width:767px),(max-height:500px)]:justify-center [@media(max-width:767px),(max-height:500px)]:p-0';
+
+const CORNER_GLYPH = 'size-3.5 [@media(max-width:767px),(max-height:500px)]:size-4';
+
+/** The words an icon replaces stay, for screen readers. */
+const CORNER_ICON_LABEL = '[@media(max-width:767px),(max-height:500px)]:sr-only';
+
+/**
+ * On a small screen the start card scrolls in a box that begins below the way
+ * back — nothing slides under it — and fades in at that top edge.
+ */
+const SMALL_SCROLL_AREA =
+  '[@media(max-width:767px),(max-height:500px)]:absolute [@media(max-width:767px),(max-height:500px)]:inset-x-0 [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:top-[calc(max(1.25rem,env(safe-area-inset-top))+3.5rem)] [@media(max-width:767px),(max-height:500px)]:h-auto [@media(max-width:767px),(max-height:500px)]:px-[max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:pb-0 [@media(max-width:767px),(max-height:500px)]:pt-4 [@media(max-width:767px),(max-height:500px)]:[mask-image:linear-gradient(to_bottom,transparent,black_1rem)]';
+
+/** …and Start is pinned to its bottom edge, over a fade, clear of the home indicator. */
+const SMALL_START_BAR =
+  '[@media(max-width:767px),(max-height:500px)]:sticky [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:z-10 [@media(max-width:767px),(max-height:500px)]:mt-2 [@media(max-width:767px),(max-height:500px)]:bg-linear-to-t [@media(max-width:767px),(max-height:500px)]:from-[#04060a] [@media(max-width:767px),(max-height:500px)]:from-60% [@media(max-width:767px),(max-height:500px)]:to-transparent [@media(max-width:767px),(max-height:500px)]:pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-width:767px),(max-height:500px)]:pt-6';
+
+const SMALL_START_BUTTON =
+  '[@media(max-width:767px),(max-height:500px)]:mt-0 [@media(max-width:767px),(max-height:500px)]:min-h-12 [@media(max-width:767px),(max-height:500px)]:w-full [@media(max-width:767px),(max-height:500px)]:max-w-xs [@media(max-width:767px),(max-height:500px)]:justify-center';
+
+/*
+  Keys on a keyboard, thumbs on a touch screen. Both lists are in the HTML and
+  a media query shows one, so the server's page is right for both without
+  knowing which it is talking to.
+*/
+const KEYS_ONLY = '[@media(hover:none)_and_(pointer:coarse)]:hidden';
+const TOUCH_ONLY = 'hidden [@media(hover:none)_and_(pointer:coarse)]:grid';
+const SMALL_LIST_END =
+  '[@media(max-width:767px),(max-height:500px)]:mt-6 [@media(max-width:767px),(max-height:500px)]:pb-6';
+
 export function DriveClient() {
   const t = useT(driveDict);
   const reduced = useStillness();
@@ -85,19 +129,12 @@ export function DriveClient() {
     setSceneKey((key) => key + 1);
   }, []);
 
-  /*
-    Arrow keys and space drive the car; they must not also scroll the page. On a
-    phone the same goes for a swipe: no overscroll, so no pull-to-refresh and no
-    swipe back out of the page mid-corner.
-  */
+  /* Arrow keys and space drive the car; they must not also scroll the page. */
   useEffect(() => {
     if (!started) return;
-    const root = document.documentElement;
     document.body.style.overflow = 'hidden';
-    root.style.overscrollBehavior = 'none';
     return () => {
       document.body.style.overflow = '';
-      root.style.overscrollBehavior = '';
     };
   }, [started]);
 
@@ -151,12 +188,14 @@ export function DriveClient() {
         back.
 
         Once driving, the whole surface is a controller. `touch-none` hands every
-        touch to the page — no panning, no pinch, no double-tap zoom — and a
-        long press selects nothing and opens no callout.
+        touch to the page — no panning, so no pull-to-refresh or swipe back out
+        of it mid-corner, no pinch, no double-tap zoom — and on a touch screen a
+        long press selects nothing and opens no callout. A mouse is left alone.
       */
       className={cn(
         'fixed inset-0 z-[60] bg-[#04060a]',
-        started && 'touch-none select-none [-webkit-touch-callout:none]',
+        started &&
+          'touch-none [-webkit-touch-callout:none] [@media(hover:none)_and_(pointer:coarse)]:select-none',
       )}
     >
       {started ? (
@@ -203,24 +242,21 @@ export function DriveClient() {
       {/*
         ── Chrome ──
         Once driving on a small screen these shrink to two round icons side by
-        side, in the row the clock shares (see Hud). The words stay, for screen
-        readers. On the start card the way back keeps its label: there is room.
+        side, in the row the clock shares (see Hud). On the start card the way
+        back keeps its label: there is room.
       */}
       <Link
         href="/"
         className={cn(
-          'absolute left-[max(1.25rem,env(safe-area-inset-left))] top-[max(1.25rem,env(safe-area-inset-top))] z-20 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-4 py-2 font-mono text-[0.62rem] uppercase tracking-[0.2em] text-white/70 backdrop-blur transition-colors hover:border-lime/50 hover:text-white',
+          CORNER_BUTTON,
+          'left-[max(1.25rem,env(safe-area-inset-left))] top-[max(1.25rem,env(safe-area-inset-top))]',
           started
-            ? '[@media(max-width:767px),(max-height:500px)]:left-[max(.75rem,env(safe-area-inset-left))] [@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:size-11 [@media(max-width:767px),(max-height:500px)]:justify-center [@media(max-width:767px),(max-height:500px)]:p-0'
-            : 'pointer-coarse:min-h-11 pointer-coarse:px-5',
+            ? cn(CORNER_ICON, '[@media(max-width:767px),(max-height:500px)]:left-[max(.75rem,env(safe-area-inset-left))]')
+            : 'pointer-coarse:px-5',
         )}
       >
-        <ArrowLeft className="size-3.5 [@media(max-width:767px),(max-height:500px)]:size-4" />
-        <span
-          className={started ? '[@media(max-width:767px),(max-height:500px)]:sr-only' : undefined}
-        >
-          {t.backToSite}
-        </span>
+        <ArrowLeft className={CORNER_GLYPH} />
+        <span className={started ? CORNER_ICON_LABEL : undefined}>{t.backToSite}</span>
       </Link>
 
       {started ? (
@@ -228,16 +264,15 @@ export function DriveClient() {
           type="button"
           onClick={toggleSound}
           aria-pressed={soundOn}
-          className="absolute left-[max(1.25rem,env(safe-area-inset-left))] top-[calc(max(1.25rem,env(safe-area-inset-top))+3.35rem)] z-20 inline-flex items-center gap-2 rounded-full border border-white/12 bg-black/45 px-4 py-2 font-mono text-[0.62rem] uppercase tracking-[0.2em] text-white/70 backdrop-blur transition-colors hover:border-lime/50 hover:text-white [@media(max-width:767px),(max-height:500px)]:left-[calc(max(.75rem,env(safe-area-inset-left))+3.25rem)] [@media(max-width:767px),(max-height:500px)]:top-[max(.75rem,env(safe-area-inset-top))] [@media(max-width:767px),(max-height:500px)]:size-11 [@media(max-width:767px),(max-height:500px)]:justify-center [@media(max-width:767px),(max-height:500px)]:p-0"
-        >
-          {soundOn ? (
-            <Volume2 className="size-3.5 [@media(max-width:767px),(max-height:500px)]:size-4" />
-          ) : (
-            <VolumeX className="size-3.5 [@media(max-width:767px),(max-height:500px)]:size-4" />
+          className={cn(
+            CORNER_BUTTON,
+            CORNER_ICON,
+            'left-[max(1.25rem,env(safe-area-inset-left))] top-[calc(max(1.25rem,env(safe-area-inset-top))+3.35rem)]',
+            '[@media(max-width:767px),(max-height:500px)]:left-[calc(max(.75rem,env(safe-area-inset-left))+3.25rem)]',
           )}
-          <span className="[@media(max-width:767px),(max-height:500px)]:sr-only">
-            {soundOn ? t.sound.on : t.sound.muted}
-          </span>
+        >
+          {soundOn ? <Volume2 className={CORNER_GLYPH} /> : <VolumeX className={CORNER_GLYPH} />}
+          <span className={CORNER_ICON_LABEL}>{soundOn ? t.sound.on : t.sound.muted}</span>
         </button>
       ) : null}
     </div>
@@ -282,22 +317,16 @@ function StartCard({
   ];
 
   /*
-    On a small screen — narrower than 768px or 500px tall or less — the card
-    scrolls in a box that starts below the way back, so nothing slides under
-    it, and Start stays pinned to the bottom edge: the default car, tier and
-    sound are a perfectly good way in, and nobody should have to hunt for the
-    button. Larger screens keep the card as it was.
+    On a small screen the card scrolls below the way back and Start stays
+    pinned to the bottom: the default car, tier and sound are a perfectly good
+    way in, and nobody should have to hunt for the button. Larger screens keep
+    the card as it was.
 
     What switches here switches in CSS, not in a hook. This card is rendered
     on the server, which knows neither the screen nor the pointer.
   */
   return (
-    <div
-      className={cn(
-        'grid h-full place-items-center overflow-y-auto px-6 py-24',
-        '[@media(max-width:767px),(max-height:500px)]:absolute [@media(max-width:767px),(max-height:500px)]:inset-x-0 [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:top-[calc(max(1.25rem,env(safe-area-inset-top))+3.5rem)] [@media(max-width:767px),(max-height:500px)]:h-auto [@media(max-width:767px),(max-height:500px)]:px-[max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:pb-0 [@media(max-width:767px),(max-height:500px)]:pt-2',
-      )}
-    >
+    <div className={cn('grid h-full place-items-center overflow-y-auto px-6 py-24', SMALL_SCROLL_AREA)}>
       <div className="w-full max-w-lg text-center">
         <p className="font-mono text-[0.62rem] uppercase tracking-[0.3em] text-lime">
           ~/richie/drive
@@ -401,22 +430,26 @@ function StartCard({
           {t.startCard.engineSound(soundOn)}
         </button>
 
-        <div className="[@media(max-width:767px),(max-height:500px)]:sticky [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:z-10 [@media(max-width:767px),(max-height:500px)]:mt-2 [@media(max-width:767px),(max-height:500px)]:bg-linear-to-t [@media(max-width:767px),(max-height:500px)]:from-[#04060a] [@media(max-width:767px),(max-height:500px)]:from-60% [@media(max-width:767px),(max-height:500px)]:to-transparent [@media(max-width:767px),(max-height:500px)]:pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-width:767px),(max-height:500px)]:pt-6">
+        <div className={SMALL_START_BAR}>
           <button
             type="button"
             onClick={onStart}
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-lime px-7 py-3.5 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5 [@media(max-width:767px),(max-height:500px)]:mt-0 [@media(max-width:767px),(max-height:500px)]:min-h-12 [@media(max-width:767px),(max-height:500px)]:w-full [@media(max-width:767px),(max-height:500px)]:max-w-xs [@media(max-width:767px),(max-height:500px)]:justify-center"
+            className={cn(
+              'mt-6 inline-flex items-center gap-2 rounded-full bg-lime px-7 py-3.5 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5',
+              SMALL_START_BUTTON,
+            )}
           >
             {t.startCard.start}
           </button>
         </div>
 
-        {/*
-          Keys on a keyboard, thumbs on a touch screen. Both lists are rendered
-          and a media query shows one, so the server's HTML is right for both
-          without knowing which it is talking to.
-        */}
-        <dl className="mx-auto mt-10 grid max-w-sm grid-cols-2 gap-x-6 gap-y-2 text-left font-mono text-[0.62rem] uppercase tracking-widest text-muted-foreground [@media(hover:none)_and_(pointer:coarse)]:hidden [@media(max-width:767px),(max-height:500px)]:mt-6 [@media(max-width:767px),(max-height:500px)]:pb-6">
+        <dl
+          className={cn(
+            'mx-auto mt-10 grid max-w-sm grid-cols-2 gap-x-6 gap-y-2 text-left font-mono text-[0.62rem] uppercase tracking-widest text-muted-foreground',
+            KEYS_ONLY,
+            SMALL_LIST_END,
+          )}
+        >
           {controls.map(([key, action]) => (
             <div key={key} className="contents">
               <dt className="text-foreground/80">{key}</dt>
@@ -424,7 +457,13 @@ function StartCard({
             </div>
           ))}
         </dl>
-        <dl className="mx-auto mt-10 hidden max-w-sm grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-left font-mono text-[0.62rem] uppercase tracking-widest text-muted-foreground [@media(hover:none)_and_(pointer:coarse)]:grid [@media(max-width:767px),(max-height:500px)]:mt-6 [@media(max-width:767px),(max-height:500px)]:pb-6">
+        <dl
+          className={cn(
+            'mx-auto mt-10 max-w-sm grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-left font-mono text-[0.62rem] uppercase tracking-widest text-muted-foreground',
+            TOUCH_ONLY,
+            SMALL_LIST_END,
+          )}
+        >
           {t.touch.hints.map(([control, action]) => (
             <div key={control} className="contents">
               <dt className="text-foreground/80">{control}</dt>

@@ -87,12 +87,6 @@ export const touchInput = {
   press(action: TouchPress): void {
     listeners.forEach((listener) => listener.press(action));
   },
-  /** Every finger off at once. */
-  release(): void {
-    touch.steer = 0;
-    touch.throttle = 0;
-    touchInput.horn(false);
-  },
 };
 
 /**

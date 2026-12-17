@@ -112,8 +112,8 @@ const en = {
     clockHolding: 'Holding',
     clockRunning: 'Running',
     open: 'Press E to open',
-    /** The same link on a touch screen, where there is no E to press. */
-    tapToOpen: 'Tap to open',
+    /** The same link on a touch screen, where there is no E to press: a button that says what it does. */
+    openTouch: 'Open',
   },
 
   reducedMotion: {
@@ -208,7 +208,7 @@ const zh: typeof en = {
     clockHolding: '时间定格',
     clockRunning: '时间流动',
     open: '按 E 打开',
-    tapToOpen: '点击打开',
+    openTouch: '打开',
   },
 
   reducedMotion: {

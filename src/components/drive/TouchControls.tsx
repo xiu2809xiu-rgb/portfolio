@@ -103,6 +103,17 @@ const SLOP = 12;
 export function TouchControls({ speed }: { speed: ReactNode }) {
   const t = useT(driveDict);
 
+  /*
+    A long press is a held pedal, or a thumb resting on the scene — never a
+    request for a context menu. Anywhere on the page, for as long as these
+    controls are on it: the drive covers the whole page while they are.
+  */
+  useEffect(() => {
+    const block = (event: Event) => event.preventDefault();
+    window.addEventListener('contextmenu', block);
+    return () => window.removeEventListener('contextmenu', block);
+  }, []);
+
   return (
     <div
       className={cn(
@@ -110,8 +121,6 @@ export function TouchControls({ speed }: { speed: ReactNode }) {
         'pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]',
         'select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]',
       )}
-      /* A long press is a held pedal, not a request for a context menu. */
-      onContextMenu={(event) => event.preventDefault()}
     >
       <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
         {speed}
@@ -133,6 +142,13 @@ export function TouchControls({ speed }: { speed: ReactNode }) {
 
 /**
  * What the touch controls do, in place of the key list. Same card, same fade.
+ *
+ * On a phone on its side there is room across and none down: the car starts
+ * not far below the top row. So the four lines become two rows of two, and
+ * the card may be wider than the gap between the corner buttons and the clock
+ * — it sits below them, not beside. That gap is off-centre (two icons on one
+ * side, the wider clock on the other), so the card moves 2.5rem right to sit
+ * in the middle of the screen instead, which is what keeps a wide card on it.
  */
 export function TouchHints({ visible }: { visible: boolean }) {
   const t = useT(driveDict);
@@ -140,11 +156,11 @@ export function TouchHints({ visible }: { visible: boolean }) {
     <div
       className={cn(
         'rounded-2xl border border-white/10 bg-black/50 p-4 backdrop-blur transition-opacity duration-700',
-        '[@media(max-height:500px)]:px-4 [@media(max-height:500px)]:py-2.5',
+        '[@media(max-height:500px)]:w-max [@media(max-height:500px)]:max-w-[calc(100vw-1.5rem)] [@media(max-height:500px)]:translate-x-10 [@media(max-height:500px)]:px-4 [@media(max-height:500px)]:py-2.5',
         visible ? 'opacity-100' : 'opacity-0',
       )}
     >
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono text-[0.62rem] uppercase tracking-widest text-white/60 [@media(max-height:500px)]:gap-y-1">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 font-mono text-[0.62rem] uppercase tracking-widest text-white/60 [@media(max-height:500px)]:grid-cols-[auto_auto_auto_auto] [@media(max-height:500px)]:gap-x-5 [@media(max-height:500px)]:gap-y-1">
         {t.touch.hints.map(([control, action]) => (
           <div key={control} className="contents">
             <dt className="text-white/85">{control}</dt>
@@ -164,13 +180,15 @@ const DEAD_ZONE = 0.08;
  * thumb. How far the thumb is from the middle is how far the wheels turn, so a
  * thumb held on the left half steers left and a slide is a smooth turn.
  *
- * The knob is moved by writing to its node, not through state — it follows a
- * thumb at the screen's refresh rate, and so does nothing else in React here.
+ * The knob is moved by writing to its node rather than through state: it
+ * follows a thumb at the screen's refresh rate, and a render for every
+ * pointermove would cost more than everything else this component does.
  */
 function SteeringPad({ label }: { label: string }) {
   const padRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLSpanElement>(null);
-  const finger = useRef<{ id: number; centre: number; travel: number } | null>(null);
+  /* The pointer that is steering, if any. */
+  const finger = useRef<number | null>(null);
 
   const show = (offset: number, value: number, held: boolean) => {
     const knob = knobRef.current;
@@ -186,11 +204,17 @@ function SteeringPad({ label }: { label: string }) {
     }
   };
 
+  /* Measured on every move rather than once on touch-down, so turning the
+     phone mid-corner, which moves the pad, does not leave the thumb steering
+     against where the pad used to be. */
   const follow = (clientX: number) => {
-    const held = finger.current;
-    if (!held) return;
-    const offset = Math.max(-held.travel, Math.min(held.travel, clientX - held.centre));
-    const raw = offset / held.travel;
+    const pad = padRef.current;
+    if (finger.current === null || !pad) return;
+    const rect = pad.getBoundingClientRect();
+    const knob = knobRef.current?.offsetWidth ?? 56;
+    const travel = Math.max(24, (rect.width - knob) / 2 - 4);
+    const offset = Math.max(-travel, Math.min(travel, clientX - (rect.left + rect.width / 2)));
+    const raw = offset / travel;
     const value =
       Math.abs(raw) < DEAD_ZONE ? 0 : (Math.sign(raw) * (Math.abs(raw) - DEAD_ZONE)) / (1 - DEAD_ZONE);
     touchInput.steer(value);
@@ -205,7 +229,7 @@ function SteeringPad({ label }: { label: string }) {
   useLetGo(letGo);
 
   const end = (event: React.PointerEvent) => {
-    if (finger.current?.id === event.pointerId) letGo();
+    if (finger.current === event.pointerId) letGo();
   };
 
   return (
@@ -225,19 +249,13 @@ function SteeringPad({ label }: { label: string }) {
       )}
       onPointerDown={(event) => {
         /* One thumb steers. A second finger landing on the pad is ignored. */
-        if (finger.current) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        const knob = knobRef.current?.offsetWidth ?? 56;
-        finger.current = {
-          id: event.pointerId,
-          centre: rect.left + rect.width / 2,
-          travel: Math.max(24, (rect.width - knob) / 2 - 4),
-        };
+        if (finger.current !== null) return;
+        finger.current = event.pointerId;
         capture(event.currentTarget, event.pointerId);
         follow(event.clientX);
       }}
       onPointerMove={(event) => {
-        if (finger.current?.id === event.pointerId) follow(event.clientX);
+        if (finger.current === event.pointerId) follow(event.clientX);
       }}
       onPointerUp={end}
       onPointerCancel={end}
