@@ -98,7 +98,7 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       color: '#8a1016',
       roughness: 0.25,
       emissive: '#ff2a2a',
-      emissiveIntensity: 0.7,
+      emissiveIntensity: 0.55,
       toneMapped: false,
     }),
     reverse: new THREE.MeshStandardMaterial({
@@ -228,11 +228,20 @@ export function CarBody({
     }
     materials.headlamp.emissiveIntensity = 0.4 + dark * 3.2;
 
-    /* Tail lamps carry information rather than being a constant red rectangle:
-       bright under braking, and a white lamp when the throttle is in reverse. */
+    /*
+      Tail lamps carry information rather than being a constant red rectangle:
+      brighter under braking, and a white lamp when the throttle is in reverse.
+
+      Brighter only so far. In the high and balanced tiers every pixel goes
+      through the composer's Neutral tone curve, which pushes a bright colour
+      towards white; the lens's `toneMapped: false` only counts when the
+      renderer draws straight to the screen, as the safe tier does. At the old
+      5.2 a braking lamp came out pink, (254,166,166) by day. These stay below
+      the point where red starts to wash out.
+    */
     const control = input.current;
     const braking = control.brake || control.throttle < -0.05;
-    materials.taillamp.emissiveIntensity = braking ? 5.2 : 0.7 + dark * 1.4;
+    materials.taillamp.emissiveIntensity = braking ? 1.3 + 0.3 * dark : 0.55 + 0.45 * dark;
     materials.reverse.emissiveIntensity = control.throttle < -0.05 ? 4 : 0.04;
 
     const view = ((control.view % VIEWS.length) + VIEWS.length) % VIEWS.length;
