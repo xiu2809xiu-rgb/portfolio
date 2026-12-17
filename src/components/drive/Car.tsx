@@ -17,6 +17,7 @@ import { useWheelLook, Wheel } from './Wheel';
 import type { DriveInputRef } from './useDriveControls';
 import type { DayNight } from './useDayNight';
 import type { CarHandle } from './car-handle';
+import { CHASSIS, WHEEL } from './car-dimensions';
 
 /* Defined in a leaf module, so the page can hold a handle without loading the
    car, and still importable from here. */
@@ -47,8 +48,9 @@ const MASS = 400;
 const GRAVITY = 9.81;
 const CORNER_LOAD = (MASS * GRAVITY) / 4;
 
-export const CHASSIS = { halfWidth: 0.78, halfHeight: 0.3, halfLength: 1.7 };
-export const WHEEL = { radius: 0.34, halfTrack: 0.86, front: 1.22, back: -1.22, mount: -0.16 };
+/* In a leaf module, so the body can read the wheel layout without importing
+   this file, which renders it. */
+export { CHASSIS, WHEEL };
 
 const REST_LENGTH = 0.45;
 /** Static compression lands at CORNER_LOAD / STIFFNESS = 0.11m, a quarter of travel. */

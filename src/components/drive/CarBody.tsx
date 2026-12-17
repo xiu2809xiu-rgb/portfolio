@@ -7,9 +7,9 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Vehicle } from '@/content/drive-vehicles';
 import { carModels, type Point } from '@/content/drive-car-models';
-import { WHEEL } from './Car';
+import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
-import { VIEWS } from './FollowCamera';
+import { COCKPIT_VIEW, VIEWS } from './views';
 import { useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
@@ -723,11 +723,8 @@ export function CarBody({
     materials.reverse.emissiveIntensity = reversing ? 4 : 0.04;
     materials.rearplate.emissiveIntensity = dark * 0.22;
 
-    /* VIEWS is read here rather than once at load: this module and the
-       camera's import each other through Car, and a read at load would fail
-       if the camera's module were ever the first of them to load. */
     const view = ((control.view % VIEWS.length) + VIEWS.length) % VIEWS.length;
-    const inside = view === VIEWS.indexOf('Cockpit');
+    const inside = view === COCKPIT_VIEW;
 
     /*
       The halos follow the same cues as the lenses: the headlamps' with the
@@ -773,8 +770,6 @@ export function CarBody({
         );
       }
       const wheels = wheelNodes.current;
-      /* WHEEL is read here, not at load: Car imports this module, so at load
-         Car's own constants do not exist yet. */
       const droop = WHEEL.mount - FULL_DROOP;
       let grounded = 0;
       let left = 0;

@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CarHandle } from './Car';
-import { VIEWS } from './FollowCamera';
+import type { CarHandle } from './car-handle';
+import { COCKPIT_VIEW, VIEWS } from './views';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 import { useSkyReflection } from './sky-reflection';
@@ -463,7 +463,7 @@ export function useWheelLook(
     /* Colour and depth writes off rather than the wheels hidden, so they keep
        their shadows, as the body does from the driver's seat. */
     const view = input ? ((input.current.view % VIEWS.length) + VIEWS.length) % VIEWS.length : -1;
-    const inside = view === VIEWS.indexOf('Cockpit');
+    const inside = view === COCKPIT_VIEW;
     for (const material of [look.tyre, look.rim, look.dark, look.blur]) {
       material.colorWrite = !inside;
       /* The disc is see-through and never writes depth, in or out. */
