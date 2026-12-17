@@ -21,9 +21,9 @@ export interface CarModel {
 
 export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
   "hatch": {
-    "url": "/models/cars/hatch.6524e119.glb",
+    "url": "/models/cars/hatch.6b52f158.glb",
     "triangles": 11084,
-    "bytes": 98972,
+    "bytes": 100472,
     "headlamps": [
       [0.536, -0.066, 1.77],
       [-0.536, -0.066, 1.77]
@@ -38,9 +38,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "van": {
-    "url": "/models/cars/van.99c3b13e.glb",
+    "url": "/models/cars/van.75152559.glb",
     "triangles": 11640,
-    "bytes": 109684,
+    "bytes": 111280,
     "headlamps": [
       [0.585, 0.07, 1.79],
       [-0.585, 0.07, 1.79]
@@ -72,9 +72,9 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "pickup": {
-    "url": "/models/cars/pickup.89a5cf8d.glb",
+    "url": "/models/cars/pickup.8b0f59d8.glb",
     "triangles": 11838,
-    "bytes": 109996,
+    "bytes": 111504,
     "headlamps": [
       [0.659, 0.169, 1.77],
       [-0.659, 0.169, 1.77]

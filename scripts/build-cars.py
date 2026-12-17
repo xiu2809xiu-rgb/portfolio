@@ -244,6 +244,7 @@ PREVIEW = {
     'reverse': ((0.9, 0.92, 0.95, 1), 0.1, 0.2),
     'indicator': ((1.0, 0.45, 0.05, 1), 0.1, 0.2),
     'interior': ((0.03, 0.032, 0.036, 1), 0.0, 0.85),
+    'seat': ((0.1, 0.8, 0.7, 1), 0.0, 0.8),
     'plate': ((0.85, 0.87, 0.9, 1), 0.0, 0.5),
     'rearplate': ((0.95, 0.8, 0.1, 1), 0.0, 0.5),
     'screen': ((0.02, 0.03, 0.04, 1), 0.1, 0.05),
@@ -1394,6 +1395,10 @@ def seat_back(part, x, z, base, top, width=0.46, recline=-0.22, trim=True, headr
               depth=0.10, headrest=(0.24, 0.13)):
     """A seat back standing in the cabin, with a trim-coloured panel and headrests.
 
+    The panel is a slot of its own, 'seat', which the page colours like the
+    trim but without the trim's glow: on the hatch's cyan, the panels lit up
+    the dark cabin at night like two passengers' eyes in the windscreen.
+
     Its front face rises from (x, base, z) — below the window line, out of
     sight — leaning back by `recline` to `top`; `headrests` are their x
     offsets from the seat's middle, for a bench.
@@ -1409,7 +1414,7 @@ def seat_back(part, x, z, base, top, width=0.46, recline=-0.22, trim=True, headr
             c = (x + dx, centre[1] + fwd[1] * 0.004 + up[1] * 0.03, centre[2] + fwd[2] * 0.004 + up[2] * 0.03)
             panel = Frame(c, frame.r, frame.u, frame.w)
             oriented(part, [part.v(panel.at(u, v, 0)) for u, v in rounded_rect(0.16, height * 0.62, 0.04, 2)],
-                     'trim', fwd)
+                     'seat', fwd)
     hw, hh = headrest
     for dx in headrests:
         rise = height + 0.03 + hh / 2

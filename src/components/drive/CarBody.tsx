@@ -36,6 +36,7 @@ const SLOTS = [
   'reverse',
   'indicator',
   'interior',
+  'seat',
   'plate',
   'rearplate',
   'screen',
@@ -226,6 +227,9 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       emissiveIntensity: 0.25,
     }),
     interior: new THREE.MeshStandardMaterial({ color: '#16191d', roughness: 0.85, vertexColors: true }),
+    /* The panels on the seat backs: the trim's colour, but cloth, with none of
+       its glow, so the cabin stays the darkest part of the car at night. */
+    seat: new THREE.MeshStandardMaterial({ color: vehicle.trim, roughness: 0.8, vertexColors: true }),
     plate: new THREE.MeshStandardMaterial({ map: plateTexture(vehicle.plate, '#eeeeea'), roughness: 0.45 }),
     /* The back plate is lit after dark, as by a plate lamp above it: its own
        lettering is the emissive map, so the characters stay dark. */
