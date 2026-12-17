@@ -45,9 +45,9 @@ type BodyMaterials = Record<Slot, THREE.MeshStandardMaterial>;
 
 const LENSES: ReadonlySet<string> = new Set(['headlamp', 'taillamp', 'reverse', 'indicator']);
 
-/** How strongly each surface reflects the sky, before daylight scales it. */
+/** How strongly each surface reflects its surroundings (sky-reflection.ts). */
 const REFLECTIVITY: Partial<Record<Slot, number>> = {
-  paint: 1,
+  paint: 0.9,
   glass: 0.95,
   chrome: 1,
   trim: 0.8,
