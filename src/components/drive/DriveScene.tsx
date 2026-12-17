@@ -37,6 +37,7 @@ export function DriveScene({
   audio,
   qualityId,
   onContextLost,
+  onTierUnsupported,
 }: {
   handle: React.RefObject<CarHandle>;
   /* Owned by the client wrapper so the HTML HUD can read them; the HUD lives
@@ -51,6 +52,8 @@ export function DriveScene({
   qualityId?: QualityId;
   /** Called once if the GPU drops the context, so the page can offer a way out. */
   onContextLost?: () => void;
+  /** Called before the first frame if this GPU cannot draw the tier at all; see onCreated. */
+  onTierUnsupported?: () => void;
 }) {
   const input = useDriveControls();
   const quality = qualityById(qualityId);
@@ -167,6 +170,21 @@ export function DriveScene({
         if (!quality.post) {
           state.gl.toneMapping = THREE.NeutralToneMapping;
           state.gl.toneMappingExposure = 1;
+        }
+
+        /*
+          Soft shadows and the post chain both draw into half-float targets,
+          which a GPU can only do with one of these two extensions. Without
+          them three warns once and carries on, and every frame comes out
+          black — with the context still alive, so the step down on a lost
+          context never comes. The safe tier needs neither, so the page
+          rebuilds the scene on it.
+        */
+        const halfFloat =
+          state.gl.extensions.has('EXT_color_buffer_float') ||
+          state.gl.extensions.has('EXT_color_buffer_half_float');
+        if (!halfFloat && (quality.post || quality.shadowType === THREE.VSMShadowMap)) {
+          onTierUnsupported?.();
         }
 
         publish(state);

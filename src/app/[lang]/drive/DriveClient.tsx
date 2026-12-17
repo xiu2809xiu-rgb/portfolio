@@ -190,7 +190,7 @@ export function DriveClient() {
     setSteppedDown(next !== null);
   }, [sceneQuality]);
 
-  const restart = useCallback(() => {
+  const rebuild = useCallback((tier: QualityId) => {
     /*
       Clear the shared handle before the new scene mounts. It outlives the
       rebuild, so it would otherwise still point at a rigid body Rapier has
@@ -198,10 +198,22 @@ export function DriveClient() {
     */
     handle.current = { body: null, speedKph: 0, grounded: 0 };
     if (zoneRef.current) zoneRef.current.active = null;
-    setSceneQuality(qualityId);
+    setSceneQuality(tier);
     setLost(false);
     setSceneKey((key) => key + 1);
-  }, [qualityId]);
+  }, []);
+
+  const restart = useCallback(() => rebuild(qualityId), [rebuild, qualityId]);
+
+  /*
+    This GPU cannot draw the tier at all (see DriveScene). Rebuild on the safe
+    tier before anyone sees a black screen, and keep it for next time, as a
+    lost context would.
+  */
+  const handleTierUnsupported = useCallback(() => {
+    setQuality('safe');
+    rebuild('safe');
+  }, [rebuild]);
 
   /* Arrow keys and space drive the car; they must not also scroll the page. */
   useEffect(() => {
@@ -342,6 +354,7 @@ export function DriveClient() {
               audio={audio}
               qualityId={sceneQuality}
               onContextLost={handleContextLost}
+              onTierUnsupported={handleTierUnsupported}
             />
           </SceneBoundary>
           {lost ? null : <Hud handle={handle} clockRef={clockRef} zoneRef={zoneRef} />}
