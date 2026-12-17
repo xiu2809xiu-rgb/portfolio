@@ -114,8 +114,15 @@ export function TouchControls({ speed }: { speed: ReactNode }) {
     return () => window.removeEventListener('contextmenu', block);
   }, []);
 
+  /*
+    `data-no-sound` keeps the site's click sound off these. It plays on the
+    press of any button, and a pedal is pressed dozens of times a minute —
+    each press clicked over the engine, and the drive's own mute, which only
+    silences the engine, could not stop it.
+  */
   return (
     <div
+      data-no-sound
       className={cn(
         'pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-4',
         'pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]',
