@@ -121,9 +121,11 @@ interface WheelGeometry {
 /*
   Built once per spoke count and shared by every wheel of every car, as are the
   textures below. Every renderer that draws them keeps its own copy on the GPU
-  and a listener on them to free it, so they are disposed of when the car
-  leaves the scene (see useWheelLook): that frees the copy, drops the old
-  renderer, and the next one uploads them again from what is kept here.
+  and a listener on them to free it, which holds on to that renderer, so they
+  are disposed of when the car leaves the scene (see useWheelLook): that frees
+  the copy and drops the listener, and the next renderer uploads them again
+  from what is kept here. Other shared pieces of the world still hold an old
+  renderer the same way; these no longer do.
 */
 const built = new Map<number, WheelGeometry>();
 
