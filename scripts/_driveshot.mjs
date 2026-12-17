@@ -38,6 +38,12 @@
  *                     page falls back on. The output lists the model files the
  *                     page asked for either way: only the chosen car's should
  *                     ever be fetched.
+ *   --quality=<id>    Graphics tier: high, balanced or safe. Written to the
+ *                     page's own localStorage key before it loads, so the start
+ *                     card comes up with that tier chosen, as it would for a
+ *                     returning visitor. Without it the page's default applies.
+ *                     The output reports the tier, tone mapping and shadow type
+ *                     the renderer actually ended up with.
  */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
@@ -59,6 +65,12 @@ const NIGHT = !!flag('night');
 const GPU = !!flag('gpu');
 const CHANNEL = flag('channel');
 const BLOCK_MODELS = !!flag('block-models');
+const QUALITY = flag('quality');
+const TIERS = ['high', 'balanced', 'safe'];
+if (QUALITY !== null && !TIERS.includes(QUALITY)) {
+  console.log(JSON.stringify({ ok: false, reason: `--quality must be one of ${TIERS.join(', ')}` }));
+  process.exit(1);
+}
 
 /** [name, camera position, look-at target] in world space. */
 const WORLD_VIEWS = [
@@ -99,6 +111,10 @@ await page.route('**/models/cars/**', (route) => {
   models.push(new URL(route.request().url()).pathname);
   return BLOCK_MODELS ? route.abort() : route.continue();
 });
+if (QUALITY) {
+  /* The same key the tier picker saves to, so this is a returning visitor's tier. */
+  await page.addInitScript((id) => window.localStorage.setItem('drive:quality', id), QUALITY);
+}
 
 await page.goto(`${BASE}/drive?shot`, { waitUntil: 'domcontentloaded', timeout: 240000 });
 await page.waitForTimeout(2000);
@@ -259,6 +275,12 @@ const shoot = (batch) =>
         armed,
         composer: !!composer,
         stats: { calls: i.calls, triangles: i.triangles, programs: t.gl.info.programs?.length },
+        renderer: {
+          quality: window.localStorage.getItem('drive:quality'),
+          toneMapping: t.gl.toneMapping,
+          exposure: t.gl.toneMappingExposure,
+          shadowType: t.gl.shadowMap.type,
+        },
       };
     },
     { set: SET, worldViews: WORLD_VIEWS, carViews: CAR_VIEWS, batch },
@@ -287,5 +309,5 @@ for (const f of frames.out) {
   writeFileSync(`${OUT}/${TAG}-${f.name}.png`, Buffer.from(f.url.split(',')[1], 'base64'));
   saved += 1;
 }
-console.log(JSON.stringify({ ok: true, saved, armed: frames.armed, composer: frames.composer, models, stats: frames.stats, errors: errors.slice(0, 3) }));
+console.log(JSON.stringify({ ok: true, saved, armed: frames.armed, composer: frames.composer, renderer: frames.renderer, models, stats: frames.stats, errors: errors.slice(0, 3) }));
 await browser.close();
