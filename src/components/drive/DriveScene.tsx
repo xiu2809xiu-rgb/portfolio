@@ -111,7 +111,16 @@ export function DriveScene({
 
   return (
     <Canvas
-      shadows={quality.shadows}
+      /*
+        The tier's shadow type goes to R3F here, not into onCreated. R3F runs
+        its configure step again on every render of the Canvas: the reveal once
+        Rapier's WASM has loaded, every resize, every re-render of the page. A
+        plain `shadows={true}` puts PCFSoftShadowMap back each time, and three
+        0.185 swaps that for PCF with a deprecation warning, so the tier's VSM
+        lasted a few seconds. An object is assigned onto gl.shadowMap on every
+        configure instead, which keeps the type the tier asked for.
+      */
+      shadows={{ enabled: quality.shadows, type: quality.shadowType }}
       /* Capped: a physics world plus shadows on a 4x-density phone screen is the
          quickest way to turn a toy into a space heater. */
       dpr={[1, quality.dpr]}
@@ -144,14 +153,6 @@ export function DriveScene({
           air actually does, and it is what makes a 160m world feel open.
         */
         state.scene.fog = new THREE.FogExp2('#a9c7e2', 0.006);
-
-        /*
-          VSM, because PCFSoft no longer exists in practice: three 0.185
-          deprecates it and silently substitutes hard PCF, which is why the
-          shadows were stamped-out black shapes. VSM is the only remaining type
-          that honours `shadow.radius`.
-        */
-        state.gl.shadowMap.type = quality.shadowType;
 
         /*
           With no composer there is no pass to tone map at the end, so the curve

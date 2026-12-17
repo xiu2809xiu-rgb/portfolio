@@ -33,7 +33,12 @@ export interface Quality {
   readonly post: boolean;
   readonly shadows: boolean;
   readonly shadowMapSize: number;
-  /** VSM is the only type in three 0.185 that gives soft edges; it costs more. */
+  /**
+   * VSM blurs the shadow map itself, so its edges are smooth gradients. PCF in
+   * three 0.185 softens edges too, by `shadowRadius`, but with five taps rotated
+   * by per-pixel noise, which reads as dither on paint and grass. VSM costs two
+   * blur passes and a half-float map; PCF is the cheap one.
+   */
   readonly shadowType: THREE.ShadowMapType;
   readonly shadowBlurSamples: number;
   readonly shadowRadius: number;

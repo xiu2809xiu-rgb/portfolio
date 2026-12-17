@@ -225,9 +225,9 @@ export function Sky({
         shadow-camera-far={260}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
-        /* Only VSM honours this. PCFSoftShadowMap is deprecated in three 0.185
-           and silently downgraded to hard PCF, which is why the shadows read as
-           stamped-out black shapes. */
+        /* In texels, and both types use it: VSM blurs its map across it in
+           blurSamples taps, PCF scatters five noisy taps over it. Safe's 0 is
+           plain hard PCF. */
         shadow-radius={quality.shadowRadius}
         shadow-blurSamples={quality.shadowBlurSamples}
       />
