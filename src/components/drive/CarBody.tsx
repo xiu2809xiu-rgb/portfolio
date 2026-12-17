@@ -37,15 +37,29 @@ const SLOTS = [
   'plate',
   'screen',
 ] as const;
-type Slot = (typeof SLOTS)[number];
-type BodyMaterials = Record<Slot, THREE.MeshStandardMaterial>;
+/**
+ * Every material the body holds: one per slot, and the box body's cabin. The
+ * modelled glass is see-through, with a cabin behind it; the box body has
+ * nothing inside, so its greenhouse keeps a glass of its own that is not.
+ */
+const KEYS = [...SLOTS, 'boxGlass'] as const;
+type Key = (typeof KEYS)[number];
+type BodyMaterials = Record<Key, THREE.MeshStandardMaterial>;
 
 const LENSES: ReadonlySet<string> = new Set(['headlamp', 'taillamp', 'reverse', 'indicator']);
 
-/** How strongly each surface reflects its surroundings (sky-reflection.ts). */
-const REFLECTIVITY: Partial<Record<Slot, number>> = {
+/** How much of the cabin behind it the glass lets through, as opacity. */
+const GLASS_OPACITY = 0.5;
+
+/**
+ * How strongly each surface reflects its surroundings (sky-reflection.ts).
+ * A see-through material's reflection is scaled by its opacity too, so the
+ * glass asks for more to show as much as it did when it was opaque.
+ */
+const REFLECTIVITY: Partial<Record<Key, number>> = {
   paint: 0.9,
-  glass: 0.95,
+  glass: 0.95 / GLASS_OPACITY,
+  boxGlass: 0.95,
   chrome: 1,
   trim: 0.8,
   headlamp: 0.7,
@@ -74,7 +88,22 @@ function makeMaterials(vehicle: Vehicle): BodyMaterials {
       emissive: vehicle.trim,
       emissiveIntensity: 0.22,
     }),
+    /* Tinted and see-through, with the cabin modelled behind it. Plain alpha
+       blending rather than `transmission`, which would draw the whole scene
+       again every frame to refract it. Both faces are drawn, so a look in
+       through one window meets the far one as glass too. */
     glass: new THREE.MeshPhysicalMaterial({
+      color: vehicle.glass,
+      metalness: 0.1,
+      roughness: 0.05,
+      clearcoat: 1,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: GLASS_OPACITY,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    boxGlass: new THREE.MeshPhysicalMaterial({
       color: vehicle.glass,
       metalness: 0.1,
       roughness: 0.05,
@@ -444,9 +473,9 @@ export function CarBody({
 
   const reflective = useMemo(
     () =>
-      SLOTS.flatMap((slot) => {
-        const strength = REFLECTIVITY[slot];
-        return strength === undefined ? [] : [[materials[slot], strength] as const];
+      KEYS.flatMap((key) => {
+        const strength = REFLECTIVITY[key];
+        return strength === undefined ? [] : [[materials[key], strength] as const];
       }),
     [materials],
   );
@@ -671,10 +700,10 @@ export function CarBody({
     */
     if (inside !== hidden.current) {
       hidden.current = inside;
-      for (const slot of SLOTS) {
-        materials[slot].colorWrite = !inside;
-        /* The see-through screen never writes depth, in or out. */
-        materials[slot].depthWrite = !inside && slot !== 'screen';
+      for (const key of KEYS) {
+        materials[key].colorWrite = !inside;
+        /* The see-through screen and glass never write depth, in or out. */
+        materials[key].depthWrite = !inside && key !== 'screen' && key !== 'glass';
       }
     }
   });
@@ -688,7 +717,18 @@ export function CarBody({
         <BoxShell vehicle={vehicle} materials={materials} />
       )}
 
-      <mesh ref={glowMesh} geometry={glowShape} material={glow.material} frustumCulled={false} visible={false} />
+      {/* Drawn after the see-through glass whichever is nearer the camera:
+          transparent things are drawn far to near by their middles, and from
+          behind the glass's middle is the nearer, so it went over the tail
+          lamps' halos and dimmed them where they rise past the rear window. */}
+      <mesh
+        ref={glowMesh}
+        geometry={glowShape}
+        material={glow.material}
+        frustumCulled={false}
+        visible={false}
+        renderOrder={1}
+      />
       <mesh ref={contactMesh} geometry={contact.geometry} material={contact.material} visible={false} />
 
       {headlamps.map(([x, y, z], i) => (
@@ -830,7 +870,7 @@ function BoxShell({ vehicle, materials }: { vehicle: Vehicle; materials: BodyMat
       {/* Greenhouse, or a low screen on an open car. */}
       {cabin ? (
         <>
-          <mesh position={[0, cabin.y, cabin.z]} material={materials.glass} castShadow receiveShadow>
+          <mesh position={[0, cabin.y, cabin.z]} material={materials.boxGlass} castShadow receiveShadow>
             <boxGeometry args={[cabin.w * 2, cabin.h * 2, cabin.l * 2]} />
           </mesh>
           {vehicle.roofBars

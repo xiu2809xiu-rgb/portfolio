@@ -203,6 +203,8 @@ class Part:
         self.skin = skin
         #: Faces held to check_clearance() besides the lenses: lamp housings, shut lines.
         self.checked = []
+        #: Runs of faces held inside the body by check_inside(): (first, end, depth).
+        self.inside = []
 
     def v(self, p):
         self.verts.append((float(p[0]), float(p[1]), float(p[2])))
@@ -893,8 +895,9 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     z_end = track.z1 if end > 0 else track.z0
     cap_n = (0.0, 0.0, float(end))
     # How far the skin may turn between two rows or columns: 6 degrees under
-    # a lens 5.5mm up, more under a bumper band stood further off.
-    turn = math.radians(6) * max(1.0, lift / 0.0055)
+    # a lens 5.5mm up, far more under a bumper band stood further off — the
+    # dip between two points grows with the square of how far apart they are.
+    turn = math.radians(6) * max(1.0, lift / 0.0055) ** 2
 
     def floor_at(z):
         # Never below the body's own underside, where there is no skin to follow.
@@ -1022,6 +1025,263 @@ def cabin(name, track, zs, mat_of_label, collection, cap_front='paint', cap_rear
     return realise(part, collection, closed=True)
 
 
+def dissolve_underside(obj, below=-0.4, smooth_angle=34.0):
+    """Merges the flat faces under the car into as few as still hold their shape.
+
+    Nobody sees the floor, but it cannot simply go: three.js draws a body's
+    back faces into the shadow map, so a car without a floor would cast a
+    shadow with a hole in it. Merged, it keeps its outline and its place, in a
+    fraction of the triangles.
+    """
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    region = {f for f in bm.faces if f.normal.z < -0.9 and f.calc_center_median().z < below}
+    edges = [e for e in bm.edges if e.link_faces and all(f in region for f in e.link_faces)]
+    verts = [v for v in bm.verts if v.link_faces and all(f in region for f in v.link_faces)]
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.0), verts=verts, edges=edges,
+                             delimit={'MATERIAL'})
+    bm.to_mesh(obj.data)
+    bm.free()
+    finish_shading(obj, smooth_angle)
+
+
+# ── The cabin, from inside ───────────────────────────────────────────────────
+#
+# The glass is see-through, so what is behind it has to be there: seats, a
+# dash, a wheel, and the inside of the greenhouse itself. None of it is drawn
+# from the driver's seat — the page hides the body there and draws its own
+# cockpit — so all of it is only ever seen from outside, through tinted glass.
+# It is built to read at that distance and no closer.
+
+
+def crossing(cabin_track, body_track, z_from, z_to):
+    """Where the middle of the greenhouse's glass comes down through the lower
+    body's top, searching from z_from (inside the cabin) towards z_to."""
+    def above(z):
+        return cabin_track.at(z)['ytc'] - body_track.at(z)['ytc']
+
+    if above(z_to) >= 0:
+        return z_to
+    a, b = z_from, z_to
+    for _ in range(40):
+        m = 0.5 * (a + b)
+        a, b = (m, b) if above(m) >= 0 else (a, m)
+    return 0.5 * (a + b)
+
+
+def section_normals(pts):
+    """Outward normals of a half-section polyline, from each point's neighbours."""
+    out = []
+    for i in range(len(pts)):
+        a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+        out.append(norm2((b[1] - a[1], -(b[0] - a[0]))))
+    return out
+
+
+def cabin_liner(part, track, zs, mat_of_label, rows=GLASS_ROWS, row_labels=GLASS_LABELS,
+                line_below=False, inset=0.008, tolerance=0.0015):
+    """The inside of a greenhouse's frames, pillars and roof.
+
+    Faces are drawn from their outside only, so seen from inside the cabin —
+    which is where a look in through one window ends up — a pillar or the
+    roof is simply not there, and the world shows through it. This lays a
+    dark inner skin `inset` inside every part of the greenhouse that is not
+    glass, facing in. It is coarse on purpose: a few points across each
+    section, and only the stations where something changes or the shape
+    bends, since it is only ever seen through tinted glass from the far side.
+
+    `line_below` lines the panel under the side windows too, where it stands
+    above the lower body's top and so can be seen from inside.
+    """
+    # It stops `inset` short of each end as well, inside an end wall.
+    zs = [zs[0] + inset] + list(zs[1:-1]) + [zs[-1] - inset]
+    s0 = cabin_half(track.at(zs[0]), rows, row_labels)[1]
+    first_row = 2
+    chain = [first_row, s0.index('glass'), s0.index('frame'), s0.index('rail'), s0.index('screenedge')]
+    chain += [chain[-1] + 2, len(s0) - 1]
+    # The spans between the chain's points, and the cabin label that decides each.
+    spans = [s0[first_row], 'glass', 'frame', 'rail', 'screen', 'screen']
+
+    def shown(k, zc, side):
+        mat = mat_of_label(spans[k], chain[k], zc, side)
+        if k == 0 and not line_below:
+            return False
+        return mat != 'glass'
+
+    def inner(z):
+        """The chain's points at z, each `inset` in along the skin's true
+        normal: where the greenhouse narrows along its length, as it does
+        round the rear glass, the normal leans along the car as well."""
+        pts, _ = cabin_half(track.at(z), rows, row_labels)
+        dz = 0.002 if z + 0.002 <= track.z1 else -0.002
+        ahead, _ = cabin_half(track.at(z + dz), rows, row_labels)
+        normals = section_normals(pts)
+        out = []
+        for i in chain:
+            nx, ny = normals[i]
+            tx, ty = -ny, nx
+            gx, gy = (ahead[i][0] - pts[i][0]) / dz, (ahead[i][1] - pts[i][1]) / dz
+            # The skin's normal: square to the section's tangent and to the
+            # direction the point moves in as z grows.
+            n3 = (ty * 1.0 - 0.0 * gy, 0.0 * gx - tx * 1.0, tx * gy - ty * gx)
+            ln = math.sqrt(sum(c * c for c in n3)) or 1.0
+            n3 = tuple(c / ln for c in n3)
+            if n3[0] * nx + n3[1] * ny < 0:
+                n3 = tuple(-c for c in n3)
+            out.append((pts[i][0] - n3[0] * inset, pts[i][1] - n3[1] * inset, (nx, ny), z - n3[2] * inset))
+        return out
+
+    def pattern(i, side=1):
+        zc = 0.5 * (zs[i] + zs[i + 1])
+        return tuple(shown(k, zc, side) for k in range(len(spans)))
+
+    # Stations: the ends, wherever the pattern of spans changes, and as few
+    # more as keep the skin within `tolerance` of its true shape.
+    keep = [0]
+    i = 0
+    while i < len(zs) - 1:
+        j = i + 1
+        while j < len(zs) - 1 and pattern(j) == pattern(i):
+            a, b = inner(zs[i]), inner(zs[j + 1])
+            fits = True
+            for m in range(i + 1, j + 1):
+                t = (zs[m] - zs[i]) / (zs[j + 1] - zs[i])
+                for p, q, r in zip(inner(zs[m]), a, b):
+                    if math.hypot(p[0] - lerp(q[0], r[0], t), p[1] - lerp(q[1], r[1], t)) > tolerance:
+                        fits = False
+            if not fits:
+                break
+            j += 1
+        keep.append(j)
+        i = j
+
+    sections = {k: inner(zs[k]) for k in keep}
+    first = len(part.faces)
+    for side in (1, -1):
+        for a, b in zip(keep, keep[1:]):
+            zc = 0.5 * (zs[a] + zs[b])
+            pa, pb = sections[a], sections[b]
+            for k in range(len(spans)):
+                if not shown(k, zc, side):
+                    continue
+                quad = [part.v((side * p[0], p[1], p[3])) for p in (pa[k], pa[k + 1], pb[k + 1], pb[k])]
+                n = norm2((pa[k][2][0] + pa[k + 1][2][0], pa[k][2][1] + pa[k + 1][2][1]))
+                oriented(part, quad, 'interior', (-side * n[0], -n[1], 0.0))
+    part.inside.append((first, len(part.faces), 0.002))
+
+
+def end_panel(collection, name, track, z, end, holes, rows=GLASS_ROWS, row_labels=GLASS_LABELS,
+              setback=0.016, inset=0.007):
+    """The inside of a greenhouse's flat end wall, its windows let through it.
+
+    `end` is -1 for the back of the cabin. `holes` are (x, y, w, h, r): the
+    same rounded rectangles the windows were cut with.
+    """
+    half, _ = cabin_half(track.at(z), rows, row_labels)
+    normals = section_normals(half)
+    half = [(x - n[0] * inset, y - n[1] * inset) for (x, y), n in zip(half, normals)]
+    zp = z - end * setback
+    outline = [(x, y) for x, y in half] + [(-x, y) for x, y in reversed(half[1:-1])]
+    bm = bmesh.new()
+
+    def loop(points):
+        vs = [bm.verts.new(to_blender((x, y, zp))) for x, y in points]
+        return [bm.edges.new((vs[i], vs[(i + 1) % len(vs)])) for i in range(len(vs))]
+
+    edges = loop(outline)
+    for x, y, w, h, r in holes:
+        lap = WINDOW_LAP
+        edges += loop([(x + u, y + v) for u, v in rounded_rect(w + 2 * lap, h + 2 * lap, r + lap)])
+    bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=False, edges=edges, normal=to_blender((0, 0, -end)))
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(material('interior'))
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    finish_shading(obj, 34.0)
+    return obj
+
+
+#: How far an opening runs on under its surround, all round.
+WINDOW_LAP = 0.004
+
+
+def window_cutters(collection, z, end, holes, recess=0.010):
+    """Cutters that let windows into a greenhouse's end wall at z.
+
+    Each runs from outside the wall to `recess` inside it: cut away, it
+    leaves an opening lined in black, closed by a pane of glass set back by
+    `recess` — glass in the wall, rather than a glass sticker on paint. The
+    opening is a little larger than the window, so its edge is under the
+    surround: seen at an angle past the surround's inner edge there is then
+    black opening rather than a sliver of paint.
+    """
+    cutters = []
+    for x, y, w, h, r in holes:
+        p = Part('cutter')
+        frame = Frame((x, y, z + end * 0.03), (1, 0, 0), (0, 1, 0), (0, 0, -end))
+        outline = rounded_rect(w + 2 * WINDOW_LAP, h + 2 * WINDOW_LAP, r + WINDOW_LAP)
+        prism(p, frame, outline, 0.03 + recess, 'glass', 'black', back='black')
+        cutters.append(realise(p, collection, closed=True))
+    return cutters
+
+
+def window_surround(part, z, end, holes, band=0.02, proud=0.002):
+    """A flat black rubber surround round each window, just proud of the wall."""
+    for x, y, w, h, r in holes:
+        inner = [part.v((x + u, y + v, z + end * proud)) for u, v in rounded_rect(w, h, r)]
+        outer = [part.v((x + u, y + v, z + end * proud))
+                 for u, v in rounded_rect(w + 2 * band, h + 2 * band, r + band)]
+        for i in range(len(inner)):
+            j = (i + 1) % len(inner)
+            oriented(part, [outer[i], outer[j], inner[j], inner[i]], 'black', (0, 0, end))
+
+
+def seat_back(part, x, z, base, top, width=0.46, recline=-0.22, trim=True, headrests=(0.0,),
+              depth=0.10, headrest=(0.24, 0.13)):
+    """A seat back standing in the cabin, with a trim-coloured panel and headrests.
+
+    Its front face rises from (x, base, z) — below the window line, out of
+    sight — leaning back by `recline` to `top`; `headrests` are their x
+    offsets from the seat's middle, for a bench.
+    """
+    frame = rot_frame((0, 0, 0), pitch=recline)
+    up, fwd = frame.u, frame.w
+    height = (top - base) / up[1]
+    centre = (x, base + up[1] * height / 2, z + up[2] * height / 2)
+    insert(part, centre, (width, height), 'interior', 'interior', pitch=recline, radius=0.06, depth=depth,
+           seg=2, closed=True)
+    if trim:
+        for dx in headrests:
+            c = (x + dx, centre[1] + fwd[1] * 0.004 + up[1] * 0.03, centre[2] + fwd[2] * 0.004 + up[2] * 0.03)
+            panel = Frame(c, frame.r, frame.u, frame.w)
+            oriented(part, [part.v(panel.at(u, v, 0)) for u, v in rounded_rect(0.16, height * 0.62, 0.04, 2)],
+                     'trim', fwd)
+    hw, hh = headrest
+    for dx in headrests:
+        rise = height + 0.03 + hh / 2
+        c = (x + dx, base + up[1] * rise - fwd[1] * 0.015, z + up[2] * rise - fwd[2] * 0.015)
+        insert(part, c, headrest, 'interior', 'interior', pitch=recline, radius=0.045, depth=0.07, seg=2,
+               closed=True)
+
+
+def dashboard(part, z0, z1, top, width, depth=0.14):
+    """The dash: a dark slab under the windscreen, from z0 back to z1."""
+    insert(part, (0, top, 0.5 * (z0 + z1)), (width, z1 - z0), 'black', 'black', pitch=-math.pi / 2,
+           radius=0.05, depth=depth, seg=2, closed=True)
+
+
+def steering_wheel(part, centre, tilt, reach, radius=0.15):
+    """A wheel on the right, as Singapore drives: its face turned up towards
+    the driver by `tilt`, on a column running `reach` down into the dash."""
+    ct, st = math.cos(tilt), math.sin(tilt)
+    column = (0, -st, ct)
+    torus(part, Frame(centre, (1, 0, 0), (0, ct, st), column), radius, 0.016, 16, 5, 'black')
+    tip = tuple(c + d * reach for c, d in zip(centre, column))
+    tube(part, centre, tip, 0.022, 6, 'black', caps=False)
+
+
 # ── Checks ───────────────────────────────────────────────────────────────────
 #
 # A lens is a thin sheet laid a few millimetres over the paint, and nothing
@@ -1071,16 +1331,21 @@ class Skin:
             origin = loc + direction * 1e-5
         return count
 
+    def _signed(self, tree, q):
+        loc, _, _, distance = tree.find_nearest(q)
+        if loc is None:
+            return math.inf
+        inside = sum(self._crossings(tree, q, d) % 2 for d in self.rays) >= 2
+        return -distance if inside else distance
+
     def clearance(self, p):
         q = self.vector(to_blender(p))
-        best = math.inf
-        for tree in self.trees:
-            loc, _, _, distance = tree.find_nearest(q)
-            if loc is None:
-                continue
-            inside = sum(self._crossings(tree, q, d) % 2 for d in self.rays) >= 2
-            best = min(best, -distance if inside else distance)
-        return best
+        return min(self._signed(tree, q) for tree in self.trees)
+
+    def depth(self, p):
+        """How far inside the body a point is: inside any one of its skins."""
+        q = self.vector(to_blender(p))
+        return max(-self._signed(tree, q) for tree in self.trees)
 
 
 def sample_face(points, steps=3):
@@ -1114,6 +1379,33 @@ def check_clearance(part):
             lines.append(f'  {part.mats[fi]} face at ({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}): {d * 1000:.1f}mm')
         raise BuildError('\n'.join(lines))
     print(f'checked {part.name}: {len(faces)} lamp and shut-line faces clear of the body')
+
+
+def check_inside(part):
+    """Fails the build if anything inside the cabin comes through its skin.
+
+    A seat back or a dash that pokes through the glass or the roof shows as a
+    dark blot on the outside of the car, so every face built inside the cabin
+    is held a few millimetres within it — or within the lower body, which is
+    where the parts below the window line are.
+    """
+    worst = []
+    count = 0
+    for first, end, need in part.inside:
+        for fi in range(first, end):
+            count += 1
+            corners = [part.verts[i] for i in part.faces[fi]]
+            low = min((part.skin.depth(p), p) for p in sample_face(corners, steps=2))
+            if low[0] < need:
+                worst.append((low[0] - need, low[0], fi, low[1]))
+    if worst:
+        worst.sort()
+        lines = [f'{part.name}: {len(worst)} faces inside the cabin come within reach of its skin']
+        for _, d, fi, p in worst[:12]:
+            lines.append(f'  {part.mats[fi]} face at ({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}): {d * 1000:.1f}mm inside')
+        raise BuildError('\n'.join(lines))
+    if count:
+        print(f'checked {part.name}: {count} faces inside the cabin stay inside it')
 
 
 # ── Export ───────────────────────────────────────────────────────────────────
@@ -1229,19 +1521,6 @@ def hatch(col):
         (nose, section(yb=-0.49, ysh=-0.05, yt=0.0, ytc=0.015, w=0.74, wb=0.69, wt=0.64, rb=0.04, rt=0.05)),
     ]), w=0.115, wb=0.11, wt=0.04)
 
-    zs = stations(tail, nose, 0.09, dense=[(tail, -1.5, 0.03), (1.5, nose, 0.025)],
-                  extra=[0.56, -0.62, 0.64])
-
-    def lower_mat(label, h, z, side):
-        if label == 'bottom':
-            return 'black'
-        if label == 'sill' and -0.80 < z < 0.80:
-            return 'black'
-        return 'paint'
-
-    shell = lower_body('hatch-body', body, zs, lower_mat, col)
-    cut(shell, arch_cutters(col))
-
     # Greenhouse.
     def cab(**over):
         base = dict(yb=0.27, wb=0.80, yt=0.785, ytc=0.83, wt=0.67, rt=0.09)
@@ -1260,6 +1539,27 @@ def hatch(col):
     ])
     gzs = stations(-1.66, 0.645, 0.08, dense=[(-1.66, -1.5, 0.03), (0.5, 0.645, 0.03)],
                    extra=[0.02, -0.02, -1.08, -1.14, -0.60, -0.67, -0.98])
+
+    # Under the glass the top of the lower body is the cabin's floor, and
+    # dark; it turns to paint again a centimetre past where the screens
+    # come down through it.
+    floor = (crossing(glass_track, body, -1.2, -1.66) - 0.01, crossing(glass_track, body, 0.4, 0.645) + 0.01)
+
+    zs = stations(tail, nose, 0.09, dense=[(tail, -1.5, 0.03), (1.5, nose, 0.025)],
+                  extra=[0.56, -0.62, 0.64, *floor])
+
+    def lower_mat(label, h, z, side):
+        if label == 'bottom':
+            return 'black'
+        if label == 'sill' and -0.80 < z < 0.80:
+            return 'black'
+        if label == 'top' and floor[0] < z < floor[1]:
+            return 'interior'
+        return 'paint'
+
+    shell = lower_body('hatch-body', body, zs, lower_mat, col)
+    cut(shell, arch_cutters(col))
+    dissolve_underside(shell)
 
     def cabin_mat(label, h, z, side):
         windscreen = z > 0.02
@@ -1289,6 +1589,19 @@ def hatch(col):
     greenhouse = cabin('hatch-cabin', glass_track, gzs, cabin_mat, col)
 
     details = Part('hatch-details', Skin([shell, greenhouse]))
+
+    # Inside: two front seats and a bench behind them, a parcel shelf under
+    # the hatch glass, the dash and the wheel, and the inside of the frames.
+    cabin_liner(details, glass_track, gzs, cabin_mat)
+    first = len(details.faces)
+    for side in (1, -1):
+        seat_back(details, side * 0.31, -0.02, 0.18, 0.47)
+    seat_back(details, 0, -0.95, 0.20, 0.44, width=1.10, headrests=(-0.36, 0.36))
+    insert(details, (0, 0.38, -1.30), (1.10, 0.30), 'black', 'black', pitch=-math.pi / 2, radius=0.03,
+           depth=0.06, seg=2, closed=True)
+    dashboard(details, 0.30, 0.50, 0.40, 1.32)
+    steering_wheel(details, (-0.31, 0.40, 0.22), 0.55, 0.14)
+    details.inside.append((first, len(details.faces), 0.004))
 
     # Shut lines: the door, and the bonnet's edges along the wings.
     for z in (0.56, -0.62):
@@ -1365,6 +1678,7 @@ def hatch(col):
     realise(spoiler, col, closed=True)
 
     check_clearance(details)
+    check_inside(details)
     realise(details, col, smooth_angle=40)
 
     return {
@@ -1405,19 +1719,6 @@ def van(col):
         (nose, sec(yb=-0.50, ysh=-0.02, yt=0.15, ytc=0.17, w=0.80, wb=0.76, wt=0.74, rb=0.04, rt=0.06)),
     ]), w=0.075, wb=0.07, wt=0.02)
 
-    zs = stations(tail, nose, 0.11, dense=[(tail, -1.6, 0.035), (1.55, nose, 0.03)],
-                  extra=[1.15, 0.42, -0.58])
-
-    def lower_mat(label, h, z, side):
-        if label == 'bottom':
-            return 'black'
-        if label == 'sill':
-            return 'black'
-        return 'paint'
-
-    shell = lower_body('van-body', body, zs, lower_mat, col)
-    cut(shell, arch_cutters(col))
-
     def cab(**over):
         base = dict(yb=0.40, wb=0.865, yt=1.31, ytc=1.36, wt=0.80, rt=0.11)
         base.update(over)
@@ -1433,10 +1734,29 @@ def van(col):
         (1.19, cab(yt=0.45, ytc=0.47, wt=0.845, rt=0.03)),
         (1.215, cab(yt=0.42, ytc=0.425, wt=0.85, wb=0.85, rt=0.02)),
     ])
-    gzs = stations(-1.765, 1.215, 0.1, dense=[(-1.765, -1.6, 0.035), (1.05, 1.215, 0.03)],
+    # The greenhouse runs straight from the rear corners to the screen, so it
+    # needs sections only where it bends and where its windows change.
+    gzs = stations(-1.765, 1.215, 0.3, dense=[(-1.765, -1.6, 0.035), (0.70, 1.05, 0.08), (1.05, 1.215, 0.03)],
                    extra=[0.70, 0.76, 0.44, 0.38, -0.50, -0.58, -1.58])
     rows = (0.0, 0.17, 0.21, 0.6, 0.94)
     row_labels = ('panel', 'belt', 'glass', 'glass', 'frame')
+
+    floor = (-1.765 + 0.004, crossing(glass_track, body, 0.9, 1.215) + 0.01)
+    zs = stations(tail, nose, 0.11, dense=[(tail, -1.6, 0.035), (1.55, nose, 0.03)],
+                  extra=[1.15, 0.42, -0.58, *floor])
+
+    def lower_mat(label, h, z, side):
+        if label == 'bottom':
+            return 'black'
+        if label == 'sill':
+            return 'black'
+        if label == 'top' and floor[0] < z < floor[1]:
+            return 'interior'
+        return 'paint'
+
+    shell = lower_body('van-body', body, zs, lower_mat, col)
+    cut(shell, arch_cutters(col))
+    dissolve_underside(shell)
 
     def cabin_mat(label, h, z, side):
         if label == 'floor':
@@ -1459,7 +1779,25 @@ def van(col):
 
     greenhouse = cabin('van-cabin', glass_track, gzs, cabin_mat, col, rows=rows, row_labels=row_labels)
 
+    # The split rear doors' windows, let through the back of the greenhouse,
+    # and the doors' inside round them.
+    gtail = -1.765
+    windows = [(side * 0.37, 0.95, 0.60, 0.42, 0.04) for side in (1, -1)]
+    cut(greenhouse, window_cutters(col, gtail, -1, windows))
+    end_panel(col, 'van-doors', glass_track, gtail, -1, windows, rows, row_labels)
+
     details = Part('van-details', Skin([shell, greenhouse]))
+
+    # Inside: two front seats, two benches behind, the dash, the wheel.
+    cabin_liner(details, glass_track, gzs, cabin_mat, rows, row_labels, line_below=True)
+    first = len(details.faces)
+    for side in (1, -1):
+        seat_back(details, side * 0.33, 0.12, 0.40, 0.86)
+    for z, top in ((-0.70, 0.84), (-1.38, 0.82)):
+        seat_back(details, 0, z, 0.40, top, width=1.34, headrests=(-0.40, 0.40))
+    dashboard(details, 0.74, 0.98, 0.66, 1.44, depth=0.24)
+    steering_wheel(details, (-0.33, 0.68, 0.62), 0.75, 0.16, radius=0.16)
+    details.inside.append((first, len(details.faces), 0.004))
 
     # Plastic over every arch, and the shut lines of the front and sliding doors.
     for z in AXLES:
@@ -1517,12 +1855,7 @@ def van(col):
     plate(details, (0, 0.06, tail - 0.004), yaw=math.pi)
     insert(details, (0, 0.25, tail - 0.004), (0.18, 0.03), 'chrome', 'black', yaw=math.pi, radius=0.012,
            depth=0.06)
-    gtail = -1.765
-    for side in (1, -1):
-        insert(details, (side * 0.37, 0.95, gtail - 0.004), (0.64, 0.46), 'black', 'black', yaw=math.pi,
-               radius=0.05, depth=0.06)
-        insert(details, (side * 0.37, 0.95, gtail - 0.008), (0.60, 0.42), 'glass', 'black', yaw=math.pi,
-               radius=0.04, depth=0.06)
+    window_surround(details, gtail, -1, windows)
     insert(details, (0, 1.245, gtail - 0.01), (0.40, 0.03), 'taillamp', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
     insert(details, (0, 0.85, gtail - 0.003), (0.008, 0.9), 'black', 'black', yaw=math.pi, radius=0.0,
@@ -1531,6 +1864,7 @@ def van(col):
            depth=0.04, seg=1)
 
     check_clearance(details)
+    check_inside(details)
     realise(details, col, smooth_angle=40)
 
     return {
@@ -1697,6 +2031,7 @@ def roadster(col):
                depth=0.05, seg=1)
 
     check_clearance(details)
+    check_inside(details)
     realise(details, col, smooth_angle=40)
 
     return {
@@ -1738,22 +2073,6 @@ def pickup(col):
         (nose, sec(yb=-0.50, ysh=0.0, yt=0.28, ytc=0.31, w=0.82, wb=0.78, wt=0.78, rb=0.04, rt=0.05)),
     ]), w=0.07, wb=0.065, wt=0.03)
 
-    zs = stations(tail, nose, 0.09, dense=[(tail, -1.6, 0.03), (1.55, nose, 0.025), (-0.3, -0.05, 0.03)],
-                  extra=[1.0, 0.18, -0.16])
-
-    def lower_mat(label, h, z, side):
-        if label in ('bottom', 'sill'):
-            return 'black'
-        return 'paint'
-
-    shell = lower_body('pickup-body', body, zs, lower_mat, col)
-
-    bed = Part('cutter')
-    frame = Frame((0, 0.065, -0.94), (1, 0, 0), (0, 0, -1), (0, 1, 0))
-    prism(bed, frame, rounded_rect(1.60, 1.48, 0.03, 2), 1.2, 'paint', 'paint', back='trim')
-    bed_obj = realise(bed, col, closed=True)
-    cut(shell, arch_cutters(col) + [bed_obj])
-
     def cab(**over):
         base = dict(yb=0.44, wb=0.86, yt=0.90, ytc=0.94, wt=0.78, rt=0.08)
         base.update(over)
@@ -1771,6 +2090,26 @@ def pickup(col):
     ])
     gzs = stations(-0.125, 1.04, 0.07, dense=[(0.9, 1.04, 0.025), (-0.125, -0.05, 0.025)],
                    extra=[0.58, 0.64, 0.20, 0.14, -0.04])
+
+    floor = (-0.125 + 0.004, crossing(glass_track, body, 0.8, 1.04) + 0.01)
+    zs = stations(tail, nose, 0.09, dense=[(tail, -1.6, 0.03), (1.55, nose, 0.025), (-0.3, -0.05, 0.03)],
+                  extra=[1.0, 0.18, -0.16, *floor])
+
+    def lower_mat(label, h, z, side):
+        if label in ('bottom', 'sill'):
+            return 'black'
+        if label == 'top' and floor[0] < z < floor[1]:
+            return 'interior'
+        return 'paint'
+
+    shell = lower_body('pickup-body', body, zs, lower_mat, col)
+
+    bed = Part('cutter')
+    frame = Frame((0, 0.065, -0.94), (1, 0, 0), (0, 0, -1), (0, 1, 0))
+    prism(bed, frame, rounded_rect(1.60, 1.48, 0.03, 2), 1.2, 'paint', 'paint', back='black')
+    bed_obj = realise(bed, col, closed=True)
+    cut(shell, arch_cutters(col) + [bed_obj])
+    dissolve_underside(shell)
 
     def cabin_mat(label, h, z, side):
         if label == 'floor':
@@ -1793,7 +2132,22 @@ def pickup(col):
 
     greenhouse = cabin('pickup-cabin', glass_track, gzs, cabin_mat, col)
 
+    # The cab's rear window, let through its back wall, and the wall's inside.
+    gback = -0.125
+    windows = [(0, 0.70, 0.90, 0.25, 0.04)]
+    cut(greenhouse, window_cutters(col, gback, -1, windows))
+    end_panel(col, 'pickup-back-wall', glass_track, gback, -1, windows)
+
     details = Part('pickup-details', Skin([shell, greenhouse]))
+
+    # Inside: two seats, the dash, the wheel.
+    cabin_liner(details, glass_track, gzs, cabin_mat)
+    first = len(details.faces)
+    for side in (1, -1):
+        seat_back(details, side * 0.33, 0.30, 0.42, 0.66)
+    dashboard(details, 0.64, 0.84, 0.57, 1.40)
+    steering_wheel(details, (-0.33, 0.56, 0.58), 0.55, 0.14)
+    details.inside.append((first, len(details.faces), 0.004))
     for z in AXLES:
         arch_lip(details, z, 0.09, 0.86, 1.035, 'black')
     strip_across(details, lower_half, body, 1.0, 9, 13, 0.008, 0.002, 'black')
@@ -1822,7 +2176,7 @@ def pickup(col):
     # The bed: a ribbed floor, and a sports bar over its front.
     for k in range(6):
         xr = -0.6 + k * 0.24
-        insert(details, (xr, 0.075, -0.94), (0.035, 1.40), 'black', 'black', pitch=-math.pi / 2,
+        insert(details, (xr, 0.075, -0.94), (0.035, 1.40), 'trim', 'black', pitch=-math.pi / 2,
                radius=0.0, depth=0.03, seg=1)
     for side in (1, -1):
         tube(details, (side * 0.72, 0.50, -0.30), (side * 0.72, 0.93, -0.30), 0.03, 8, 'trim')
@@ -1830,8 +2184,7 @@ def pickup(col):
     tube(details, (-0.72, 0.93, -0.30), (0.72, 0.93, -0.30), 0.03, 8, 'trim')
 
     # Cab rear window.
-    insert(details, (0, 0.70, -0.127), (0.96, 0.30), 'black', 'black', yaw=math.pi, radius=0.05, depth=0.05)
-    insert(details, (0, 0.70, -0.131), (0.90, 0.25), 'glass', 'black', yaw=math.pi, radius=0.04, depth=0.05)
+    window_surround(details, gback, -1, windows, band=0.03)
 
     # Front: a framed grille the height of the lamps, the bumper wrapped round
     # in black with fog lamps and a skid plate.
@@ -1867,6 +2220,7 @@ def pickup(col):
     tube(details, (0, -0.47, tail + 0.05), (0, -0.47, tail - 0.12), 0.03, 8, 'black')
 
     check_clearance(details)
+    check_inside(details)
     realise(details, col, smooth_angle=40)
 
     return {
