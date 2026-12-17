@@ -396,20 +396,44 @@ def circle(r, seg=12, a0=0.0):
             for i in range(seg)]
 
 
-def prism(part, frame, outline, depth, front, side, back=None, taper=0.0, front_outline=None):
+def inset(outline, d):
+    """A convex outline moved in by d all round, corners mitred."""
+    n = len(outline)
+    out = []
+    for i in range(n):
+        a, p, b = outline[i - 1], outline[i], outline[(i + 1) % n]
+        # Inward normals of the edges either side: the outline runs anticlockwise.
+        e0, e1 = norm2(v2(p, a)), norm2(v2(b, p))
+        n0, n1 = (-e0[1], e0[0]), (-e1[1], e1[0])
+        m = norm2((n0[0] + n1[0], n0[1] + n1[1]))
+        k = d / max(0.2, m[0] * n0[0] + m[1] * n0[1])
+        out.append((p[0] + m[0] * k, p[1] + m[1] * k))
+    return out
+
+
+def prism(part, frame, outline, depth, front, side, back=None, taper=0.0, front_outline=None, chamfer=0.0):
     """An outline extruded along the frame's forward axis, from 0 to `depth`.
 
     The face at +depth is `front`, if there is one; the walls are `side`.
-    `taper` shrinks the front outline towards its centre, which reads as a
-    bevel.
+    `taper` shrinks the front outline towards its centre. `chamfer` instead
+    cuts the front edge off at 45 degrees, that far each way, in the front's
+    material: a bevel only where the part stands proud, where it catches the
+    light, rather than a slope down its whole depth, most of which is buried.
     """
     n = len(outline)
     fo = front_outline or [(x * (1 - taper), y * (1 - taper)) for x, y in outline]
     b = [part.v(frame.at(x, y, 0)) for x, y in outline]
+    if chamfer > 0:
+        shoulder = [part.v(frame.at(x, y, depth - chamfer)) for x, y in fo]
+        fo = inset(fo, chamfer)
     f = [part.v(frame.at(x, y, depth)) for x, y in fo]
     for i in range(n):
         j = (i + 1) % n
-        part.f([b[i], b[j], f[j], f[i]], side)
+        if chamfer > 0:
+            part.f([b[i], b[j], shoulder[j], shoulder[i]], side)
+            part.f([shoulder[i], shoulder[j], f[j], f[i]], front or side)
+        else:
+            part.f([b[i], b[j], f[j], f[i]], side)
     if front:
         part.f(f, front)
     if back:
@@ -712,7 +736,7 @@ def arch_cutters(collection):
     return cutters
 
 
-def arch_lip(part, z, width, x_in, x_out, mat, a0=6, a1=174, seg=20, bevel=0.012):
+def arch_lip(part, z, width, x_in, x_out, mat, a0=6, a1=174, seg=32, bevel=0.012):
     """A band round the top of an arch opening — plastic cladding or a flare lip.
 
     It runs from inside the skin at x_in to x_out, so only its outer face and
@@ -750,7 +774,7 @@ def arch_lip(part, z, width, x_in, x_out, mat, a0=6, a1=174, seg=20, bevel=0.012
 
 
 def insert(part, centre, size, mat_front, mat_side='black', yaw=0.0, pitch=0.0, roll=0.0,
-           radius=0.02, depth=0.12, taper=0.0, seg=3, outline=None, closed=False, axes=None):
+           radius=0.02, depth=0.12, taper=0.0, seg=3, outline=None, closed=False, axes=None, chamfer=0.0):
     """A shallow solid pushed into the skin so only its face shows.
 
     `centre` is the middle of the visible face. The block runs back from there
@@ -764,7 +788,8 @@ def insert(part, centre, size, mat_front, mat_side='black', yaw=0.0, pitch=0.0, 
             centre[2] - frame.w[2] * depth)
     frame = Frame(back, frame.r, frame.u, frame.w)
     shape = outline or rounded_rect(size[0], size[1], radius, seg)
-    prism(part, frame, shape, depth, mat_front, mat_side, taper=taper, back=mat_side if closed else None)
+    prism(part, frame, shape, depth, mat_front, mat_side, taper=taper, back=mat_side if closed else None,
+          chamfer=chamfer)
 
 
 def oriented(part, idx, mat, outward):
@@ -788,7 +813,7 @@ def mirror_pair(part, x, y, z, cap_mat, body_mat='black', reach=0.19, height=0.1
         tube(part, (side * (x - 0.03), y - 0.025, z + 0.0), (side * (x + 0.06), y - 0.005, z - 0.015), 0.016, 6,
              body_mat)
         # Housing: a rounded section in the side view, run outward and tapering.
-        shape = rounded_rect(depth, height, 0.04, 3)
+        shape = rounded_rect(depth, height, 0.04, 5)
         x0, x1 = x + 0.04, x + 0.04 + reach
         rings = []
         for k, (xx, s) in enumerate(((x0, 0.86), (x0 + reach * 0.35, 1.0), (x1 - 0.02, 0.97), (x1, 0.8))):
@@ -1697,15 +1722,17 @@ def hatch(col):
                      drl=0.016, projectors=((0.0, 0.032), (-0.10, 0.027)))
     for side in (1, -1):
         insert(details, (side * 0.56, -0.355, nose + 0.004), (0.075, 0.075), 'headlamp', 'black',
-               radius=0.035, depth=0.08, outline=circle(0.035, 12))
-    insert(details, (0, -0.06, nose + 0.002), (0.60, 0.09), 'black', 'black', radius=0.025, depth=0.08)
-    insert(details, (0, -0.105, nose + 0.004), (0.62, 0.014), 'trim', 'trim', radius=0.006, depth=0.06)
+               radius=0.035, depth=0.08, outline=circle(0.035, 24))
+    insert(details, (0, -0.06, nose + 0.005), (0.60, 0.09), 'black', 'black', radius=0.025, depth=0.08,
+           chamfer=0.003)
+    insert(details, (0, -0.105, nose + 0.008), (0.62, 0.014), 'trim', 'trim', radius=0.006, depth=0.06)
     for y in (-0.045, -0.075):
-        insert(details, (0, y, nose + 0.005), (0.54, 0.008), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
+        insert(details, (0, y, nose + 0.008), (0.54, 0.008), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
     plate(details, plates, (0, -0.215, nose + 0.006))
-    insert(details, (0, -0.36, nose + 0.002), (0.98, 0.12), 'black', 'black', radius=0.04, depth=0.08)
+    insert(details, (0, -0.36, nose + 0.005), (0.98, 0.12), 'black', 'black', radius=0.04, depth=0.08,
+           chamfer=0.003)
     for y in (-0.335, -0.385):
-        insert(details, (0, y, nose + 0.004), (0.84, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
+        insert(details, (0, y, nose + 0.008), (0.84, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
     insert(details, (0, -0.475, nose + 0.012), (1.30, 0.03), 'black', 'black', radius=0.012, depth=0.12)
 
     # Wipers, parked at the foot of the screen.
@@ -1719,8 +1746,8 @@ def hatch(col):
     for side in (1, -1):
         insert(details, (side * 0.62, -0.30, tail - 0.003), (0.12, 0.03), 'taillamp', 'black',
                yaw=math.pi, radius=0.012, depth=0.08)
-        tube(details, (side * 0.13, -0.405, tail + 0.05), (side * 0.13, -0.405, tail - 0.045), 0.038, 12, 'chrome')
-        tube(details, (side * 0.13, -0.405, tail - 0.0451), (side * 0.13, -0.405, tail - 0.046), 0.026, 12, 'black')
+        tube(details, (side * 0.13, -0.405, tail + 0.05), (side * 0.13, -0.405, tail - 0.045), 0.038, 20, 'chrome')
+        tube(details, (side * 0.13, -0.405, tail - 0.0451), (side * 0.13, -0.405, tail - 0.046), 0.026, 20, 'black')
     plate(details, plates, (0, 0.03, tail - 0.004), yaw=math.pi)
     insert(details, (0, 0.13, tail - 0.004), (0.20, 0.03), 'chrome', 'black', yaw=math.pi, radius=0.012,
            depth=0.06)
@@ -1898,9 +1925,10 @@ def van(col):
     head = wrap_lamp(details, body, 1, 0.02, 0.135, 0.40, 0.12,
                      [(0.0, 0.82, 'headlamp'), (0.82, 1.0, 'indicator')],
                      drl=0.016, projectors=((0.0, 0.04), (-0.10, 0.033)))
-    insert(details, (0, 0.075, nose + 0.002), (0.74, 0.12), 'black', 'black', radius=0.03, depth=0.08)
+    insert(details, (0, 0.075, nose + 0.005), (0.74, 0.12), 'black', 'black', radius=0.03, depth=0.08,
+           chamfer=0.003)
     for y in (0.045, 0.075, 0.105):
-        insert(details, (0, y, nose + 0.005), (0.66, 0.012), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
+        insert(details, (0, y, nose + 0.008), (0.66, 0.012), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
     wrap_lamp(details, body, 1, -0.56, -0.17, 0.0, 0.30, [(0.0, 1.0, 'black')], lift=0.012, border=0.0,
               max_step=0.05)
     insert(details, (0, -0.34, nose + 0.016), (0.80, 0.09), 'black', 'black', radius=0.03, depth=0.08)
@@ -1908,7 +1936,7 @@ def van(col):
     plate(details, plates, (0, -0.24, nose + 0.02))
     for side in (1, -1):
         insert(details, (side * 0.60, -0.34, nose + 0.018), (0.07, 0.07), 'headlamp', 'black',
-               radius=0.033, depth=0.08, outline=circle(0.033, 12))
+               radius=0.033, depth=0.08, outline=circle(0.033, 24))
     wiper(details, (-0.66, 0.475, 1.17), (0.0, 0.49, 1.165))
     wiper(details, (0.04, 0.475, 1.17), (0.66, 0.49, 1.155))
 
@@ -2076,9 +2104,10 @@ def roadster(col):
                      [(0.0, 0.85, 'headlamp'), (0.85, 1.0, 'indicator')],
                      drl=0.013, projectors=((0.0, 0.02), (-0.085, 0.018)))
     mouth = rounded_rect(0.92, 0.21, 0.09, 4)
-    insert(details, (0, -0.30, nose + 0.002), (0.92, 0.21), 'black', 'black', outline=mouth, depth=0.1)
+    insert(details, (0, -0.30, nose + 0.005), (0.92, 0.21), 'black', 'black', outline=mouth, depth=0.1,
+           chamfer=0.003)
     for y in (-0.27, -0.33):
-        insert(details, (0, y, nose + 0.005), (0.80, 0.008), 'trim', 'black', radius=0.0, depth=0.05, seg=1)
+        insert(details, (0, y, nose + 0.008), (0.80, 0.008), 'trim', 'black', radius=0.0, depth=0.05, seg=1)
     plate(details, plates, (0, -0.30, nose + 0.012))
     insert(details, (0, -0.465, nose + 0.025), (1.24, 0.025), 'black', 'black', radius=0.012, depth=0.14)
 
@@ -2088,16 +2117,16 @@ def roadster(col):
     for side in (1, -1):
         for x, r in ((0.60, 0.062), (0.44, 0.056)):
             insert(details, (side * x, 0.05, gt), (2 * r + 0.02, 2 * r + 0.02), 'black', 'black', yaw=math.pi,
-                   outline=circle(r + 0.012, 16), depth=0.06)
+                   outline=circle(r + 0.012, 24), depth=0.06, chamfer=0.003)
             insert(details, (side * x, 0.05, gt - 0.004), (2 * r, 2 * r), 'taillamp', 'black', yaw=math.pi,
-                   outline=circle(r, 16), depth=0.06)
+                   outline=circle(r, 24), depth=0.06)
             # A dark core, so the lamp lights as a ring.
             insert(details, (side * x, 0.05, gt - 0.007), (r, r), 'black', 'black', yaw=math.pi,
-                   outline=circle(r * 0.5, 16), depth=0.006, taper=0.1)
+                   outline=circle(r * 0.5, 24), depth=0.006, taper=0.1)
         insert(details, (side * 0.30, 0.05, gt - 0.002), (0.08, 0.08), 'reverse', 'black', yaw=math.pi,
-               outline=circle(0.038, 12), depth=0.06)
-        tube(details, (side * 0.22, -0.375, tail + 0.05), (side * 0.22, -0.375, tail - 0.05), 0.042, 14, 'chrome')
-        tube(details, (side * 0.22, -0.375, tail - 0.0501), (side * 0.22, -0.375, tail - 0.051), 0.03, 14,
+               outline=circle(0.038, 24), depth=0.06)
+        tube(details, (side * 0.22, -0.375, tail + 0.05), (side * 0.22, -0.375, tail - 0.05), 0.042, 20, 'chrome')
+        tube(details, (side * 0.22, -0.375, tail - 0.0501), (side * 0.22, -0.375, tail - 0.051), 0.03, 20,
              'black')
     plate(details, plates, (0, -0.13, gt), yaw=math.pi)
     insert(details, (0, -0.37, gt), (1.0, 0.13), 'black', 'black', yaw=math.pi, radius=0.04, depth=0.08)
@@ -2268,16 +2297,17 @@ def pickup(col):
     head = wrap_lamp(details, body, 1, 0.11, 0.245, 0.52, 0.12,
                      [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')],
                      drl=0.017, projectors=((0.0, 0.045), (-0.10, 0.033)))
-    insert(details, (0, 0.085, nose + 0.002), (1.02, 0.40), 'chrome', 'black', radius=0.05, depth=0.08)
-    insert(details, (0, 0.085, nose + 0.006), (0.94, 0.34), 'black', 'black', radius=0.04, depth=0.08)
+    insert(details, (0, 0.085, nose + 0.006), (1.02, 0.40), 'chrome', 'black', radius=0.05, depth=0.08,
+           chamfer=0.004)
+    insert(details, (0, 0.085, nose + 0.010), (0.94, 0.34), 'black', 'black', radius=0.04, depth=0.08)
     for y in (-0.03, 0.04, 0.11, 0.18):
-        insert(details, (0, y, nose + 0.01), (0.90, 0.03), 'chrome', 'black', radius=0.008, depth=0.06)
+        insert(details, (0, y, nose + 0.014), (0.90, 0.03), 'chrome', 'black', radius=0.008, depth=0.06)
     wrap_lamp(details, body, 1, -0.57, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0,
               max_step=0.05)
     plate(details, plates, (0, -0.28, nose + 0.022))
     for side in (1, -1):
         insert(details, (side * 0.62, -0.25, nose + 0.02), (0.09, 0.09), 'headlamp', 'black',
-               radius=0.04, depth=0.08, outline=circle(0.04, 12))
+               radius=0.04, depth=0.08, outline=circle(0.04, 24))
     insert(details, (0, -0.455, nose + 0.025), (0.74, 0.07), 'chrome', 'black', radius=0.02, depth=0.08)
     wiper(details, (-0.64, 0.505, 0.995), (0.02, 0.52, 0.99))
     wiper(details, (0.06, 0.505, 0.995), (0.66, 0.52, 0.98))
