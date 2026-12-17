@@ -59,6 +59,12 @@
  *                     that speed turns it. One strip per speed, plus the spoke
  *                     contrast and the rotation the eye would read from frame
  *                     to frame (negative: the spokes seem to turn backwards).
+ *   --drive[=<s>]     With --set=car, last: drive off for real. Holds the
+ *                     throttle for s seconds (default 3), then the brake,
+ *                     shooting the frame the page drew and the car from the
+ *                     side and from behind at each point, with the speed.
+ *                     The car starts on the plaza facing the WORK letters,
+ *                     so much past three seconds it reaches them.
  */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
@@ -90,6 +96,7 @@ const TIME = NIGHT ? '0.02' : flag('time');
 const STATE = flag('state');
 const ONLY = typeof flag('views') === 'string' ? flag('views').split(',') : null;
 const SPIN = typeof flag('spin') === 'string' ? flag('spin').split(',').map(Number) : [];
+const DRIVE = flag('drive') ? (flag('drive') === true ? 3 : Number(flag('drive'))) : 0;
 
 /** [name, camera position, look-at target] in world space. */
 const WORLD_VIEWS = [
@@ -500,6 +507,59 @@ if (SET === 'car' && SPIN.length) {
   await setSpeed(null);
 }
 
+/*
+  A real drive, after everything parked has been shot. Throttle, then brake:
+  at each point the frame the page itself drew (the chase camera), and the car
+  from the side and from behind, rendered at that same instant.
+*/
+const drives = [];
+if (SET === 'car' && DRIVE > 0) {
+  const moment = (name) =>
+    page.evaluate(
+      ({ name, views }) => {
+        const t = window.__three;
+        const composer = t.composer || window.__composer;
+        const V3 = t.camera.position.constructor;
+        const car = t.scene.getObjectByName('car');
+        /* The page's own frame first, before the camera is moved. */
+        const shots = [{ name: `${name}-live`, url: t.gl.domElement.toDataURL('image/png') }];
+        const camera = t.camera.clone();
+        car.updateMatrixWorld(true);
+        const toWorld = (p) => new V3(p[0], p[1], p[2]).applyMatrix4(car.matrixWorld);
+        for (const [view, pos, look, fov] of views) {
+          t.camera.position.copy(toWorld(pos));
+          t.camera.lookAt(toWorld(look));
+          t.camera.fov = fov;
+          t.camera.updateProjectionMatrix();
+          t.camera.updateMatrixWorld();
+          if (composer) composer.render(0);
+          else {
+            t.gl.setRenderTarget(null);
+            t.gl.clear();
+            t.gl.render(t.scene, t.camera);
+          }
+          shots.push({ name: `${name}-${view}`, url: t.gl.domElement.toDataURL('image/png') });
+        }
+        t.camera.copy(camera);
+        t.camera.updateProjectionMatrix();
+        return { kph: +(window.__car.current.speedKph ?? 0).toFixed(1), shots };
+      },
+      { name, views: CAR_VIEWS.filter(([view]) => view === 'side' || view === 'rear') },
+    );
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(DRIVE * 1000);
+  const moving = await moment('drive');
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(500);
+  const braking = await moment('brake');
+  await page.keyboard.up('Space');
+  for (const { kph, shots } of [moving, braking]) {
+    for (const shot of shots) frames.out.push(shot);
+    drives.push({ at: shots[0].name.split('-')[0], kph });
+  }
+}
+
 let saved = 0;
 for (const f of frames.out) {
   if (!f.url) { console.log('  ', f.name, 'FAILED', f.err || ''); continue; }
@@ -517,6 +577,7 @@ console.log(
     models,
     stats: frames.stats,
     ...(spins.length ? { spins } : {}),
+    ...(drives.length ? { drives } : {}),
     errors: errors.slice(0, 3),
   }),
 );
