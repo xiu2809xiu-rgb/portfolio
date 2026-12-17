@@ -23,10 +23,15 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * The playground route.
  *
- * Its own page rather than a section on the home page, and every byte of it is
- * behind a dynamic import. A physics engine and a renderer are a large thing to
- * hand someone who came to read a CV; here, only the people who want to drive
- * pay for it.
+ * Its own page rather than a section on the home page: a physics engine and a
+ * renderer are a large thing to hand someone who came to read a CV. Only the
+ * start card loads with the page. The scene, the physics engine, the car and
+ * its model loader are a dynamic import in DriveClient, fetched when Start is
+ * pressed. three and React Three Fiber still come with the start card, because
+ * the day clock, the graphics tiers and the zone tracker it imports use them.
+ *
+ * Keep the start card's imports lean. The header links here from every page,
+ * and those pages prefetch the route, so they fetch whatever it imports too.
  */
 export default function DrivePage() {
   return <DriveClient />;

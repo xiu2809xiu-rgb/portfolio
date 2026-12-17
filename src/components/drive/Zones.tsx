@@ -4,26 +4,13 @@ import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { districtGate, districts, type District } from '@/content/drive-world';
-import { liveBody, type CarHandle } from './Car';
+import { liveBody, type CarHandle } from './car-handle';
 import type { DriveInputRef } from './useDriveControls';
+import type { ZoneState } from './zone-state';
 
-export interface ZoneState {
-  /** The district the car is standing in front of, or null. */
-  active: District | null;
-  /** Bumped whenever `active`, `target` or `visited` changes. */
-  version: number;
-  /** District ids, in the order they were reached. */
-  visited: string[];
-  /** Where to head next, or null once every chapter has been reached. */
-  target: District | null;
-  /** Metres to the target's gate. */
-  targetDistance: number;
-  /**
-   * Radians from the car's nose to the target, signed. Feeds the compass
-   * needle directly — 0 is dead ahead, negative is to the left.
-   */
-  targetHeading: number;
-}
+/* Still importable from here. Both live in a leaf module, so the page can build
+   its zone state without loading this component, the renderer or the car. */
+export { makeZoneState, type ZoneState } from './zone-state';
 
 /**
  * Signed angle from the car's nose to a target, in radians.
@@ -53,17 +40,6 @@ const LEAVE_RADIUS = 19;
 
 /** Close enough to count as having arrived. */
 const ARRIVE_RADIUS = 13;
-
-export function makeZoneState(): ZoneState {
-  return {
-    active: null,
-    version: 0,
-    visited: [],
-    target: districts[0],
-    targetDistance: 0,
-    targetHeading: 0,
-  };
-}
 
 /**
  * Where the car is, and where it should go next.

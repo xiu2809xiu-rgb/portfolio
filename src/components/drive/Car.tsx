@@ -16,6 +16,11 @@ import { Cockpit } from './Cockpit';
 import { useWheelLook, Wheel } from './Wheel';
 import type { DriveInputRef } from './useDriveControls';
 import type { DayNight } from './useDayNight';
+import type { CarHandle } from './car-handle';
+
+/* Defined in a leaf module, so the page can hold a handle without loading the
+   car, and still importable from here. */
+export { liveBody, type CarHandle } from './car-handle';
 
 /**
  * The physics step, shared with `<Physics timeStep>`.
@@ -72,31 +77,6 @@ const MAX_STEER = 0.55;
 const STEER_FALLOFF = 0.05;
 
 const UP = new THREE.Vector3(0, 1, 0);
-
-export interface CarHandle {
-  body: RapierRigidBody | null;
-  speedKph: number;
-  grounded: number;
-}
-
-/**
- * The car's body, but only while Rapier still owns it.
- *
- * The handle outlives the scene: it belongs to the page, so that the HUD — which
- * lives outside the canvas — can read the speed. When the scene is rebuilt, the
- * old rigid body is freed on the Rust side while the handle still points at it,
- * and a freed body is indistinguishable from a live one from JavaScript. Calling
- * anything on it traps in wasm as "null pointer passed to rust", which is what
- * put a runtime error over the page after a restart.
- *
- * `isValid()` is the only way to ask from this side, so every reader goes
- * through here rather than touching `handle.current.body` directly.
- */
-export function liveBody(handle: React.RefObject<CarHandle> | undefined): RapierRigidBody | null {
-  const body = handle?.current?.body;
-  if (!body) return null;
-  return body.isValid() ? body : null;
-}
 
 interface CarProps {
   input: DriveInputRef;
