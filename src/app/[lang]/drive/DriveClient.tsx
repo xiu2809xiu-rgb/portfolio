@@ -677,7 +677,7 @@ function ReducedMotionNotice() {
         <Link
           href="/work"
           className={cn(
-            'mt-8 inline-flex items-center gap-2 rounded-full border border-hairline px-6 py-3',
+            'mt-8 inline-flex items-center gap-2 rounded-full border border-hairline px-6 py-3 pointer-coarse:min-h-11',
             'font-mono text-xs uppercase tracking-widest text-muted-foreground',
             'transition-colors hover:border-lime/50 hover:text-foreground',
           )}
@@ -753,8 +753,9 @@ function DownloadFailedPanel() {
   );
 }
 
+/* Phones meet these panels too — a lost context is common on one — so a finger gets 44px, as on the HUD. */
 const PANEL_ACTION =
-  'rounded-full bg-lime px-6 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5';
+  'rounded-full bg-lime px-6 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5 pointer-coarse:min-h-11';
 
 /** The layout both panels share: a warning, what happened, one way forward and the way back. */
 function FailurePanel({
@@ -777,7 +778,7 @@ function FailurePanel({
           {action}
           <Link
             href="/"
-            className="rounded-full border border-hairline px-6 py-3 font-mono text-xs uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground"
+            className="inline-flex items-center rounded-full border border-hairline px-6 py-3 font-mono text-xs uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground pointer-coarse:min-h-11"
           >
             {t.backToSite}
           </Link>
