@@ -44,6 +44,21 @@
  *                     returning visitor. Without it the page's default applies.
  *                     The output reports the tier, tone mapping and shadow type
  *                     the renderer actually ended up with.
+ *   --time=<t>        Hold the clock at t, 0 to 1 (0 midnight, 0.5 noon), in the
+ *                     scrubber's steps of 0.005. --night is --time=0.02.
+ *   --state=<s>       With --set=car: brake (brake held) or reverse (reverse
+ *                     held, so the car creeps back) while the outside views are
+ *                     shot, for the brake and reverse lamps.
+ *   --views=<a,b>     With --set=car: only these views, from the six above,
+ *                     cockpit, and two more — rear-close, and wheel, a side-on
+ *                     close-up of the near front wheel.
+ *   --spin=<kph,...>  With --set=car: the wheel strobe test. For each speed the
+ *                     page is told the car is doing that speed, and the near
+ *                     front wheel is shot side-on for ten consecutive frames of
+ *                     a 60Hz display, turned between frames by exactly what
+ *                     that speed turns it. One strip per speed, plus the spoke
+ *                     contrast and the rotation the eye would read from frame
+ *                     to frame (negative: the spokes seem to turn backwards).
  */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
@@ -71,6 +86,10 @@ if (QUALITY !== null && !TIERS.includes(QUALITY)) {
   console.log(JSON.stringify({ ok: false, reason: `--quality must be one of ${TIERS.join(', ')}` }));
   process.exit(1);
 }
+const TIME = NIGHT ? '0.02' : flag('time');
+const STATE = flag('state');
+const ONLY = typeof flag('views') === 'string' ? flag('views').split(',') : null;
+const SPIN = typeof flag('spin') === 'string' ? flag('spin').split(',').map(Number) : [];
 
 /** [name, camera position, look-at target] in world space. */
 const WORLD_VIEWS = [
@@ -97,6 +116,16 @@ const CAR_VIEWS = [
   ['rear', [-4.4, 1.9, -5.6], [0, 0.1, -0.2], 40],
   ['close', [2.3, 0.9, 3.1], [0.55, -0.05, 1.1], 45],
 ];
+/* Only on request, through --views. The wheel view is square on to the near
+   front wheel's hub at ride height; --spin shoots from it too. */
+const EXTRA_VIEWS = [
+  ['rear-close', [-2.0, 0.9, -3.6], [-0.2, -0.05, -1.4], 40],
+  ['wheel', [2.9, -0.5, 1.22], [0.86, -0.5, 1.22], 28],
+];
+const OUTSIDE = (ONLY
+  ? [...CAR_VIEWS, ...EXTRA_VIEWS].filter(([name]) => ONLY.includes(name))
+  : CAR_VIEWS);
+const COCKPIT = !ONLY || ONLY.includes('cockpit');
 
 const launch = { headless: true };
 if (CHANNEL) launch.channel = CHANNEL;
@@ -112,8 +141,14 @@ await page.route('**/models/cars/**', (route) => {
   return BLOCK_MODELS ? route.abort() : route.continue();
 });
 if (QUALITY) {
-  /* The same key the tier picker saves to, so this is a returning visitor's tier. */
-  await page.addInitScript((id) => window.localStorage.setItem('drive:quality', id), QUALITY);
+  /* The key quality.ts reads on load; the start card then shows it chosen. */
+  await page.addInitScript((tier) => {
+    try {
+      window.localStorage.setItem('drive:quality', tier);
+    } catch {
+      /* storage unavailable */
+    }
+  }, QUALITY);
 }
 
 await page.goto(`${BASE}/drive?shot`, { waitUntil: 'domcontentloaded', timeout: 240000 });
@@ -124,16 +159,16 @@ if (CAR) {
 }
 await page.getByRole('button', { name: /start engine/i }).click();
 
-if (NIGHT) {
+if (TIME !== null) {
   /* The HUD's time scrubber holds the clock wherever it is set, until it loses
      focus. Setting it through the native setter is what React's onChange hears. */
   await page.waitForSelector('input[type=range]', { timeout: 60000 });
-  await page.evaluate(() => {
+  await page.evaluate((t) => {
     const el = document.querySelector('input[type=range]');
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    set.call(el, '0.02');
+    set.call(el, t);
     el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  }, String(TIME));
 }
 
 /* Wait for the first real frame. */
@@ -283,11 +318,29 @@ const shoot = (batch) =>
         },
       };
     },
-    { set: SET, worldViews: WORLD_VIEWS, carViews: CAR_VIEWS, batch },
+    { set: SET, worldViews: WORLD_VIEWS, carViews: OUTSIDE, batch },
   );
 
+/* Brake or reverse held while the outside views are shot. The body reads the
+   input every frame, so a few frames have to run before the lamps follow. */
+if (SET === 'car' && STATE === 'brake') {
+  await page.evaluate(() => {
+    if (window.__input) window.__input.current.brake = true;
+  });
+  await page.waitForTimeout(300);
+} else if (SET === 'car' && STATE === 'reverse') {
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(600);
+}
 const frames = await shoot('outside');
-if (SET === 'car') {
+if (STATE === 'brake') {
+  await page.evaluate(() => {
+    if (window.__input) window.__input.current.brake = false;
+  });
+} else if (STATE === 'reverse') {
+  await page.keyboard.up('KeyS');
+}
+if (SET === 'car' && COCKPIT) {
   /* The cockpit view is the one the car itself has to react to — the body
      knows which view is selected — so select it and let a few frames run
      before shooting from the driver's eye. */
@@ -302,6 +355,151 @@ if (SET === 'car') {
   });
 }
 
+/*
+  The strobe test. Spokes seen at a fixed frame rate alias: at 60km/h a
+  five-spoke wheel turns 47 degrees a frame, 25 short of the next spoke, and
+  the eye reads that as 25 degrees backwards. The page is told the speed (so
+  whatever it draws for a fast wheel is drawn), the car itself stays parked,
+  and each frame turns the wheels by one sixtieth of a second at that speed.
+  The rotation the eye would pick is the shift that best lines up the spoke
+  pattern on a ring round the hub between one frame and the next, within half
+  a spoke either way; the contrast is how much pattern there is to line up.
+*/
+const spins = [];
+if (SET === 'car' && SPIN.length) {
+  const wheelView = EXTRA_VIEWS.find(([name]) => name === 'wheel');
+  const spokes = { van: 6, pickup: 6 }[CAR] ?? 5;
+  const setSpeed = (kph) =>
+    page.evaluate((kph) => {
+      const handle = window.__car.current;
+      if (kph === null) {
+        Object.defineProperty(handle, 'speedKph', { configurable: true, writable: true, enumerable: true, value: 0 });
+      } else {
+        Object.defineProperty(handle, 'speedKph', { configurable: true, enumerable: true, get: () => kph, set: () => {} });
+      }
+    }, kph);
+  /* Frames of the near front wheel, each turned forward by `turns` degrees
+     from where the wheel stands; the rings sampled round the hub; a strip. */
+  const roll = (turns) =>
+    page.evaluate(
+      ({ turns, view, spokes }) => {
+        const t = window.__three;
+        const composer = t.composer || window.__composer;
+        const V3 = t.camera.position.constructor;
+        const car = t.scene.getObjectByName('car');
+        car.updateMatrixWorld(true);
+        const toWorld = (p) => new V3(p[0], p[1], p[2]).applyMatrix4(car.matrixWorld);
+        const wheels = car.children.filter(
+          (c) => Math.abs(Math.abs(c.position.x) - 0.86) < 0.01 && Math.abs(Math.abs(c.position.z) - 1.22) < 0.01,
+        );
+        const start = wheels.map((w) => w.rotation.x);
+        const [, pos, look, fov] = view;
+        const canvas = t.gl.domElement;
+        const size = Math.round(canvas.height * 0.62);
+        const crop = document.createElement('canvas');
+        crop.width = size;
+        crop.height = size;
+        const ctx = crop.getContext('2d', { willReadFrequently: true });
+        const strip = document.createElement('canvas');
+        strip.width = size * turns.length;
+        strip.height = size;
+        const sctx = strip.getContext('2d');
+        /* The hub sits at the image centre; its radius on screen, from the lens. */
+        const distance = Math.hypot(pos[0] - look[0], pos[1] - look[1], pos[2] - look[2]);
+        const pxPerMetre = canvas.height / 2 / (distance * Math.tan((fov * Math.PI) / 360));
+        const RADII = [0.1, 0.15, 0.2];
+        const ring = (data, radius) => {
+          const out = [];
+          for (let i = 0; i < 360; i += 1) {
+            const a = (i * Math.PI) / 180;
+            const x = Math.round(size / 2 + Math.cos(a) * radius * pxPerMetre);
+            const y = Math.round(size / 2 + Math.sin(a) * radius * pxPerMetre);
+            const k = (y * size + x) * 4;
+            out.push(0.2126 * data[k] + 0.7152 * data[k + 1] + 0.0722 * data[k + 2]);
+          }
+          return out;
+        };
+        const profiles = [];
+        turns.forEach((deg, f) => {
+          /* Forward is a falling rotation.x: Car.tsx sets it to -spin. */
+          wheels.forEach((w, i) => {
+            w.rotation.x = start[i] - (deg * Math.PI) / 180;
+          });
+          t.camera.position.copy(toWorld(pos));
+          t.camera.lookAt(toWorld(look));
+          t.camera.fov = fov;
+          t.camera.updateProjectionMatrix();
+          t.camera.updateMatrixWorld();
+          if (composer) composer.render(0);
+          else {
+            t.gl.setRenderTarget(null);
+            t.gl.clear();
+            t.gl.render(t.scene, t.camera);
+          }
+          ctx.drawImage(canvas, (canvas.width - size) / 2, (canvas.height - size) / 2, size, size, 0, 0, size, size);
+          sctx.drawImage(crop, f * size, 0);
+          const data = ctx.getImageData(0, 0, size, size).data;
+          profiles.push(RADII.map((r) => ring(data, r)));
+        });
+        wheels.forEach((w, i) => {
+          w.rotation.x = start[i];
+        });
+        const std = (a) => {
+          const m = a.reduce((s, v) => s + v, 0) / a.length;
+          return Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / a.length);
+        };
+        /* The circular shift that best lines up each frame with the one before,
+           within half a spoke either way: what the eye would take for motion. */
+        const half = Math.floor(180 / spokes);
+        const shifts = [];
+        for (let f = 1; f < turns.length; f += 1) {
+          let best = 0;
+          let bestErr = Infinity;
+          for (let s = -half; s <= half; s += 1) {
+            let err = 0;
+            for (let r = 0; r < RADII.length; r += 1) {
+              const a = profiles[f - 1][r];
+              const b = profiles[f][r];
+              for (let i = 0; i < 360; i += 1) err += (a[i] - b[(i + s + 360) % 360]) ** 2;
+            }
+            if (err < bestErr) {
+              bestErr = err;
+              best = s;
+            }
+          }
+          shifts.push(best);
+        }
+        return {
+          contrast: RADII.map((_, r) => +(profiles.reduce((s, p) => s + std(p[r]), 0) / profiles.length).toFixed(1)),
+          shifts,
+          url: strip.toDataURL('image/png'),
+        };
+      },
+      { turns, view: wheelView, spokes },
+    );
+
+  /* Which way forward turns the pattern on screen: a few degrees, standing still. */
+  await setSpeed(null);
+  await page.waitForTimeout(300);
+  const calibration = await roll([0, 4]);
+  const forward = Math.sign(calibration.shifts[0]) || 1;
+  for (const kph of SPIN) {
+    await setSpeed(kph);
+    await page.waitForTimeout(400);
+    const perFrame = ((kph / 3.6 / 0.34 / 60) * 180) / Math.PI;
+    const run = await roll(Array.from({ length: 10 }, (_, f) => f * perFrame));
+    writeFileSync(`${OUT}/${TAG}-spin-${kph}.png`, Buffer.from(run.url.split(',')[1], 'base64'));
+    spins.push({
+      kph,
+      truePerFrame: +perFrame.toFixed(1),
+      /* Positive is forward; a run of negatives is a wheel seen turning backwards. */
+      seen: run.shifts.map((s) => s * forward),
+      contrast: run.contrast,
+    });
+  }
+  await setSpeed(null);
+}
+
 let saved = 0;
 for (const f of frames.out) {
   if (!f.url) { console.log('  ', f.name, 'FAILED', f.err || ''); continue; }
@@ -309,5 +507,17 @@ for (const f of frames.out) {
   writeFileSync(`${OUT}/${TAG}-${f.name}.png`, Buffer.from(f.url.split(',')[1], 'base64'));
   saved += 1;
 }
-console.log(JSON.stringify({ ok: true, saved, armed: frames.armed, composer: frames.composer, renderer: frames.renderer, models, stats: frames.stats, errors: errors.slice(0, 3) }));
+console.log(
+  JSON.stringify({
+    ok: true,
+    saved,
+    armed: frames.armed,
+    composer: frames.composer,
+    renderer: frames.renderer,
+    models,
+    stats: frames.stats,
+    ...(spins.length ? { spins } : {}),
+    errors: errors.slice(0, 3),
+  }),
+);
 await browser.close();
