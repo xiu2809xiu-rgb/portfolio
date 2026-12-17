@@ -5,6 +5,8 @@
  *
  * 1. Runs scripts/build-cars.py in Blender, headless. It models each body and
  *    exports one raw GLB per body, plus the lamp positions, into .tmp-cars/.
+ *    It also measures every lamp against the body it sits on, and stops the
+ *    build if any lens dips into the paint.
  * 2. Optimises each GLB with gltf-transform: the passes _glbopt.mjs uses, then
  *    meshopt compression, which the page's loader already decodes.
  * 3. Names each file after a hash of its contents. /models/ is served as
@@ -56,6 +58,8 @@ mkdirSync(OUT, { recursive: true });
 const blenderArgs = [
   '--background',
   '--factory-startup',
+  '--python-exit-code',
+  '1',
   '--python',
   path.join(ROOT, 'scripts', 'build-cars.py'),
   '--',
@@ -66,7 +70,7 @@ const blenderArgs = [
 const run = spawnSync(BLENDER, blenderArgs, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const log = `${run.stdout ?? ''}${run.stderr ?? ''}`;
 for (const line of log.split(/\r?\n/)) {
-  if (/^built |Error|Traceback|error:/i.test(line)) console.log(`  blender: ${line}`);
+  if (/^built |^checked |Error|Traceback|error:/i.test(line)) console.log(`  blender: ${line}`);
 }
 if (run.status !== 0 || /Traceback/.test(log)) {
   console.error(log.split(/\r?\n/).slice(-40).join('\n'));

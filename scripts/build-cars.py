@@ -194,11 +194,15 @@ def stations(z0, z1, step, dense=(), extra=()):
 class Part:
     """Vertices, faces and a material name per face, in car space."""
 
-    def __init__(self, name):
+    def __init__(self, name, skin=None):
         self.name = name
         self.verts = []
         self.faces = []
         self.mats = []
+        #: The body this part is laid on, when it is laid on one (see Skin).
+        self.skin = skin
+        #: Faces held to check_clearance() besides the lenses: lamp housings, shut lines.
+        self.checked = []
 
     def v(self, p):
         self.verts.append((float(p[0]), float(p[1]), float(p[2])))
@@ -601,8 +605,28 @@ def strip_across(part, half_fn, track, z, j0, j1, width, lift, mat):
             part.f(q if side > 0 else list(reversed(q)), mat)
 
 
+def stand_off(part, base, direction, lift, scale=1.0):
+    """`base` lifted `lift * scale` along `direction`, and further where that
+    leaves it nearer than `lift` to the skin the part is laid on (see Skin)."""
+    reach = lift * scale
+    p = tuple(base[k] + direction[k] * reach for k in range(3))
+    if part.skin:
+        for _ in range(4):
+            short = lift - part.skin.clearance(p)
+            if short <= 1e-4:
+                break
+            reach += short
+            p = tuple(base[k] + direction[k] * reach for k in range(3))
+    return p
+
+
 def strip_along(part, half_fn, track, row, z0, z1, width, lift, mat, steps=None, sides=(1, -1)):
-    """A thin strip along the body at half-section row `row`, from z0 to z1."""
+    """A thin strip along the body at half-section row `row`, from z0 to z1.
+
+    Every point is stood off the skin, and the strip is held to the same
+    clearance as a lens: a line laid along a curving edge in straight runs
+    dips into the paint between its points, and reads as a dotted line.
+    """
     steps = steps or max(2, int(abs(z1 - z0) / 0.06))
     for side in sides:
         a, b = [], []
@@ -615,16 +639,15 @@ def strip_along(part, half_fn, track, row, z0, z1, width, lift, mat, steps=None,
             tx, ty = pts[j + 1][0] - pts[j][0], pts[j + 1][1] - pts[j][1]
             ln = math.hypot(tx, ty) or 1
             tx, ty = tx / ln, ty / ln
-            nx, ny = ty, -tx
-            x0 = p[0] + nx * lift - tx * width / 2
-            y0 = p[1] + ny * lift - ty * width / 2
-            x1 = p[0] + nx * lift + tx * width / 2
-            y1 = p[1] + ny * lift + ty * width / 2
-            a.append(part.v((side * x0, y0, z)))
-            b.append(part.v((side * x1, y1, z)))
+            normal = (side * ty, -tx, 0.0)
+            for edge, k in ((a, -1), (b, 1)):
+                base = (side * (p[0] + k * tx * width / 2), p[1] + k * ty * width / 2, z)
+                edge.append(part.v(stand_off(part, base, normal, lift)))
+        first = len(part.faces)
         for i in range(steps):
             q = [a[i], a[i + 1], b[i + 1], b[i]]
             part.f(q if side < 0 else list(reversed(q)), mat)
+        part.checked.extend(range(first, len(part.faces)))
 
 
 def top_y(track, z, x):
@@ -722,14 +745,16 @@ def arch_lip(part, z, width, x_in, x_out, mat, a0=6, a1=174, seg=20, bevel=0.012
 
 
 def insert(part, centre, size, mat_front, mat_side='black', yaw=0.0, pitch=0.0, roll=0.0,
-           radius=0.02, depth=0.12, taper=0.0, seg=3, outline=None, closed=False):
+           radius=0.02, depth=0.12, taper=0.0, seg=3, outline=None, closed=False, axes=None):
     """A shallow solid pushed into the skin so only its face shows.
 
     `centre` is the middle of the visible face. The block runs back from there
     by `depth`, so wherever the skin curves away the block is still inside it.
     `closed` gives it a back as well, for a part that stands free — a seat.
+    `axes` (right, up, forward) sets its orientation outright, in place of
+    yaw, pitch and roll.
     """
-    frame = rot_frame((0, 0, 0), yaw, pitch, roll)
+    frame = Frame((0, 0, 0), *axes) if axes else rot_frame((0, 0, 0), yaw, pitch, roll)
     back = (centre[0] - frame.w[0] * depth, centre[1] - frame.w[1] * depth,
             centre[2] - frame.w[2] * depth)
     frame = Frame(back, frame.r, frame.u, frame.w)
@@ -780,70 +805,157 @@ def mirror_pair(part, x, y, z, cap_mat, body_mat='black', reach=0.19, height=0.1
         oriented(part, glass, 'chrome', (0, 0, -1))
 
 
-def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.004, border=0.012,
-              cols_cap=4, cols_side=5, rows=2):
+def flank(track, z, y):
+    """The side of the lower body at (z, y): its half-width there, and its outward normal.
+
+    The normal comes from how the half-width changes with height and length, so
+    it leans up where the side rolls over into the top and forward where it
+    turns in towards the nose.
+    """
+    e = 0.001
+    x = side_x(track, z, y)
+    za, zb = clamp(z - e, track.z0, track.z1), clamp(z + e, track.z0, track.z1)
+    dxdy = (side_x(track, z, y + e) - side_x(track, z, y - e)) / (2 * e)
+    dxdz = (side_x(track, zb, y) - side_x(track, za, y)) / (zb - za)
+    n = (1.0, -dxdy, -dxdz)
+    ln = math.sqrt(sum(c * c for c in n))
+    return x, (n[0] / ln, n[1] / ln, n[2] / ln)
+
+
+def flank_insert(part, track, z, y, size, mat_front, mat_side='black', proud=0.004, **kw):
+    """An insert on each side of the lower body, square to the skin at (z, y).
+
+    Turned to face along the skin's normal rather than straight out sideways:
+    over a wheel the side swells, and a lamp set square to the car there had
+    one end sunk into the paint.
+    """
+    x, n = flank(track, z, y)
+    for side in (1, -1):
+        w = (side * n[0], n[1], n[2])
+        u = (-w[1] * w[0], 1 - w[1] * w[1], -w[1] * w[2])
+        lu = math.sqrt(sum(c * c for c in u))
+        u = tuple(c / lu for c in u)
+        r = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        centre = (side * x + w[0] * proud, y + w[1] * proud, z + w[2] * proud)
+        insert(part, centre, size, mat_front, mat_side, axes=(r, u, w), **kw)
+
+
+def spaced(a, b, normal_at, max_step, turn, fine=0.003):
+    """Positions from a to b: never more than `max_step` apart, and closer
+    wherever the skin's normal turns, so no gap spans more than `turn` of it."""
+    steps = max(1, int(math.ceil(abs(b - a) / fine)))
+    out = [a]
+    last = normal_at(a)
+    bent = 0.0
+    for i in range(1, steps + 1):
+        t = lerp(a, b, i / steps)
+        n = normal_at(t)
+        bent += max(math.acos(clamp(sum(p * q for p, q in zip(m, k)), -1.0, 1.0)) for m, k in zip(last, n))
+        last = n
+        if bent >= turn or abs(t - out[-1]) >= max_step - 1e-9:
+            out.append(t)
+            bent = 0.0
+    if out[-1] != b:
+        if abs(b - out[-1]) < 0.3 * max_step and len(out) > 1:
+            out[-1] = b
+        else:
+            out.append(b)
+    return out
+
+
+def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, border=0.012,
+              cols_cap=4, max_step=0.05):
     """A lamp cluster that runs across an end face and round the corner.
 
     end is +1 for the nose and -1 for the tail. The lens spans heights y0..y1,
     starts x_inner out from the centreline on the end face, follows the skin
     round the corner and runs `wrap` metres along the flank. `zones` divides it
     along that path: [(u0, u1, material), ...] with u from 0 at the inner end
-    to 1 at the far end of the wrap. A black housing shows as a border round it.
+    to 1 at the far end of the wrap. A black housing shows as a border round it,
+    2mm under the lens.
+
+    The lens is a sheet of flat facets laid over a curved skin, and a facet is
+    a chord: on a convex skin its middle sits nearer the paint than its
+    corners do. So its rows and its columns along the flank are spaced by how
+    fast the skin under them turns — close over a shoulder or round the
+    corner, `max_step` apart where it is flat — and every point is lifted
+    along the skin's own normal rather than straight out sideways, which near
+    the top of the side, where the skin rolls over, lifts it hardly at all.
+    The skin as built is not quite the smooth surface these points are worked
+    out from — between its sections it is flat facets too — so where the part
+    knows the body it is laid on, each point is then pushed out until it
+    really stands `lift` clear of it. check_clearance() holds the result to
+    that.
 
     Returns the centre of the part of the lens on the end face, which is where
     the page puts the light it casts.
     """
     z_end = track.z1 if end > 0 else track.z0
-    # A tall band needs rows close enough that the straight runs between them
-    # cannot cut inside the curve of the sill.
-    rows = max(rows, int(math.ceil((y1 - y0) / 0.05)))
+    cap_n = (0.0, 0.0, float(end))
+    # How far the skin may turn between two rows or columns: 6 degrees under
+    # a lens 5.5mm up, more under a bumper band stood further off.
+    turn = math.radians(6) * max(1.0, lift / 0.0055)
 
-    def grid(ya, yb, xa, wrap_len, lift_by):
-        def floor_at(z):
-            # Never below the body's own underside, where there is no skin to follow.
-            return track.at(z)['yb'] + 0.006
+    def floor_at(z):
+        # Never below the body's own underside, where there is no skin to follow.
+        return track.at(z)['yb'] + 0.006
 
+    def grid(ya, yb, xa, wrap_len):
+        """Rows of (point on the skin, direction to lift it in, how far per metre of lift)."""
+        along = [z_end - end * wrap_len * k for k in (0.0, 0.5, 1.0)]
+        heights = spaced(ya, yb, lambda y: [flank(track, z, max(y, floor_at(z)))[1] for z in along], max_step, turn)
+        middle = [ya, 0.5 * (ya + yb), yb]
+        offsets = spaced(0.0, wrap_len, lambda d: [flank(track, z_end - end * d, max(y, floor_at(z_end - end * d)))[1]
+                                                   for y in middle], max_step, turn)
         rows_out = []
-        for r in range(rows + 1):
-            y = lerp(ya, yb, r / rows)
+        for y in heights:
             y_cap = max(y, floor_at(z_end))
-            xc = side_x(track, z_end, y_cap)
+            xc, n = flank(track, z_end, y_cap)
             row = []
-            for c in range(cols_cap + 1):
-                row.append((lerp(xa, xc, c / cols_cap), y_cap, z_end + end * lift_by))
-            for c in range(1, cols_side + 1):
-                z = z_end - end * wrap_len * c / cols_side
+            for c in range(cols_cap):
+                row.append(((lerp(xa, xc, c / cols_cap), y_cap, z_end), cap_n, 1.0))
+            # The corner is lifted clear of the end face and the side at once:
+            # along the sum of their normals, far enough to be `lift` off each.
+            both = tuple(a + b for a, b in zip(cap_n, n))
+            cos = sum(a * b for a, b in zip(cap_n, n))
+            ln = math.sqrt(sum(c * c for c in both))
+            row.append(((xc, y_cap, z_end), tuple(c / ln for c in both), math.sqrt(2 / (1 + cos))))
+            for d in offsets[1:]:
+                z = z_end - end * d
                 y_side = max(y, floor_at(z))
-                row.append((side_x(track, z, y_side) + lift_by, y_side, z))
+                x, n = flank(track, z, y_side)
+                row.append(((x, y_side, z), n, 1.0))
             rows_out.append(row)
         return rows_out
 
-    def lay(points, mat_at, side):
-        idx = [[part.v((side * p[0], p[1], p[2])) for p in row] for row in points]
+    def lay(points, mat_at, side, lift_by):
+        idx = [[part.v(stand_off(part, (side * b[0], b[1], b[2]), (side * d[0], d[1], d[2]), lift_by, k))
+                for b, d, k in row] for row in points]
         lengths = [0.0]
         mid = points[len(points) // 2]
         for a, b in zip(mid, mid[1:]):
-            lengths.append(lengths[-1] + math.dist(a, b))
+            lengths.append(lengths[-1] + math.dist(a[0], b[0]))
         total = lengths[-1] or 1.0
+        first = len(part.faces)
         for r in range(len(points) - 1):
             for c in range(len(points[0]) - 1):
                 u = 0.5 * (lengths[c] + lengths[c + 1]) / total
-                p = points[r][c]
                 out = (side * (1.0 if c >= cols_cap else 0.15), 0, end * (1.0 if c < cols_cap else 0.3))
                 oriented(part, [idx[r][c], idx[r][c + 1], idx[r + 1][c + 1], idx[r + 1][c]], mat_at(u), out)
+        part.checked.extend(range(first, len(part.faces)))
 
+    def zone(u):
+        for u0, u1, mat in zones:
+            if u0 <= u <= u1:
+                return mat
+        return zones[-1][2]
+
+    housing = grid(y0 - border, y1 + border, x_inner - border, wrap + border) if border > 0 else None
+    lens = grid(y0, y1, x_inner, wrap)
     for side in (1, -1):
-        if border > 0:
-            lay(grid(y0 - border, y1 + border, x_inner - border, wrap + border, lift * 0.5),
-                lambda u: 'black', side)
-
-        def zone(u):
-            for u0, u1, mat in zones:
-                if u0 <= u <= u1:
-                    return mat
-            return zones[-1][2]
-
-        lay(grid(y0, y1, x_inner, wrap, lift), zone, side)
+        if housing:
+            lay(housing, lambda u: 'black', side, lift - 0.002)
+        lay(lens, zone, side, lift)
 
     xc = side_x(track, z_end, 0.5 * (y0 + y1))
     return [0.5 * (x_inner + xc), 0.5 * (y0 + y1), z_end]
@@ -908,6 +1020,100 @@ def cabin(name, track, zs, mat_of_label, collection, cap_front='paint', cap_rear
 
     loft(part, loops, mat_of, cap0=cap_rear, cap1=cap_front)
     return realise(part, collection, closed=True)
+
+
+# ── Checks ───────────────────────────────────────────────────────────────────
+#
+# A lens is a thin sheet laid a few millimetres over the paint, and nothing
+# about building it guarantees that it stays over the paint: on a tight curve
+# the skin can bulge through between its points, and an insert can be placed a
+# few millimetres short of the face it was meant to stand on. Both happened, and
+# both are easy to miss in a viewer and plain on the road. So the build measures
+# them, and refuses to export a body where any lamp dips into it.
+
+LENS_SLOTS = ('headlamp', 'taillamp', 'reverse', 'indicator')
+#: How far every point of a lamp has to stand clear of the skin under it.
+MIN_CLEARANCE = 0.001
+
+#: Directions to count skin crossings along, picked to miss edges and corners.
+RAYS = ((0.31, 0.23, 0.92), (-0.71, 0.53, 0.46), (0.17, -0.89, 0.42))
+
+
+class BuildError(Exception):
+    pass
+
+
+class Skin:
+    """A body's outer skins as built — arches cut and all — to measure against.
+
+    clearance() is the distance from a point to the nearest skin, negative for
+    a point inside one, however close to the surface it is. Inside is decided
+    by counting how often rays from the point cross the skin, not by the normal
+    of the nearest face, which near an edge of the skin can point either way.
+    """
+
+    def __init__(self, shells):
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        self.trees = [BVHTree.FromObject(o, depsgraph) for o in shells]
+        self.rays = [Vector(d).normalized() for d in RAYS]
+        self.vector = Vector
+
+    def _crossings(self, tree, origin, direction):
+        count = 0
+        for _ in range(64):
+            loc, _, _, _ = tree.ray_cast(origin, direction)
+            if loc is None:
+                break
+            count += 1
+            origin = loc + direction * 1e-5
+        return count
+
+    def clearance(self, p):
+        q = self.vector(to_blender(p))
+        best = math.inf
+        for tree in self.trees:
+            loc, _, _, distance = tree.find_nearest(q)
+            if loc is None:
+                continue
+            inside = sum(self._crossings(tree, q, d) % 2 for d in self.rays) >= 2
+            best = min(best, -distance if inside else distance)
+        return best
+
+
+def sample_face(points, steps=3):
+    """Points spread over a face: its corners, along its edges and across it."""
+    out = []
+    a = points[0]
+    for b, c in zip(points[1:], points[2:]):
+        for i in range(steps + 1):
+            for j in range(steps + 1 - i):
+                u, v = i / steps, j / steps
+                w = 1 - u - v
+                out.append(tuple(w * a[k] + u * b[k] + v * c[k] for k in range(3)))
+    return out
+
+
+def check_clearance(part):
+    """Fails the build if any lens, lamp housing or laid-on shut line sits under
+    1mm off the body."""
+    faces = sorted({i for i, m in enumerate(part.mats) if m in LENS_SLOTS} | set(part.checked))
+    worst = []
+    for fi in faces:
+        corners = [part.verts[i] for i in part.faces[fi]]
+        low = min((part.skin.clearance(p), p) for p in sample_face(corners))
+        if low[0] < MIN_CLEARANCE:
+            worst.append((low[0], fi, low[1]))
+    if worst:
+        worst.sort()
+        lines = [f'{part.name}: {len(worst)} lamp or shut-line faces sit less than '
+                 f'{MIN_CLEARANCE * 1000:.0f}mm clear of the body']
+        for d, fi, p in worst[:12]:
+            lines.append(f'  {part.mats[fi]} face at ({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}): {d * 1000:.1f}mm')
+        raise BuildError('\n'.join(lines))
+    print(f'checked {part.name}: {len(faces)} lamp and shut-line faces clear of the body')
 
 
 # ── Export ───────────────────────────────────────────────────────────────────
@@ -1080,14 +1286,14 @@ def hatch(col):
             return 'black'
         return 'black' if label == 'frame' else 'glass'
 
-    cabin('hatch-cabin', glass_track, gzs, cabin_mat, col)
+    greenhouse = cabin('hatch-cabin', glass_track, gzs, cabin_mat, col)
 
-    details = Part('hatch-details')
+    details = Part('hatch-details', Skin([shell, greenhouse]))
 
     # Shut lines: the door, and the bonnet's edges along the wings.
     for z in (0.56, -0.62):
         strip_across(details, lower_half, body, z, 3, 13, 0.008, 0.002, 'black')
-    strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.006, 0.002, 'black')
+    strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.009, 0.0035, 'black', steps=60)
 
     # Door handle and fuel filler.
     for side in (1, -1):
@@ -1101,10 +1307,7 @@ def hatch(col):
            radius=0.028, depth=0.05)
 
     # Side repeaters on the front wings.
-    for side in (1, -1):
-        x = side_x(body, 0.70, 0.13)
-        insert(details, (side * (x + 0.004), 0.13, 0.70), (0.07, 0.022), 'indicator', 'black',
-               yaw=side * math.pi / 2, radius=0.01, depth=0.05)
+    flank_insert(details, body, 0.70, 0.13, (0.07, 0.022), 'indicator', radius=0.01, depth=0.05)
 
     # Mirrors, capped in the trim colour.
     mirror_pair(details, 0.80, 0.37, 0.50, 'trim')
@@ -1115,7 +1318,7 @@ def hatch(col):
     head = wrap_lamp(details, body, 1, -0.105, -0.012, 0.33, 0.13,
                      [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')])
     for side in (1, -1):
-        insert(details, (side * 0.56, -0.355, nose - 0.006), (0.075, 0.075), 'headlamp', 'black',
+        insert(details, (side * 0.56, -0.355, nose + 0.004), (0.075, 0.075), 'headlamp', 'black',
                radius=0.035, depth=0.08, outline=circle(0.035, 12))
     insert(details, (0, -0.06, nose + 0.002), (0.60, 0.09), 'black', 'black', radius=0.025, depth=0.08)
     insert(details, (0, -0.105, nose + 0.004), (0.62, 0.014), 'trim', 'trim', radius=0.006, depth=0.06)
@@ -1136,7 +1339,7 @@ def hatch(col):
     rear = wrap_lamp(details, body, -1, 0.07, 0.19, 0.40, 0.10,
                      [(0.0, 0.2, 'reverse'), (0.2, 1.0, 'taillamp')])
     for side in (1, -1):
-        insert(details, (side * 0.62, -0.30, tail + 0.002), (0.12, 0.03), 'taillamp', 'black',
+        insert(details, (side * 0.62, -0.30, tail - 0.003), (0.12, 0.03), 'taillamp', 'black',
                yaw=math.pi, radius=0.012, depth=0.08)
         tube(details, (side * 0.13, -0.405, tail + 0.05), (side * 0.13, -0.405, tail - 0.045), 0.038, 12, 'chrome')
         tube(details, (side * 0.13, -0.405, tail - 0.0451), (side * 0.13, -0.405, tail - 0.046), 0.026, 12, 'black')
@@ -1161,6 +1364,7 @@ def hatch(col):
     spoiler.f(right, 'paint')
     realise(spoiler, col, closed=True)
 
+    check_clearance(details)
     realise(details, col, smooth_angle=40)
 
     return {
@@ -1253,9 +1457,9 @@ def van(col):
             return 'black'
         return 'black' if label == 'frame' else 'glass'
 
-    cabin('van-cabin', glass_track, gzs, cabin_mat, col, rows=rows, row_labels=row_labels)
+    greenhouse = cabin('van-cabin', glass_track, gzs, cabin_mat, col, rows=rows, row_labels=row_labels)
 
-    details = Part('van-details')
+    details = Part('van-details', Skin([shell, greenhouse]))
 
     # Plastic over every arch, and the shut lines of the front and sliding doors.
     for z in AXLES:
@@ -1269,9 +1473,7 @@ def van(col):
             x = side_x(body, z, 0.30)
             insert(details, (side * (x + 0.006), 0.30, z), (0.14, 0.026), 'black', 'black',
                    yaw=side * math.pi / 2, radius=0.01, depth=0.06)
-        x = side_x(body, 1.47, 0.08)
-        insert(details, (side * (x + 0.004), 0.08, 1.47), (0.07, 0.022), 'indicator', 'black',
-               yaw=side * math.pi / 2, radius=0.01, depth=0.05)
+    flank_insert(details, body, 1.47, 0.08, (0.07, 0.022), 'indicator', radius=0.01, depth=0.05)
     x = side_x(body, -1.15, 0.26)
     insert(details, (x + 0.003, 0.26, -1.15), (0.13, 0.11), 'black', 'black', yaw=math.pi / 2,
            radius=0.03, depth=0.05)
@@ -1293,7 +1495,8 @@ def van(col):
     insert(details, (0, 0.075, nose + 0.002), (0.74, 0.12), 'black', 'black', radius=0.03, depth=0.08)
     for y in (0.045, 0.075, 0.105):
         insert(details, (0, y, nose + 0.005), (0.66, 0.012), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
-    wrap_lamp(details, body, 1, -0.56, -0.17, 0.0, 0.30, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
+    wrap_lamp(details, body, 1, -0.56, -0.17, 0.0, 0.30, [(0.0, 1.0, 'black')], lift=0.012, border=0.0,
+              max_step=0.05)
     insert(details, (0, -0.34, nose + 0.016), (0.80, 0.09), 'black', 'black', radius=0.03, depth=0.08)
     insert(details, (0, -0.30, nose + 0.019), (0.62, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
     plate(details, (0, -0.24, nose + 0.02))
@@ -1307,7 +1510,8 @@ def van(col):
     # high brake lamp, and a black bumper with a step.
     rear = wrap_lamp(details, body, -1, 0.13, 0.37, 0.70, 0.06, [(0.0, 1.0, 'taillamp')])
     wrap_lamp(details, body, -1, -0.04, 0.10, 0.70, 0.06, [(0.0, 1.0, 'reverse')])
-    wrap_lamp(details, body, -1, -0.56, -0.22, 0.0, 0.25, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
+    wrap_lamp(details, body, -1, -0.56, -0.22, 0.0, 0.25, [(0.0, 1.0, 'black')], lift=0.012, border=0.0,
+              max_step=0.05)
     insert(details, (0, -0.21, tail - 0.026), (0.70, 0.04), 'chrome', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
     plate(details, (0, 0.06, tail - 0.004), yaw=math.pi)
@@ -1326,6 +1530,7 @@ def van(col):
     insert(details, (0, 0.08, tail - 0.002), (0.008, 0.5), 'black', 'black', yaw=math.pi, radius=0.0,
            depth=0.04, seg=1)
 
+    check_clearance(details)
     realise(details, col, smooth_angle=40)
 
     return {
@@ -1412,7 +1617,7 @@ def roadster(col):
     tub_obj = realise(tub, col, closed=True)
     cut(shell, arch_cutters(col) + [tub_obj])
 
-    details = Part('roadster-details')
+    details = Part('roadster-details', Skin([shell]))
 
     # Cockpit: seats with the trim colour as their leather inserts, a tunnel,
     # the dash, and the wheel on the right.
@@ -1491,6 +1696,7 @@ def roadster(col):
         insert(details, (x, -0.39, gt - 0.02), (0.012, 0.09), 'black', 'black', yaw=math.pi, radius=0.0,
                depth=0.05, seg=1)
 
+    check_clearance(details)
     realise(details, col, smooth_angle=40)
 
     return {
@@ -1544,7 +1750,7 @@ def pickup(col):
 
     bed = Part('cutter')
     frame = Frame((0, 0.065, -0.94), (1, 0, 0), (0, 0, -1), (0, 1, 0))
-    prism(bed, frame, rounded_rect(1.60, 1.48, 0.03, 2), 1.2, 'interior', 'interior', back='interior')
+    prism(bed, frame, rounded_rect(1.60, 1.48, 0.03, 2), 1.2, 'paint', 'paint', back='trim')
     bed_obj = realise(bed, col, closed=True)
     cut(shell, arch_cutters(col) + [bed_obj])
 
@@ -1585,9 +1791,9 @@ def pickup(col):
             return 'black'
         return 'black' if label == 'frame' else 'glass'
 
-    cabin('pickup-cabin', glass_track, gzs, cabin_mat, col)
+    greenhouse = cabin('pickup-cabin', glass_track, gzs, cabin_mat, col)
 
-    details = Part('pickup-details')
+    details = Part('pickup-details', Skin([shell, greenhouse]))
     for z in AXLES:
         arch_lip(details, z, 0.09, 0.86, 1.035, 'black')
     strip_across(details, lower_half, body, 1.0, 9, 13, 0.008, 0.002, 'black')
@@ -1598,15 +1804,13 @@ def pickup(col):
         x = side_x(body, 0.30, 0.40)
         insert(details, (side * (x + 0.006), 0.40, 0.30), (0.14, 0.026), 'black', 'black',
                yaw=side * math.pi / 2, radius=0.01, depth=0.06)
-        x = side_x(body, 1.47, 0.16)
-        insert(details, (side * (x + 0.004), 0.16, 1.47), (0.07, 0.022), 'indicator', 'black',
-               yaw=side * math.pi / 2, radius=0.01, depth=0.05)
         # Steps under the doors.
         insert(details, (side * 0.95, -0.585, 0.0), (0.15, 1.36), 'black', 'black', pitch=-math.pi / 2,
                radius=0.02, depth=0.035, closed=True)
         # Bed rail caps.
         insert(details, (side * 0.855, 0.538, -0.95), (0.11, 1.50), 'black', 'black', pitch=-math.pi / 2,
                radius=0.02, depth=0.04, closed=True)
+    flank_insert(details, body, 1.47, 0.16, (0.07, 0.022), 'indicator', radius=0.01, depth=0.05)
     x = side_x(body, -1.25, 0.30)
     insert(details, (x + 0.003, 0.30, -1.25), (0.13, 0.11), 'black', 'black', yaw=math.pi / 2,
            radius=0.03, depth=0.05)
@@ -1637,7 +1841,8 @@ def pickup(col):
     insert(details, (0, 0.085, nose + 0.006), (0.94, 0.34), 'black', 'black', radius=0.04, depth=0.08)
     for y in (-0.03, 0.04, 0.11, 0.18):
         insert(details, (0, y, nose + 0.01), (0.90, 0.03), 'chrome', 'black', radius=0.008, depth=0.06)
-    wrap_lamp(details, body, 1, -0.57, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
+    wrap_lamp(details, body, 1, -0.57, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0,
+              max_step=0.05)
     plate(details, (0, -0.28, nose + 0.022))
     for side in (1, -1):
         insert(details, (side * 0.62, -0.25, nose + 0.02), (0.09, 0.09), 'headlamp', 'black',
@@ -1654,12 +1859,14 @@ def pickup(col):
     insert(details, (0, -0.135, gt), (1.50, 0.01), 'black', 'black', yaw=math.pi, radius=0.0, depth=0.04, seg=1)
     insert(details, (0, 0.40, gt - 0.002), (0.22, 0.045), 'black', 'black', yaw=math.pi, radius=0.015,
            depth=0.05)
-    wrap_lamp(details, body, -1, -0.57, -0.17, 0.0, 0.20, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
+    wrap_lamp(details, body, -1, -0.57, -0.17, 0.0, 0.20, [(0.0, 1.0, 'black')], lift=0.015, border=0.0,
+              max_step=0.05)
     insert(details, (0, -0.155, gt - 0.03), (0.60, 0.035), 'chrome', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
     plate(details, (0, -0.33, gt - 0.018), yaw=math.pi)
     tube(details, (0, -0.47, tail + 0.05), (0, -0.47, tail - 0.12), 0.03, 8, 'black')
 
+    check_clearance(details)
     realise(details, col, smooth_angle=40)
 
     return {
