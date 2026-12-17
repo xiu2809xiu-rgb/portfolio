@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { districtGate, districts, type District } from '@/content/drive-world';
+import { useLocalizePath } from '@/i18n/LocaleProvider';
 import { liveBody, type CarHandle } from './car-handle';
 import type { DriveInputRef } from './useDriveControls';
 import type { ZoneState } from './zone-state';
@@ -73,6 +74,8 @@ export function ZoneTracker({
   const here = useRef(new THREE.Vector2());
   const quat = useRef(new THREE.Quaternion());
   const forward = useRef(new THREE.Vector3());
+  /* The districts' hrefs are written once, unprefixed, like every href on the site. */
+  const localize = useLocalizePath();
 
   /*
     Ref writes inside the render loop, which the React Compiler's immutability
@@ -142,11 +145,12 @@ export function ZoneTracker({
       Navigation happens here rather than in a key handler so it can only fire
       while a district is actually active — and the flag is cleared immediately,
       because the key is polled every frame and would otherwise open the same
-      page dozens of times in one press.
+      page dozens of times in one press. In the reader's language, as the
+      panel's link is: from /zh/drive, E opens the Chinese page.
     */
     if (input.current.interact && zone.active) {
       input.current.interact = false;
-      window.location.assign(zone.active.href);
+      window.location.assign(localize(zone.active.href));
     }
   });
   /* eslint-enable react-hooks/immutability */
