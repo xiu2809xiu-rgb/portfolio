@@ -131,8 +131,15 @@ for (const [id, info] of Object.entries(report)) {
   };
 }
 
-const round = (value) =>
-  Array.isArray(value) ? value.map(round) : typeof value === 'number' ? Math.round(value * 1000) / 1000 : value;
+/* To the millimetre, all the way down: arrays, numbers and the objects that hold them. */
+const round = (value) => {
+  if (Array.isArray(value)) return value.map(round);
+  if (typeof value === 'number') return Math.round(value * 1000) / 1000;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, round(inner)]));
+  }
+  return value;
+};
 /* One point per line rather than one number per line. */
 const data = JSON.stringify(round(models), null, 2).replace(
   /\[\s*(-?[\d.e-]+),\s*(-?[\d.e-]+),\s*(-?[\d.e-]+)\s*\]/g,
