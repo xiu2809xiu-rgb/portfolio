@@ -1829,7 +1829,9 @@ def hatch(col):
     # Shut lines: the door, and the bonnet's edges along the wings.
     for z in (0.56, -0.62):
         strip_across(details, lower_half, body, z, 3, 13, 0.008, 0.002, 'black')
-    strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.009, 0.0035, 'black', steps=60)
+    # The bonnet's edges, 14mm wide: at 9mm they were under a pixel across
+    # from the front camera, and broke up into dots.
+    strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.014, 0.0035, 'black', steps=60)
 
     # Door handle and fuel filler.
     for side in (1, -1):

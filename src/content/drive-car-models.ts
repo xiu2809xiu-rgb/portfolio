@@ -23,7 +23,7 @@ export interface CarModel {
 
 export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
   "hatch": {
-    "url": "/models/cars/hatch.d1751419.glb",
+    "url": "/models/cars/hatch.6c423be6.glb",
     "triangles": 11084,
     "bytes": 101976,
     "headlamps": [
