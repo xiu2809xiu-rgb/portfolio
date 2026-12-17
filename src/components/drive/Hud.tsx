@@ -8,7 +8,7 @@ import { driveWorldContent } from '@/content/localized/drive-world';
 import { driveDict } from '@/i18n/dictionaries/drive';
 import { useT } from '@/i18n/LocaleProvider';
 import type { CarHandle } from './Car';
-import { TouchControls, TouchHints, useTouchFirst } from './TouchControls';
+import { TouchControls, TouchHints, useFingerTap, useTouchFirst } from './TouchControls';
 import type { ZoneState } from './Zones';
 import { clockLabel, DAY_LENGTH_SECONDS, START_AT, type DayNight } from './useDayNight';
 import { cn } from '@/lib/utils';
@@ -376,9 +376,13 @@ export function Hud({
  * Kept short — the link sits beside the name, not under the blurb — so that on
  * a phone held upright it ends well above the car. On its side the blurb gives
  * way and the panel is one row.
+ *
+ * Open answers a tap from a second finger too, with a thumb still on the
+ * steering or a pedal: see useFingerTap.
  */
 function TouchChapter({ here }: { here: District }) {
   const t = useT(driveDict);
+  const open = useFingerTap<HTMLAnchorElement>();
   return (
     <div
       className={cn(
@@ -398,6 +402,7 @@ function TouchChapter({ here }: { here: District }) {
       </div>
       <Link
         href={here.href}
+        {...open}
         className="inline-flex min-h-11 items-center rounded-full bg-lime px-5 font-mono text-[0.62rem] font-bold uppercase tracking-widest text-black [-webkit-tap-highlight-color:transparent]"
       >
         {t.hud.openTouch}

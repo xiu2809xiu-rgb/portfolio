@@ -7,6 +7,7 @@ import { makeClock, type DayNight } from '@/components/drive/useDayNight';
 import { EngineAudio } from '@/components/drive/engine-audio';
 import { Hud } from '@/components/drive/Hud';
 import { SceneBoundary } from '@/components/drive/SceneBoundary';
+import { useFingerTap } from '@/components/drive/TouchControls';
 import { DEFAULT_VEHICLE, vehicleById } from '@/content/drive-vehicles';
 import { driveVehiclesContent } from '@/content/localized/drive-vehicles';
 import { driveDict } from '@/i18n/dictionaries/drive';
@@ -197,6 +198,10 @@ export function DriveClient() {
     });
   }, [audio]);
 
+  /* The way back and mute answer a finger even while another is on a control. */
+  const backTap = useFingerTap<HTMLAnchorElement>();
+  const soundTap = useFingerTap<HTMLButtonElement>(toggleSound);
+
   /*
     Fetch the scene while the start card is being read, so that Start only has
     to build it. The scene no longer comes with the card, and without this
@@ -295,6 +300,7 @@ export function DriveClient() {
       */}
       <Link
         href="/"
+        {...backTap}
         className={cn(
           CORNER_BUTTON,
           'left-[max(1.25rem,env(safe-area-inset-left))] top-[max(1.25rem,env(safe-area-inset-top))]',
@@ -310,7 +316,7 @@ export function DriveClient() {
       {started ? (
         <button
           type="button"
-          onClick={toggleSound}
+          {...soundTap}
           aria-pressed={soundOn}
           className={cn(
             CORNER_BUTTON,

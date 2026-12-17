@@ -87,6 +87,81 @@ function capture(element: Element, pointerId: number) {
 /** How far outside a button a finger may lift and still count as a tap on it. */
 const SLOP = 12;
 
+/** Whether a pointer lifted on the element it went down on, or within SLOP of it. */
+function liftedInside(event: React.PointerEvent<Element>): boolean {
+  const rect = event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX >= rect.left - SLOP &&
+    event.clientX <= rect.right + SLOP &&
+    event.clientY >= rect.top - SLOP &&
+    event.clientY <= rect.bottom + SLOP
+  );
+}
+
+/** How long after a finger has activated something the browser's own click for it may still arrive. */
+const CLICK_AFTER_LIFT_MS = 800;
+
+/**
+ * Taps for the links and buttons over the drive that are not driving controls:
+ * a chapter's Open, the way back, and mute.
+ *
+ * They act on `click`, and the browser only turns the first finger on the
+ * screen into clicks — the reason TapButton exists. With a thumb resting on the
+ * steering or a pedal, a tap on Open did nothing at all. So a finger lifting
+ * inside one of these clicks it from here, and the link or button does what it
+ * does on any click: a link navigates through its own handler, in the reader's
+ * language. The click the browser then makes for a lone finger is dropped, so
+ * nothing happens twice. A mouse, a pen and the keyboard keep the ordinary click.
+ *
+ * Spread the result onto the element, with the element's own click handler, if
+ * it has one, passed in here instead.
+ */
+export function useFingerTap<T extends HTMLElement>(onClick?: (event: React.MouseEvent<T>) => void) {
+  const finger = useRef<number | null>(null);
+  const clicking = useRef(false);
+  const liftedAt = useRef(-Infinity);
+
+  const forget = () => {
+    finger.current = null;
+  };
+
+  return {
+    onPointerDown(event: React.PointerEvent<T>) {
+      if (event.pointerType !== 'touch' || finger.current !== null) return;
+      finger.current = event.pointerId;
+    },
+    onPointerUp(event: React.PointerEvent<T>) {
+      if (finger.current !== event.pointerId) return;
+      forget();
+      if (!liftedInside(event)) return;
+      liftedAt.current = performance.now();
+      clicking.current = true;
+      try {
+        event.currentTarget.click();
+      } finally {
+        clicking.current = false;
+      }
+    },
+    onPointerCancel(event: React.PointerEvent<T>) {
+      if (finger.current === event.pointerId) forget();
+    },
+    /* A long press that brought up the link's menu is not a tap. */
+    onContextMenu: forget,
+    onClick(event: React.MouseEvent<T>) {
+      /* A pointer's click counts its presses in `detail`; the keyboard's is 0. */
+      const browsersOwn =
+        !clicking.current &&
+        event.detail !== 0 &&
+        performance.now() - liftedAt.current < CLICK_AFTER_LIFT_MS;
+      if (browsersOwn) {
+        event.preventDefault();
+        return;
+      }
+      onClick?.(event);
+    },
+  };
+}
+
 /**
  * The on-screen controls, for a touch screen: steering under the left thumb,
  * pedals under the right, and the three keys a driver reaches for between.
@@ -496,14 +571,8 @@ function TapButton({
       }}
       onPointerUp={(event) => {
         if (finger.current !== event.pointerId) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        const inside =
-          event.clientX >= rect.left - SLOP &&
-          event.clientX <= rect.right + SLOP &&
-          event.clientY >= rect.top - SLOP &&
-          event.clientY <= rect.bottom + SLOP;
         forget();
-        if (inside) touchInput.press(action);
+        if (liftedInside(event)) touchInput.press(action);
       }}
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
