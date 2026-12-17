@@ -136,6 +136,10 @@ interface Lamps {
   readonly reverse: readonly Point[];
 }
 
+/** The headlight beams' cone, and the one they throw from the driver's seat. */
+const BEAM = { angle: 0.5, penumbra: 0.6, decay: 1.4, distance: 34 } as const;
+const COCKPIT_BEAM = { angle: 0.75, penumbra: 0.45, decay: 0.9, distance: 45 } as const;
+
 /** The box body's lamps, as width, height and depth. */
 const BOX_HEADLAMP = [0.3, 0.16, 0.08] as const;
 const BOX_TAILLAMP = [0.22, 0.14, 0.07] as const;
@@ -489,11 +493,32 @@ export function CarBody({
       real nose, right through the cone. Lit from beneath like that it glowed in
       the paint colour at the foot of the windscreen. There the beams start just
       beyond it instead; nobody can see where a beam starts from inside the car.
+
+      They are aimed differently from there too. From the seat the binnacle and
+      its hood hide the road for 20m ahead and the bonnet everything inside
+      5m, and that is exactly where a beam aimed from the lens is brightest:
+      the road either side of the binnacle, all a driver can see of it, got
+      nothing and read black. So inside, the beams start above the car and
+      throw a wider, flatter cone down the road ahead, out to either side.
     */
     const reach = vehicle.eye[2] + BONNET_REACH + 0.05;
     beams.current.forEach((beam, i) => {
       const lamp = headlamps[i];
-      if (beam && lamp) beam.position.z = inside ? Math.max(lamp[2] + 0.05, reach) : lamp[2] + 0.05;
+      const aim = aims.current[i];
+      if (!beam || !aim || !lamp) return;
+      const [x, y, z] = lamp;
+      const cone = inside ? COCKPIT_BEAM : BEAM;
+      if (inside) {
+        beam.position.set(x, 1.2, Math.max(z + 0.05, reach));
+        aim.position.set(Math.sign(x) * 1.4, -0.84, 11);
+      } else {
+        beam.position.set(x, y, z + 0.05);
+        aim.position.set(x * 0.4, -1.1, z + 16);
+      }
+      beam.angle = cone.angle;
+      beam.penumbra = cone.penumbra;
+      beam.decay = cone.decay;
+      beam.distance = cone.distance;
     });
 
     /*
@@ -540,10 +565,10 @@ export function CarBody({
             }}
             /* Just ahead of the lens, so the beam leaves from the lamp. */
             position={[x, y, z + 0.05]}
-            angle={0.5}
-            penumbra={0.6}
-            distance={34}
-            decay={1.4}
+            angle={BEAM.angle}
+            penumbra={BEAM.penumbra}
+            distance={BEAM.distance}
+            decay={BEAM.decay}
             intensity={0}
             color="#eaffd0"
           />
