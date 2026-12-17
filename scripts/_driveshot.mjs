@@ -7,12 +7,17 @@
  *  1. Playwright's page screenshot will not composite this WebGL canvas — it
  *     comes back white. Reading the canvas back with `drawImage`/`toDataURL`
  *     does work, which is why ?debug turns on `preserveDrawingBuffer`.
- *  2. Software WebGL loses the context about a second after the first full
- *     frame. So there is one short window in which the world can be looked at.
+ *  2. Under `next dev` the context is lost a few seconds in. That one turned
+ *     out not to be the browser: StrictMode mounts the canvas twice, and R3F's
+ *     delayed teardown of the first mount calls forceContextLoss on the context
+ *     the second mount is still using. Against a production build
+ *     (`next start`) with --gpu it holds, and the car arms and settles.
  *
  * Hence the shape: poll until the first frame lands, then — inside that window
  * — place the camera and force a synchronous render for each view, reading the
  * pixels back immediately. No driving required, and any viewpoint is reachable.
+ * The composer is called directly; the R3F loop does not run between placing
+ * the camera and reading the pixels.
  *
  *   node scripts/_driveshot.mjs <out-dir> [tag] [options]
  *
@@ -21,12 +26,12 @@
  *   --set=car         Views of the car itself — chase, front, three-quarters, side,
  *                     rear, cockpit — instead of the tour of the world.
  *   --night           Hold the clock at midnight, for the lamps and headlights.
- *   --gpu             Ask for the real GPU (ANGLE on Direct3D 11) rather than
- *                     software WebGL. On a machine that has one the context is
- *                     not lost, so the car can arm, drop onto its springs and
- *                     settle before anything is shot: the pictures then show
- *                     the ride height a visitor sees, not wheels hanging at full
- *                     droop under a car still floating at the spawn point.
+ *   --gpu             Ask for the real GPU (ANGLE on Direct3D 11). With a
+ *                     production build the context then holds long enough for
+ *                     the car to arm, drop onto its springs and settle before
+ *                     anything is shot, so the pictures show the ride height a
+ *                     visitor sees rather than wheels hanging at full droop
+ *                     under a car still floating at the spawn point.
  *   --channel=chrome  Use the installed Google Chrome instead of Playwright's
  *                     own build, for when that build is not downloaded.
  *   --block-models    Refuse every car model request, to see the box body the

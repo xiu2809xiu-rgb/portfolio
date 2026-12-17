@@ -23,8 +23,8 @@ export function skyReflection(gl: THREE.WebGLRenderer): THREE.Texture {
 
   const geometry = new THREE.SphereGeometry(1, 48, 24);
   const position = geometry.getAttribute('position');
-  const zenith = new THREE.Color('#4a78b0');
-  const horizon = new THREE.Color('#e4eef7');
+  const zenith = new THREE.Color('#6f98c6');
+  const horizon = new THREE.Color('#c6d8ea');
   const ground = new THREE.Color('#3b3833');
   const deep = new THREE.Color('#121110');
   const colour = new THREE.Color();

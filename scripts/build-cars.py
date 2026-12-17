@@ -802,18 +802,27 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.004, border
     the page puts the light it casts.
     """
     z_end = track.z1 if end > 0 else track.z0
+    # A tall band needs rows close enough that the straight runs between them
+    # cannot cut inside the curve of the sill.
+    rows = max(rows, int(math.ceil((y1 - y0) / 0.05)))
 
     def grid(ya, yb, xa, wrap_len, lift_by):
+        def floor_at(z):
+            # Never below the body's own underside, where there is no skin to follow.
+            return track.at(z)['yb'] + 0.006
+
         rows_out = []
         for r in range(rows + 1):
             y = lerp(ya, yb, r / rows)
-            xc = side_x(track, z_end, y)
+            y_cap = max(y, floor_at(z_end))
+            xc = side_x(track, z_end, y_cap)
             row = []
             for c in range(cols_cap + 1):
-                row.append((lerp(xa, xc, c / cols_cap), y, z_end + end * lift_by))
+                row.append((lerp(xa, xc, c / cols_cap), y_cap, z_end + end * lift_by))
             for c in range(1, cols_side + 1):
                 z = z_end - end * wrap_len * c / cols_side
-                row.append((side_x(track, z, y) + lift_by, y, z))
+                y_side = max(y, floor_at(z))
+                row.append((side_x(track, z, y_side) + lift_by, y_side, z))
             rows_out.append(row)
         return rows_out
 
@@ -832,8 +841,9 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.004, border
                 oriented(part, [idx[r][c], idx[r][c + 1], idx[r + 1][c + 1], idx[r + 1][c]], mat_at(u), out)
 
     for side in (1, -1):
-        lay(grid(y0 - border, y1 + border, x_inner - border, wrap + border, lift * 0.5),
-            lambda u: 'black', side)
+        if border > 0:
+            lay(grid(y0 - border, y1 + border, x_inner - border, wrap + border, lift * 0.5),
+                lambda u: 'black', side)
 
         def zone(u):
             for u0, u1, mat in zones:
@@ -853,14 +863,14 @@ def plate(part, centre, yaw=0.0, w=0.42, h=0.11):
     face = (centre[0], centre[1], centre[2] + 0.004 * math.cos(yaw))
     insert(part, (face[0] + 0.004 * math.sin(yaw), face[1], face[2]), (w, h), 'plate', 'black', yaw=yaw,
            radius=0.008, depth=0.05)
-    # Seven characters, set a hair proud of the plate face.
+    # Six characters in two groups, set a hair proud of the plate face.
     f = rot_frame((0, 0, 0), yaw)
     for i in range(7):
-        u = (i - 3) * (w * 0.12)
         if i == 3:
             continue
+        u = (i - 3) * (w * 0.115)
         c = (face[0] + f.r[0] * u + 0.009 * math.sin(yaw), face[1], face[2] + f.r[2] * u + 0.009 * math.cos(yaw))
-        insert(part, c, (w * 0.075, h * 0.62), 'black', 'black', yaw=yaw, radius=0.0, depth=0.01, seg=1)
+        insert(part, c, (w * 0.045, h * 0.56), 'black', 'black', yaw=yaw, radius=0.0, depth=0.01, seg=1)
 
 
 def wiper(part, base, tip, mat='black'):
@@ -1086,12 +1096,10 @@ def hatch(col):
 
     details = Part('hatch-details')
 
-    # Shut lines: the door, and the bonnet's edges along the wings. A pinstripe
-    # in the trim colour under the shoulder line, arch to arch.
+    # Shut lines: the door, and the bonnet's edges along the wings.
     for z in (0.56, -0.62):
         strip_across(details, lower_half, body, z, 3, 13, 0.008, 0.002, 'black')
-    strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.008, 0.002, 'black')
-    strip_along(details, lower_half, body, 8.4, -0.80, 0.80, 0.014, 0.0025, 'trim')
+    strip_along(details, lower_half, body, 13.2, 0.66, 1.60, 0.006, 0.002, 'black')
 
     # Door handle and fuel filler.
     for side in (1, -1):
@@ -1205,7 +1213,7 @@ def van(col):
         (nose, sec(yb=-0.50, ysh=-0.02, yt=0.15, ytc=0.17, w=0.80, wb=0.76, wt=0.74, rb=0.04, rt=0.06)),
     ]), w=0.075, wb=0.07, wt=0.02)
 
-    zs = stations(tail, nose, 0.09, dense=[(tail, -1.6, 0.03), (1.55, nose, 0.025)],
+    zs = stations(tail, nose, 0.11, dense=[(tail, -1.6, 0.035), (1.55, nose, 0.03)],
                   extra=[1.15, 0.42, -0.58])
 
     def lower_mat(label, h, z, side):
@@ -1233,7 +1241,7 @@ def van(col):
         (1.19, cab(yt=0.45, ytc=0.47, wt=0.845, rt=0.03)),
         (1.215, cab(yt=0.42, ytc=0.425, wt=0.85, wb=0.85, rt=0.02)),
     ])
-    gzs = stations(-1.765, 1.215, 0.08, dense=[(-1.765, -1.6, 0.03), (1.05, 1.215, 0.03)],
+    gzs = stations(-1.765, 1.215, 0.1, dense=[(-1.765, -1.6, 0.035), (1.05, 1.215, 0.03)],
                    extra=[0.70, 0.76, 0.44, 0.38, -0.50, -0.58, -1.58])
     rows = (0.0, 0.17, 0.21, 0.6, 0.94)
     row_labels = ('panel', 'belt', 'glass', 'glass', 'frame')
@@ -1296,8 +1304,8 @@ def van(col):
                      [(0.0, 0.82, 'headlamp'), (0.82, 1.0, 'indicator')])
     insert(details, (0, 0.075, nose + 0.002), (0.74, 0.12), 'black', 'black', radius=0.03, depth=0.08)
     for y in (0.045, 0.075, 0.105):
-        insert(details, (0, y, nose + 0.005), (0.66, 0.012), 'trim', 'black', radius=0.0, depth=0.05, seg=1)
-    wrap_lamp(details, body, 1, -0.50, -0.17, 0.0, 0.30, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
+        insert(details, (0, y, nose + 0.005), (0.66, 0.012), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
+    wrap_lamp(details, body, 1, -0.56, -0.17, 0.0, 0.30, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
     insert(details, (0, -0.34, nose + 0.016), (0.80, 0.09), 'black', 'black', radius=0.03, depth=0.08)
     insert(details, (0, -0.30, nose + 0.019), (0.62, 0.01), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
     plate(details, (0, -0.24, nose + 0.02))
@@ -1311,7 +1319,7 @@ def van(col):
     # high brake lamp, and a black bumper with a step.
     rear = wrap_lamp(details, body, -1, 0.13, 0.37, 0.70, 0.06, [(0.0, 1.0, 'taillamp')])
     wrap_lamp(details, body, -1, -0.04, 0.10, 0.70, 0.06, [(0.0, 1.0, 'reverse')])
-    wrap_lamp(details, body, -1, -0.50, -0.22, 0.0, 0.25, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
+    wrap_lamp(details, body, -1, -0.56, -0.22, 0.0, 0.25, [(0.0, 1.0, 'black')], lift=0.012, border=0.0)
     insert(details, (0, -0.21, tail - 0.026), (0.70, 0.04), 'chrome', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
     plate(details, (0, 0.06, tail - 0.004), yaw=math.pi)
@@ -1640,8 +1648,8 @@ def pickup(col):
     insert(details, (0, 0.085, nose + 0.002), (1.02, 0.40), 'chrome', 'black', radius=0.05, depth=0.08)
     insert(details, (0, 0.085, nose + 0.006), (0.94, 0.34), 'black', 'black', radius=0.04, depth=0.08)
     for y in (-0.03, 0.04, 0.11, 0.18):
-        insert(details, (0, y, nose + 0.01), (0.90, 0.03), 'trim', 'black', radius=0.008, depth=0.06)
-    wrap_lamp(details, body, 1, -0.50, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
+        insert(details, (0, y, nose + 0.01), (0.90, 0.03), 'chrome', 'black', radius=0.008, depth=0.06)
+    wrap_lamp(details, body, 1, -0.57, -0.13, 0.0, 0.26, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
     plate(details, (0, -0.28, nose + 0.022))
     for side in (1, -1):
         insert(details, (side * 0.62, -0.25, nose + 0.02), (0.09, 0.09), 'headlamp', 'black',
@@ -1658,7 +1666,7 @@ def pickup(col):
     insert(details, (0, -0.135, gt), (1.50, 0.01), 'black', 'black', yaw=math.pi, radius=0.0, depth=0.04, seg=1)
     insert(details, (0, 0.40, gt - 0.002), (0.22, 0.045), 'black', 'black', yaw=math.pi, radius=0.015,
            depth=0.05)
-    wrap_lamp(details, body, -1, -0.50, -0.17, 0.0, 0.20, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
+    wrap_lamp(details, body, -1, -0.57, -0.17, 0.0, 0.20, [(0.0, 1.0, 'black')], lift=0.015, border=0.0)
     insert(details, (0, -0.155, gt - 0.03), (0.60, 0.035), 'chrome', 'black', yaw=math.pi, radius=0.01,
            depth=0.06)
     plate(details, (0, -0.33, gt - 0.018), yaw=math.pi)

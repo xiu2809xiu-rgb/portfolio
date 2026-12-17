@@ -8,6 +8,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Vehicle } from '@/content/drive-vehicles';
 import { carModels, type Point } from '@/content/drive-car-models';
 import { CHASSIS, WHEEL } from './Car';
+import { BONNET_REACH } from './Cockpit';
 import { VIEWS } from './FollowCamera';
 import { useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
@@ -47,7 +48,7 @@ const LENSES: ReadonlySet<string> = new Set(['headlamp', 'taillamp', 'reverse', 
 /** How strongly each surface reflects the sky, before daylight scales it. */
 const REFLECTIVITY: Partial<Record<Slot, number>> = {
   paint: 1,
-  glass: 1.3,
+  glass: 0.95,
   chrome: 1,
   trim: 0.8,
   headlamp: 0.7,
@@ -185,7 +186,7 @@ export function CarBody({
   );
   useSkyReflection(reflective, clock);
 
-  const headlamps = model?.headlamps ?? boxLamps(vehicle).headlamps;
+  const headlamps = useMemo(() => model?.headlamps ?? boxLamps(vehicle).headlamps, [model, vehicle]);
   const beams = useRef<(THREE.SpotLight | null)[]>([]);
   const aims = useRef<(THREE.Object3D | null)[]>([]);
   const hidden = useRef(false);
@@ -234,6 +235,22 @@ export function CarBody({
     materials.taillamp.emissiveIntensity = braking ? 5.2 : 0.7 + dark * 1.4;
     materials.reverse.emissiveIntensity = control.throttle < -0.05 ? 4 : 0.04;
 
+    const view = ((control.view % VIEWS.length) + VIEWS.length) % VIEWS.length;
+    const inside = view === COCKPIT_VIEW;
+
+    /*
+      The beams leave from the lenses — except from the driver's seat, where the
+      lenses cannot be seen and the cockpit's own low bonnet runs out past the
+      real nose, right through the cone. Lit from beneath like that it glowed in
+      the paint colour at the foot of the windscreen. There the beams start just
+      beyond it instead; nobody can see where a beam starts from inside the car.
+    */
+    const reach = vehicle.eye[2] + BONNET_REACH + 0.05;
+    beams.current.forEach((beam, i) => {
+      const lamp = headlamps[i];
+      if (beam && lamp) beam.position.z = inside ? Math.max(lamp[2] + 0.05, reach) : lamp[2] + 0.05;
+    });
+
     /*
       From the driver's seat the bodywork is not drawn. The camera sits inside
       the hull, and the skin it would see from there — the top of the bonnet and
@@ -243,8 +260,6 @@ export function CarBody({
       writes are switched off rather than the meshes hidden, so the car keeps its
       shadow on the road.
     */
-    const view = ((control.view % VIEWS.length) + VIEWS.length) % VIEWS.length;
-    const inside = view === COCKPIT_VIEW;
     if (inside !== hidden.current) {
       hidden.current = inside;
       for (const slot of SLOTS) {

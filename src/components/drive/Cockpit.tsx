@@ -89,18 +89,29 @@ function drawCluster(
   ctx.fillText(clock, width / 2, 26);
 }
 
+/** Where the low bonnet sits ahead of the eye, and half its length. */
+const BONNET_Z = 1.91;
+const BONNET_HALF = 0.72;
+
+/**
+ * How far ahead of the driver's eye that bonnet reaches. It runs well past the
+ * real nose — it is drawn for the sightline, not to scale — so the headlight
+ * beams have to start beyond it when the cockpit is in use, or they light it up.
+ */
+export const BONNET_REACH = BONNET_Z + BONNET_HALF;
+
 function createBonnetGeometry(): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
     'position',
     new THREE.Float32BufferAttribute(
       [
-        -0.84, 0, -0.72,
-        0, 0.035, -0.72,
-        0.84, 0, -0.72,
-        -0.67, -0.055, 0.72,
-        0, -0.022, 0.72,
-        0.67, -0.055, 0.72,
+        -0.84, 0, -BONNET_HALF,
+        0, 0.035, -BONNET_HALF,
+        0.84, 0, -BONNET_HALF,
+        -0.67, -0.055, BONNET_HALF,
+        0, -0.022, BONNET_HALF,
+        0.67, -0.055, BONNET_HALF,
       ],
       3,
     ),
@@ -255,7 +266,7 @@ export function Cockpit({
         <boxGeometry args={[1.68, 0.09, 0.22]} />
         <meshStandardMaterial color="#0c1116" roughness={0.72} />
       </mesh>
-      <mesh geometry={bonnetGeometry} position={[centre, -0.72, 1.91]} receiveShadow>
+      <mesh geometry={bonnetGeometry} position={[centre, -0.72, BONNET_Z]} receiveShadow>
         <meshPhysicalMaterial
           color={bonnetColour}
           roughness={0.5}
