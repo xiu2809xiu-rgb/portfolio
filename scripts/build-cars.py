@@ -866,7 +866,7 @@ def spaced(a, b, normal_at, max_step, turn, fine=0.003):
 
 
 def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, border=0.012,
-              cols_cap=4, max_step=0.05):
+              cols_cap=4, max_step=0.05, drl=0.0, projectors=(), inner=None):
     """A lamp cluster that runs across an end face and round the corner.
 
     end is +1 for the nose and -1 for the tail. The lens spans heights y0..y1,
@@ -875,6 +875,13 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     along that path: [(u0, u1, material), ...] with u from 0 at the inner end
     to 1 at the far end of the wrap. A black housing shows as a border round it,
     2mm under the lens.
+
+    What is behind the lens, for a lamp that should not read as one flat
+    colour. With `drl` the headlamp zone becomes a chrome reflector under a
+    running-light strip that high along its top; `projectors`, (dx, r) apart
+    from the lamp's centre, stand round lenses on the reflector; `inner`,
+    (dx, w, h), sets a dark element in the middle of a tail lamp, which then
+    reads as a lit ring round it. Each stands 4mm proud of the lens.
 
     The lens is a sheet of flat facets laid over a curved skin, and a facet is
     a chord: on a convex skin its middle sits nearer the paint than its
@@ -889,8 +896,9 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
     really stands `lift` clear of it. check_clearance() holds the result to
     that.
 
-    Returns the centre of the part of the lens on the end face, which is where
-    the page puts the light it casts.
+    Returns the centre of the part of the lens on the end face — of its
+    reflector, under a running light — which is where the page puts the light
+    it casts.
     """
     z_end = track.z1 if end > 0 else track.z0
     cap_n = (0.0, 0.0, float(end))
@@ -903,10 +911,13 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
         # Never below the body's own underside, where there is no skin to follow.
         return track.at(z)['yb'] + 0.006
 
-    def grid(ya, yb, xa, wrap_len):
+    def grid(ya, yb, xa, wrap_len, split=None):
         """Rows of (point on the skin, direction to lift it in, how far per metre of lift)."""
         along = [z_end - end * wrap_len * k for k in (0.0, 0.5, 1.0)]
         heights = spaced(ya, yb, lambda y: [flank(track, z, max(y, floor_at(z)))[1] for z in along], max_step, turn)
+        if split is not None:
+            # A row exactly where the running light starts.
+            heights = sorted([h for h in heights if abs(h - split) > 0.004] + [split])
         middle = [ya, 0.5 * (ya + yb), yb]
         offsets = spaced(0.0, wrap_len, lambda d: [flank(track, z_end - end * d, max(y, floor_at(z_end - end * d)))[1]
                                                    for y in middle], max_step, turn)
@@ -943,25 +954,43 @@ def wrap_lamp(part, track, end, y0, y1, x_inner, wrap, zones, lift=0.0055, borde
         for r in range(len(points) - 1):
             for c in range(len(points[0]) - 1):
                 u = 0.5 * (lengths[c] + lengths[c + 1]) / total
+                y = 0.5 * (points[r][c][0][1] + points[r + 1][c][0][1])
                 out = (side * (1.0 if c >= cols_cap else 0.15), 0, end * (1.0 if c < cols_cap else 0.3))
-                oriented(part, [idx[r][c], idx[r][c + 1], idx[r + 1][c + 1], idx[r + 1][c]], mat_at(u), out)
+                oriented(part, [idx[r][c], idx[r][c + 1], idx[r + 1][c + 1], idx[r + 1][c]], mat_at(u, y), out)
         part.checked.extend(range(first, len(part.faces)))
 
-    def zone(u):
-        for u0, u1, mat in zones:
-            if u0 <= u <= u1:
-                return mat
-        return zones[-1][2]
+    split = y1 - drl if drl > 0 else None
+
+    def zone(u, y):
+        mat = next((m for u0, u1, m in zones if u0 <= u <= u1), zones[-1][2])
+        if split is not None and mat == 'headlamp':
+            return 'headlamp' if y > split else 'chrome'
+        return mat
 
     housing = grid(y0 - border, y1 + border, x_inner - border, wrap + border) if border > 0 else None
-    lens = grid(y0, y1, x_inner, wrap)
+    lens = grid(y0, y1, x_inner, wrap, split)
     for side in (1, -1):
         if housing:
-            lay(housing, lambda u: 'black', side, lift - 0.002)
+            lay(housing, lambda u, y: 'black', side, lift - 0.002)
         lay(lens, zone, side, lift)
 
-    xc = side_x(track, z_end, 0.5 * (y0 + y1))
-    return [0.5 * (x_inner + xc), 0.5 * (y0 + y1), z_end]
+    # The lamp's centre: the middle of the lens on the end face, below the
+    # running light if it has one. The projectors and the inner element are
+    # set out from it, on the flat of the end face, 4mm proud of the lens.
+    top = split if split is not None else y1
+    xc = side_x(track, z_end, 0.5 * (y0 + top))
+    centre = [0.5 * (x_inner + xc), 0.5 * (y0 + top), z_end]
+    proud = z_end + end * (lift + 0.004)
+    yaw = 0.0 if end > 0 else math.pi
+    for side in (1, -1):
+        for dx, r in projectors:
+            insert(part, (side * (centre[0] + dx), centre[1], proud), (2 * r, 2 * r), 'headlamp', 'chrome', yaw=yaw,
+                   outline=circle(r, 16), depth=0.008, taper=0.12)
+        if inner:
+            dx, w, h = inner
+            insert(part, (side * (centre[0] + dx), centre[1], proud), (w, h), 'black', 'black', yaw=yaw,
+                   radius=min(w, h) * 0.3, depth=0.008, seg=2, taper=0.08)
+    return centre
 
 
 def plate(part, centre, yaw=0.0, w=0.42, h=0.11):
@@ -1629,7 +1658,8 @@ def hatch(col):
     # trim stripe across the nose, the plate, a wide lower intake with fog lamps,
     # and a splitter.
     head = wrap_lamp(details, body, 1, -0.105, -0.012, 0.33, 0.13,
-                     [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')])
+                     [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')],
+                     drl=0.016, projectors=((0.0, 0.032), (-0.10, 0.027)))
     for side in (1, -1):
         insert(details, (side * 0.56, -0.355, nose + 0.004), (0.075, 0.075), 'headlamp', 'black',
                radius=0.035, depth=0.08, outline=circle(0.035, 12))
@@ -1650,7 +1680,7 @@ def hatch(col):
     # Rear: wrap-around tail lamps with reverse lamps inboard, the plate on the
     # tailgate, a diffuser and twin exhausts. Roof spoiler over the glass.
     rear = wrap_lamp(details, body, -1, 0.07, 0.19, 0.40, 0.10,
-                     [(0.0, 0.2, 'reverse'), (0.2, 1.0, 'taillamp')])
+                     [(0.0, 0.2, 'reverse'), (0.2, 1.0, 'taillamp')], inner=(0.04, 0.12, 0.055))
     for side in (1, -1):
         insert(details, (side * 0.62, -0.30, tail - 0.003), (0.12, 0.03), 'taillamp', 'black',
                yaw=math.pi, radius=0.012, depth=0.08)
@@ -1829,7 +1859,8 @@ def van(col):
 
     # Front.
     head = wrap_lamp(details, body, 1, 0.02, 0.135, 0.40, 0.12,
-                     [(0.0, 0.82, 'headlamp'), (0.82, 1.0, 'indicator')])
+                     [(0.0, 0.82, 'headlamp'), (0.82, 1.0, 'indicator')],
+                     drl=0.016, projectors=((0.0, 0.04), (-0.10, 0.033)))
     insert(details, (0, 0.075, nose + 0.002), (0.74, 0.12), 'black', 'black', radius=0.03, depth=0.08)
     for y in (0.045, 0.075, 0.105):
         insert(details, (0, y, nose + 0.005), (0.66, 0.012), 'chrome', 'black', radius=0.0, depth=0.05, seg=1)
@@ -1846,7 +1877,8 @@ def van(col):
 
     # Rear: tall lamps up the corners, split doors with their own windows, a
     # high brake lamp, and a black bumper with a step.
-    rear = wrap_lamp(details, body, -1, 0.13, 0.37, 0.70, 0.06, [(0.0, 1.0, 'taillamp')])
+    rear = wrap_lamp(details, body, -1, 0.13, 0.37, 0.70, 0.06, [(0.0, 1.0, 'taillamp')],
+                     inner=(0.0, 0.05, 0.15))
     wrap_lamp(details, body, -1, -0.04, 0.10, 0.70, 0.06, [(0.0, 1.0, 'reverse')])
     wrap_lamp(details, body, -1, -0.56, -0.22, 0.0, 0.25, [(0.0, 1.0, 'black')], lift=0.012, border=0.0,
               max_step=0.05)
@@ -2002,7 +2034,8 @@ def roadster(col):
     # Front: lamps swept back along the wings, a wide mouth with the plate on
     # it, and a splitter under the lot.
     head = wrap_lamp(details, body, 1, -0.17, -0.105, 0.30, 0.17,
-                     [(0.0, 0.85, 'headlamp'), (0.85, 1.0, 'indicator')])
+                     [(0.0, 0.85, 'headlamp'), (0.85, 1.0, 'indicator')],
+                     drl=0.013, projectors=((0.0, 0.02), (-0.085, 0.018)))
     mouth = rounded_rect(0.92, 0.21, 0.09, 4)
     insert(details, (0, -0.30, nose + 0.002), (0.92, 0.21), 'black', 'black', outline=mouth, depth=0.1)
     for y in (-0.27, -0.33):
@@ -2019,6 +2052,9 @@ def roadster(col):
                    outline=circle(r + 0.012, 16), depth=0.06)
             insert(details, (side * x, 0.05, gt - 0.004), (2 * r, 2 * r), 'taillamp', 'black', yaw=math.pi,
                    outline=circle(r, 16), depth=0.06)
+            # A dark core, so the lamp lights as a ring.
+            insert(details, (side * x, 0.05, gt - 0.007), (r, r), 'black', 'black', yaw=math.pi,
+                   outline=circle(r * 0.5, 16), depth=0.006, taper=0.1)
         insert(details, (side * 0.30, 0.05, gt - 0.002), (0.08, 0.08), 'reverse', 'black', yaw=math.pi,
                outline=circle(0.038, 12), depth=0.06)
         tube(details, (side * 0.22, -0.375, tail + 0.05), (side * 0.22, -0.375, tail - 0.05), 0.042, 14, 'chrome')
@@ -2189,7 +2225,8 @@ def pickup(col):
     # Front: a framed grille the height of the lamps, the bumper wrapped round
     # in black with fog lamps and a skid plate.
     head = wrap_lamp(details, body, 1, 0.11, 0.245, 0.52, 0.12,
-                     [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')])
+                     [(0.0, 0.8, 'headlamp'), (0.8, 1.0, 'indicator')],
+                     drl=0.017, projectors=((0.0, 0.045), (-0.10, 0.033)))
     insert(details, (0, 0.085, nose + 0.002), (1.02, 0.40), 'chrome', 'black', radius=0.05, depth=0.08)
     insert(details, (0, 0.085, nose + 0.006), (0.94, 0.34), 'black', 'black', radius=0.04, depth=0.08)
     for y in (-0.03, 0.04, 0.11, 0.18):
@@ -2206,7 +2243,8 @@ def pickup(col):
 
     # Rear: upright lamps, the tailgate's shut lines and handle, a black step
     # bumper with the plate in it.
-    rear = wrap_lamp(details, body, -1, 0.20, 0.47, 0.74, 0.05, [(0.0, 1.0, 'taillamp')])
+    rear = wrap_lamp(details, body, -1, 0.20, 0.47, 0.74, 0.05, [(0.0, 1.0, 'taillamp')],
+                     inner=(0.0, 0.05, 0.15))
     wrap_lamp(details, body, -1, 0.05, 0.17, 0.74, 0.05, [(0.0, 1.0, 'reverse')])
     gt = tail - 0.002
     insert(details, (0, -0.135, gt), (1.50, 0.01), 'black', 'black', yaw=math.pi, radius=0.0, depth=0.04, seg=1)

@@ -21,12 +21,12 @@ export interface CarModel {
 
 export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
   "hatch": {
-    "url": "/models/cars/hatch.f3ae7e28.glb",
-    "triangles": 10500,
-    "bytes": 71532,
+    "url": "/models/cars/hatch.20bbd834.glb",
+    "triangles": 10812,
+    "bytes": 73512,
     "headlamps": [
-      [0.535391675576313, -0.058499999999999996, 1.77],
-      [-0.535391675576313, -0.058499999999999996, 1.77]
+      [0.5360507508350315, -0.0665, 1.77],
+      [-0.5360507508350315, -0.0665, 1.77]
     ],
     "taillamps": [
       [0.5640099844592092, 0.13, -1.76],
@@ -38,12 +38,12 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "van": {
-    "url": "/models/cars/van.156b9db0.glb",
-    "triangles": 10748,
-    "bytes": 75956,
+    "url": "/models/cars/van.1f5d2a06.glb",
+    "triangles": 11048,
+    "bytes": 77832,
     "headlamps": [
-      [0.5837758729916449, 0.0775, 1.79],
-      [-0.5837758729916449, 0.0775, 1.79]
+      [0.5852461111122977, 0.0695, 1.79],
+      [-0.5852461111122977, 0.0695, 1.79]
     ],
     "taillamps": [
       [0.7613200790472228, 0.25, -1.78],
@@ -55,12 +55,12 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "roadster": {
-    "url": "/models/cars/roadster.ebe6f73c.glb",
-    "triangles": 8380,
-    "bytes": 61912,
+    "url": "/models/cars/roadster.e3bbb468.glb",
+    "triangles": 8800,
+    "bytes": 64532,
     "headlamps": [
-      [0.5102907481636964, -0.1375, 1.78],
-      [-0.5102907481636964, -0.1375, 1.78]
+      [0.5101899589575278, -0.14400000000000002, 1.78],
+      [-0.5101899589575278, -0.14400000000000002, 1.78]
     ],
     "taillamps": [
       [0.6, 0.05, -1.76],
@@ -72,12 +72,12 @@ export const carModels: Readonly<Record<string, CarModel>> = /* data */ {
     ]
   },
   "pickup": {
-    "url": "/models/cars/pickup.aca614ab.glb",
-    "triangles": 10686,
-    "bytes": 75004,
+    "url": "/models/cars/pickup.5a6f70ea.glb",
+    "triangles": 10982,
+    "bytes": 76900,
     "headlamps": [
-      [0.6588166807613344, 0.1775, 1.77],
-      [-0.6588166807613344, 0.1775, 1.77]
+      [0.6594644944780427, 0.16899999999999998, 1.77],
+      [-0.6594644944780427, 0.16899999999999998, 1.77]
     ],
     "taillamps": [
       [0.7957428167676436, 0.33499999999999996, -1.76],
