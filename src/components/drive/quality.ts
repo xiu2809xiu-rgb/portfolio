@@ -16,10 +16,13 @@ import * as THREE from 'three';
  * context is lost. A visitor never has to know what a shadow map is; they either
  * never hit the problem, or they are dropped a tier and told in one sentence.
  *
- * Note what "safe" does NOT give up. The post chain is dropped, so bloom goes —
- * but the tone curve moves back onto the renderer, so the colour is unchanged.
- * Losing bloom costs a little glow at night. Losing Neutral tone mapping would
- * wash the whole palette out, which is a far worse trade.
+ * Note what "safe" does NOT give up. The post chain is dropped, so bloom and the
+ * vignette go — but the tone curve moves back onto the renderer at the same
+ * exposure, so lit colours match the other tiers. Losing bloom costs a little
+ * glow at night. Losing Neutral tone mapping would wash the whole palette out,
+ * which is a far worse trade. One difference remains: without a composer three
+ * mixes fog in after the tone curve rather than before it, so distant haze is
+ * a little thinner.
  */
 
 export type QualityId = 'high' | 'balanced' | 'safe';

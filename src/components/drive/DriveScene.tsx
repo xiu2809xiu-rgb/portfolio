@@ -157,12 +157,15 @@ export function DriveScene({
 
         /*
           With no composer there is no pass to tone map at the end, so the curve
-          has to go back on the renderer. Same curve either way — dropping the
+          has to go back on the renderer: the same curve at the same exposure.
+          The composer's Neutral pass reads the renderer's exposure, which the
+          post tiers leave at 1, so this stays at 1 as well; anything else makes
+          this tier's colours brighter or darker than the others'. Dropping the
           post chain costs bloom, not colour.
         */
         if (!quality.post) {
           state.gl.toneMapping = THREE.NeutralToneMapping;
-          state.gl.toneMappingExposure = 1.15;
+          state.gl.toneMappingExposure = 1;
         }
 
         publish(state);
