@@ -340,6 +340,58 @@ function glowMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
   });
 }
 
+/* ── Contact shadow ────────────────────────────────────────────────────────
+   A soft dark patch on the road under the car, where the sun's shadow map is
+   too coarse to darken anything and where at night there is no sun shadow at
+   all: without it the car seems to float. One square, laid on the road.     */
+
+/** Half its width and length, a little more than the body's footprint. */
+const CONTACT_HALF = [1.2, 2.2] as const;
+/** How far below its mount a wheel's centre hangs at full droop: Car's REST_LENGTH. */
+const FULL_DROOP = 0.45;
+
+/** A rounded rectangle, darkest under the car, fading out past its sides. */
+function contactTexture(): THREE.Texture {
+  const W = 64;
+  const H = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const image = ctx.createImageData(W, H);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const u = ((x + 0.5) / W) * 2 - 1;
+        const v = ((y + 0.5) / H) * 2 - 1;
+        const d = Math.pow(u ** 4 + v ** 4, 0.25);
+        const a = THREE.MathUtils.smoothstep(1 - d, 0, 0.45);
+        const k = (y * W + x) * 4;
+        image.data[k] = image.data[k + 1] = image.data[k + 2] = Math.round(a * 255);
+        image.data[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function contactShadow(): { geometry: THREE.BufferGeometry; material: THREE.MeshBasicMaterial } {
+  const geometry = new THREE.PlaneGeometry(CONTACT_HALF[0] * 2, CONTACT_HALF[1] * 2);
+  geometry.rotateX(-Math.PI / 2);
+  const material = new THREE.MeshBasicMaterial({
+    color: '#000000',
+    alphaMap: contactTexture(),
+    transparent: true,
+    depthWrite: false,
+    /* Drawn a hair in front of the road it lies on, so the two never fight. */
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  return { geometry, material };
+}
+
 /**
  * The car's bodywork, lamps and headlight beams.
  *
@@ -426,6 +478,19 @@ export function CarBody({
   );
   useEffect(() => () => glowShape.dispose(), [glowShape]);
 
+  const root = useRef<THREE.Group>(null);
+  const contact = useMemo(() => contactShadow(), []);
+  const contactMesh = useRef<THREE.Mesh>(null);
+  const wheelNodes = useRef<THREE.Object3D[]>([]);
+  useEffect(
+    () => () => {
+      contact.geometry.dispose();
+      contact.material.alphaMap?.dispose();
+      contact.material.dispose();
+    },
+    [contact],
+  );
+
   /*
     A SpotLight aims at its `target`, which is a separate object three.js expects
     to find in the scene — and `target-position` sets that object's position in
@@ -506,6 +571,53 @@ export function CarBody({
     if (glowMesh.current) glowMesh.current.visible = !inside && head + tail + reverse > 0.003;
 
     /*
+      The contact shadow lies on the road, not on the body: the body rolls and
+      pitches on its springs, and a patch fixed to it would lift off the road
+      on one side and sink into it on the other. So each frame it is laid on
+      the plane through the four tyres' contact points, which sit a wheel's
+      radius below each wheel's centre — the wheels are the body's siblings,
+      placed by Car. It fades with every wheel off the ground.
+    */
+    const shadow = contactMesh.current;
+    const parent = root.current?.parent;
+    if (shadow && parent) {
+      if (wheelNodes.current.length !== 4) {
+        wheelNodes.current = parent.children.filter(
+          (node) =>
+            Math.abs(Math.abs(node.position.x) - WHEEL.halfTrack) < 0.01 &&
+            Math.abs(Math.abs(node.position.z) - WHEEL.front) < 0.01,
+        );
+      }
+      const wheels = wheelNodes.current;
+      /* WHEEL is read here, not at load: Car imports this module, so at load
+         Car's own constants do not exist yet. */
+      const droop = WHEEL.mount - FULL_DROOP;
+      let grounded = 0;
+      let left = 0;
+      let right = 0;
+      let front = 0;
+      let back = 0;
+      for (const node of wheels) {
+        const y = node.position.y - WHEEL.radius;
+        if (node.position.y > droop + 0.005) grounded += 1;
+        if (node.position.x > 0) left += y / 2;
+        else right += y / 2;
+        if (node.position.z > 0) front += y / 2;
+        else back += y / 2;
+      }
+      shadow.visible = !inside && wheels.length === 4 && grounded > 0;
+      if (shadow.visible) {
+        shadow.position.set(0, (left + right) / 2 + 0.015, (WHEEL.front + WHEEL.back) / 2);
+        shadow.rotation.set(
+          Math.atan2(back - front, WHEEL.front - WHEEL.back),
+          0,
+          Math.atan2(left - right, WHEEL.halfTrack * 2),
+        );
+        contact.material.opacity = (0.45 + 0.35 * dark) * (grounded / 4);
+      }
+    }
+
+    /*
       The beams leave from the lenses — except from the driver's seat, where the
       lenses cannot be seen and the cockpit's own low bonnet runs out past the
       real nose, right through the cone. Lit from beneath like that it glowed in
@@ -560,7 +672,7 @@ export function CarBody({
   /* eslint-enable react-hooks/immutability */
 
   return (
-    <group name="car-body" userData={{ ready }}>
+    <group ref={root} name="car-body" userData={{ ready }}>
       {loaded.gltf ? (
         <ModelShell gltf={loaded.gltf} materials={materials} />
       ) : (
@@ -568,6 +680,7 @@ export function CarBody({
       )}
 
       <mesh ref={glowMesh} geometry={glowShape} material={glow.material} frustumCulled={false} visible={false} />
+      <mesh ref={contactMesh} geometry={contact.geometry} material={contact.material} visible={false} />
 
       {headlamps.map(([x, y, z], i) => (
         <group key={`beam-${i}`}>
