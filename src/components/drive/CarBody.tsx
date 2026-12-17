@@ -489,12 +489,19 @@ function glowMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
    too coarse to darken anything and where at night there is no sun shadow at
    all: without it the car seems to float. One square, laid on the road.     */
 
-/** Half its width and length, a little more than the body's footprint. */
-const CONTACT_HALF = [1.2, 2.2] as const;
+/**
+ * Half its width and length: out to the tyres' outer walls and a little past
+ * the bumpers. It used to reach 15cm further each way, with a softer edge, and
+ * only its middle was dark: under the body, where nobody sees it. At the sills
+ * it was a quarter dark by day, and on grass the car seemed pasted on.
+ */
+const CONTACT_HALF = [1.05, 2.05] as const;
+/** How dark it is at its darkest, by day and in full night. */
+const CONTACT_OPACITY = [0.7, 0.9] as const;
 /** How far below its mount a wheel's centre hangs at full droop: Car's REST_LENGTH. */
 const FULL_DROOP = 0.45;
 
-/** A rounded rectangle, darkest under the car, fading out past its sides. */
+/** A rounded rectangle, dark out to the sills, fading out past the tyres. */
 function contactTexture(): THREE.Texture {
   const W = 64;
   const H = 128;
@@ -509,7 +516,7 @@ function contactTexture(): THREE.Texture {
         const u = ((x + 0.5) / W) * 2 - 1;
         const v = ((y + 0.5) / H) * 2 - 1;
         const d = Math.pow(u ** 4 + v ** 4, 0.25);
-        const a = THREE.MathUtils.smoothstep(1 - d, 0, 0.45);
+        const a = THREE.MathUtils.smoothstep(1 - d, 0, 0.2);
         const k = (y * W + x) * 4;
         image.data[k] = image.data[k + 1] = image.data[k + 2] = Math.round(a * 255);
         image.data[k + 3] = 255;
@@ -777,7 +784,7 @@ export function CarBody({
           0,
           Math.atan2(left - right, WHEEL.halfTrack * 2),
         );
-        contact.material.opacity = (0.45 + 0.35 * dark) * (grounded / 4);
+        contact.material.opacity = THREE.MathUtils.lerp(CONTACT_OPACITY[0], CONTACT_OPACITY[1], dark) * (grounded / 4);
       }
     }
 
