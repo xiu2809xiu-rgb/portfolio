@@ -7,7 +7,7 @@ import type { District } from '@/content/drive-world';
 import { driveWorldContent } from '@/content/localized/drive-world';
 import { driveDict } from '@/i18n/dictionaries/drive';
 import { useT } from '@/i18n/LocaleProvider';
-import type { CarHandle } from './Car';
+import { liveBody, type CarHandle } from './car-handle';
 import { TouchControls, TouchHints, useFingerTap, useTouchFirst } from './TouchControls';
 import type { ZoneState } from './Zones';
 import { clockLabel, DAY_LENGTH_SECONDS, START_AT, type DayNight } from './useDayNight';
@@ -111,6 +111,9 @@ export function Hud({
   /* Once it has faded, the touch list is taken off the page rather than left
      on it invisible. The key card on a desktop stays, as it always has. */
   const [keysGone, setKeysGone] = useState(false);
+  /* Whether the car exists yet; see the countdown below. */
+  const [drivable, setDrivable] = useState(false);
+  const sawCar = useRef(false);
   const [zone, setZone] = useState<District | null>(null);
   const [target, setTarget] = useState<District | null>(districts[0]);
   const [done, setDone] = useState(0);
@@ -138,6 +141,10 @@ export function Hud({
   useEffect(() => {
     let frame = 0;
     const tick = () => {
+      if (!sawCar.current && liveBody(handle)) {
+        sawCar.current = true;
+        setDrivable(true);
+      }
       const kph = handle.current?.speedKph ?? 0;
       if (speedRef.current) speedRef.current.textContent = String(Math.round(kph));
       if (barRef.current) barRef.current.style.transform = `scaleX(${Math.min(kph / 90, 1)})`;
@@ -169,14 +176,22 @@ export function Hud({
     return () => cancelAnimationFrame(frame);
   }, [handle, clockRef, zoneRef]);
 
+  /*
+    The controls card counts down from the moment the car can be driven, not
+    from Start. The HUD appears as Start is pressed, but the physics engine
+    and the car download after that, and on a slow connection that can take
+    longer than the card's nine seconds: counted from Start, it faded just as
+    the car appeared, or before.
+  */
   useEffect(() => {
+    if (!drivable) return;
     const fade = setTimeout(() => setShowKeys(false), 9000);
     const gone = setTimeout(() => setKeysGone(true), 9700);
     return () => {
       clearTimeout(fade);
       clearTimeout(gone);
     };
-  }, []);
+  }, [drivable]);
 
   const speedometer = (
     <div
