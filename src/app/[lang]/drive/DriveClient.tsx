@@ -149,6 +149,15 @@ export function DriveClient() {
   const [vehicleId, setVehicleId] = useState<string>(DEFAULT_VEHICLE);
   const [soundOn, setSoundOn] = useState(true);
   const qualityId = useQuality();
+  /*
+    The tier the scene on screen was built with, fixed when it is built: at
+    Start and at each rebuild. The chosen tier can change under a scene —
+    losing the context steps it down — and handed straight to that scene, the
+    change reconfigured a renderer that had just been lost: hard shadows over
+    a soft-shadow map, so if the browser restored the context, every shadowed
+    draw under the panel failed. A step down is for the next scene.
+  */
+  const [sceneQuality, setSceneQuality] = useState<QualityId>(qualityId);
   const [lost, setLost] = useState(false);
   /* Whether losing the context dropped the tier, which the panel then says; at the bottom tier it cannot. */
   const [steppedDown, setSteppedDown] = useState(false);
@@ -176,10 +185,10 @@ export function DriveClient() {
   */
   const handleContextLost = useCallback(() => {
     setLost(true);
-    const next = stepDown(qualityId);
+    const next = stepDown(sceneQuality);
     if (next) setQuality(next);
     setSteppedDown(next !== null);
-  }, [qualityId]);
+  }, [sceneQuality]);
 
   const restart = useCallback(() => {
     /*
@@ -189,9 +198,10 @@ export function DriveClient() {
     */
     handle.current = { body: null, speedKph: 0, grounded: 0 };
     if (zoneRef.current) zoneRef.current.active = null;
+    setSceneQuality(qualityId);
     setLost(false);
     setSceneKey((key) => key + 1);
-  }, []);
+  }, [qualityId]);
 
   /* Arrow keys and space drive the car; they must not also scroll the page. */
   useEffect(() => {
@@ -215,8 +225,9 @@ export function DriveClient() {
     engine.setMuted(!soundOn);
     audioRef.current = engine;
     setAudio(engine);
+    setSceneQuality(qualityId);
     setStarted(true);
-  }, [soundOn, vehicleId]);
+  }, [soundOn, vehicleId, qualityId]);
 
   /*
     Empty dependencies, reading through a ref. Keyed on `audio` instead, this
@@ -329,7 +340,7 @@ export function DriveClient() {
               zoneRef={zoneRef}
               vehicleId={vehicleId}
               audio={audio}
-              qualityId={qualityId}
+              qualityId={sceneQuality}
               onContextLost={handleContextLost}
             />
           </SceneBoundary>
