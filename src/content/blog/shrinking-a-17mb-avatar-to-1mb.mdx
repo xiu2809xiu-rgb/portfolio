@@ -98,3 +98,11 @@ or — if you only mount the model once — do not clone at all.
 Profile first. I nearly spent an afternoon on Draco compression for a mesh that
 was 4% of the problem, when the actual fix was noticing that a roughness map does
 not need to be 4096 pixels wide.
+
+## Update, 26 August 2026
+
+I overdid it. At 1024 px the base colour went visibly soft on the face, so I
+measured where each map actually stops gaining detail, then rebuilt the base
+colour and normal maps at 2048 px with near-lossless WebP. The avatar that ships
+today is **2.09 MB** — four times the texture detail of the 1.24 MB version
+above, and still 87% smaller than the original.

@@ -345,7 +345,7 @@ export const projects: readonly Project[] = [
         label: 'The problem',
         heading: 'The club lived in a group chat',
         body:
-          'Training times, results, and recruitment notices were scattered across chat history. New students had nowhere to look, and the committee re-posted the same information every semester. The site had to be the one place that answered those questions.',
+          'Training times, results, and recruitment notices were scattered across chat history, and new students had nowhere to look. The site had to be the one place that answered those questions.',
       },
       {
         shot: 1,
@@ -366,14 +366,14 @@ export const projects: readonly Project[] = [
         label: 'Staying current',
         heading: 'Let the feed do the updating',
         body:
-          'The club already posted to Instagram constantly, so the site embeds that feed rather than asking the committee to maintain a second stream. The page stays current without anyone remembering to update it.',
+          'The site embeds the club’s Instagram feed instead of keeping a news section of its own, so the page stays current without anyone remembering to update it.',
       },
       {
         shot: 4,
         label: 'The people',
-        heading: 'Members, not stock photography',
+        heading: 'The people in the club',
         body:
-          'A spotlight section with real members and their own words. It was the part the committee cared most about, and the part that makes the site feel like a club rather than a brochure.',
+          'A member spotlight with testimonials — the part that makes the site feel like a club rather than a brochure.',
       },
     ],
     caseStudy: [

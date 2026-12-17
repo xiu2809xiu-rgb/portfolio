@@ -126,7 +126,7 @@ export const experience: readonly ExperienceEntry[] = [
   },
   {
     ...role('Assistant Class Representative'),
-    title: '副班长',
+    title: '助理班代表',
     organisation: '南洋理工学院 · 资讯科技学院',
     description: '由同学推选，负责 30 多名同学与讲师之间的沟通，有问题随时协调解决。',
   },
@@ -221,7 +221,7 @@ export const achievements: readonly Achievement[] = [
   },
   {
     ...award('Assistant Class Representative'),
-    title: '副班长',
+    title: '助理班代表',
     organisation: '南洋理工学院',
     body: '由同学推选，负责 30 多名同学与讲师之间的沟通协调。',
   },
