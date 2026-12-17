@@ -2,15 +2,16 @@
 
 import { useSyncExternalStore } from 'react';
 
-const QUERY = '(prefers-reduced-motion: reduce)';
+/** Exported for code that must act on the change itself, not only render it. */
+export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 const subscribe = (onChange: () => void) => {
-  const query = window.matchMedia(QUERY);
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
   query.addEventListener('change', onChange);
   return () => query.removeEventListener('change', onChange);
 };
 
-const getSnapshot = () => window.matchMedia(QUERY).matches;
+const getSnapshot = () => window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
 /* The server has no media queries, so it always renders the moving version. */
 const getServerSnapshot = () => false;

@@ -22,7 +22,7 @@ import {
 import dynamic from 'next/dynamic';
 import { Link } from '@/i18n/Link';
 import { ArrowLeft, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
-import { useStillness } from '@/lib/use-stillness';
+import { REDUCED_MOTION_QUERY, useStillness } from '@/lib/use-stillness';
 import { cn } from '@/lib/utils';
 
 /**
@@ -254,6 +254,31 @@ export function DriveClient() {
     },
     [],
   );
+
+  /*
+    Reduce Motion switched on mid-drive puts the notice below in the drive's
+    place. That takes the scene away but not this component, so the engine —
+    and the horn, if it was held — went on sounding, with the mute button gone
+    and nothing on the page to stop it. The drive ends instead, as if left:
+    the sound stops, and switching the setting back off shows the start card.
+  */
+  useEffect(() => {
+    if (!started) return;
+    const query = window.matchMedia(REDUCED_MOTION_QUERY);
+    const stop = () => {
+      if (!query.matches) return;
+      audioRef.current?.dispose();
+      audioRef.current = null;
+      setAudio(null);
+      /* As for a rebuild: the next scene must not find this one's car. */
+      handle.current = { body: null, speedKph: 0, grounded: 0 };
+      if (zoneRef.current) zoneRef.current.active = null;
+      setLost(false);
+      setStarted(false);
+    };
+    query.addEventListener('change', stop);
+    return () => query.removeEventListener('change', stop);
+  }, [started]);
 
   const toggleSound = useCallback(() => {
     setSoundOn((on) => {
