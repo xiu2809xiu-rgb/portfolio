@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { CarHandle } from './Car';
 import type { DayNight } from './useDayNight';
 import { useSkyReflection } from './sky-reflection';
 
@@ -39,6 +41,10 @@ const BARREL: readonly (readonly [number, number])[] = [
   [0.236, -0.126],
 ];
 
+/** The disc that stands in for the spokes at speed: its radius and how far out it sits. */
+const BLUR_RADIUS = 0.236;
+const BLUR_AXIAL = 0.133;
+
 function lathe(profile: readonly (readonly [number, number])[], segments: number): THREE.BufferGeometry {
   const geometry = new THREE.LatheGeometry(
     profile.map(([r, a]) => new THREE.Vector2(r, a)),
@@ -46,6 +52,34 @@ function lathe(profile: readonly (readonly [number, number])[], segments: number
   );
   /* Lathe turns about +Y; the axle is +X. */
   geometry.rotateZ(-Math.PI / 2);
+  return geometry;
+}
+
+/**
+ * Where each point of a profile falls along it, 0 to 1, by distance.
+ *
+ * A lathe spaces its texture evenly by point, which would give the tread —
+ * one long step between two points — the same share of the texture as each
+ * short step round the shoulder. By distance, it gets its real share.
+ */
+function alongProfile(profile: readonly (readonly [number, number])[]): number[] {
+  const at = [0];
+  for (let j = 1; j < profile.length; j += 1) {
+    const [r0, a0] = profile[j - 1];
+    const [r1, a1] = profile[j];
+    at.push(at[j - 1] + Math.hypot(r1 - r0, a1 - a0));
+  }
+  return at.map((d) => d / at[at.length - 1]);
+}
+
+const TYRE_ALONG = alongProfile(TYRE);
+/** Where the tread's flat starts and ends along the tyre's section. */
+const TREAD = [TYRE_ALONG[5], TYRE_ALONG[6]] as const;
+
+function tyreGeometry(segments: number): THREE.BufferGeometry {
+  const geometry = lathe(TYRE, segments);
+  const uv = geometry.getAttribute('uv');
+  for (let i = 0; i < uv.count; i += 1) uv.setY(i, TYRE_ALONG[i % TYRE.length]);
   return geometry;
 }
 
@@ -76,9 +110,16 @@ interface WheelGeometry {
   readonly tyre: THREE.BufferGeometry;
   readonly rim: THREE.BufferGeometry;
   readonly dark: THREE.BufferGeometry;
+  readonly blur: THREE.BufferGeometry;
 }
 
-/* Built once per spoke count and shared by every wheel of every car. */
+/*
+  Built once per spoke count and shared by every wheel of every car, as are the
+  textures below. Every renderer that draws them keeps its own copy on the GPU
+  and a listener on them to free it, so they are disposed of when the car
+  leaves the scene (see useWheelLook): that frees the copy, drops the old
+  renderer, and the next one uploads them again from what is kept here.
+*/
 const built = new Map<number, WheelGeometry>();
 
 function wheelGeometry(spokes: number): WheelGeometry {
@@ -108,52 +149,256 @@ function wheelGeometry(spokes: number): WheelGeometry {
      the wheel is not see-through at full lock. */
   const darkParts = [cylinderX(0.19, 0.19, 0.022, 28, 0.035), cylinderX(0.222, 0.222, 0.01, 28, -0.105)];
 
+  const blur = new THREE.CircleGeometry(BLUR_RADIUS, 48);
+  blur.rotateY(Math.PI / 2);
+  blur.translate(BLUR_AXIAL, 0, 0);
+
   const geometry: WheelGeometry = {
-    tyre: lathe(TYRE, 36),
+    tyre: tyreGeometry(36),
     rim: mergeGeometries(rimParts.map((part) => part.toNonIndexed())),
     dark: mergeGeometries(darkParts),
+    blur,
   };
   for (const part of [...rimParts, ...darkParts]) part.dispose();
   built.set(spokes, geometry);
   return geometry;
 }
 
+/* ── Textures ──────────────────────────────────────────────────────────── */
+
+interface WheelTextures {
+  /** Tread and sidewall: colour, then roughness, wrapped once round the tyre. */
+  readonly tyre: THREE.Texture;
+  readonly tyreRoughness: THREE.Texture;
+  /** The spokes as a turning wheel smears them: rings, no spokes. */
+  readonly blur: THREE.Texture;
+}
+
+let textures: WheelTextures | null = null;
+
+function wheelTextures(): WheelTextures {
+  textures ??= { ...tyreTextures(), blur: blurTexture() };
+  return textures;
+}
+
+/**
+ * A tyre's tread and sidewall, drawn round it: three grooves and the blocks
+ * between them on the tread, ribs on the sidewalls. x runs round the tyre, y
+ * along its section from the back bead to the front one.
+ *
+ * No lettering: the right-hand wheels are the left ones mirrored, so any
+ * writing on the sidewall would read backwards on one side of the car.
+ */
+function tyreTextures(): Pick<WheelTextures, 'tyre' | 'tyreRoughness'> {
+  const W = 512;
+  const H = 128;
+  const colour = document.createElement('canvas');
+  const rough = document.createElement('canvas');
+  for (const canvas of [colour, rough]) {
+    canvas.width = W;
+    canvas.height = H;
+  }
+  const c = colour.getContext('2d');
+  const r = rough.getContext('2d');
+  const [treadFrom, treadTo] = TREAD.map((v) => v * H);
+  const rows = (from: number, to: number) => [from, to - from] as const;
+  if (c && r) {
+    /* Sidewall rubber, satin; the tread duller and a shade lighter, worn. */
+    c.fillStyle = '#1c1f23';
+    c.fillRect(0, 0, W, H);
+    r.fillStyle = '#b4b4b4';
+    r.fillRect(0, 0, W, H);
+    c.fillStyle = '#25282c';
+    c.fillRect(0, treadFrom - 6, W, treadTo - treadFrom + 12);
+    r.fillStyle = '#ebebeb';
+    r.fillRect(0, treadFrom - 6, W, treadTo - treadFrom + 12);
+
+    /* Ribs round each sidewall, halfway out, and a raised band by the rim
+       that catches the light. */
+    c.fillStyle = '#121417';
+    for (const v of [0.13, 0.87]) c.fillRect(0, v * H - 1, W, 2);
+    c.fillStyle = '#2a2d31';
+    for (const v of [0.035, 0.965]) c.fillRect(0, v * H - 1.5, W, 3);
+
+    /* Blocks across the tread and onto the shoulders, staggered row by row. */
+    const blocks = 64;
+    const step = W / blocks;
+    const lanes = [treadFrom - 8, treadFrom + (treadTo - treadFrom) * 0.25, treadFrom + (treadTo - treadFrom) * 0.5,
+      treadFrom + (treadTo - treadFrom) * 0.75, treadTo + 8];
+    c.fillStyle = '#0d0f11';
+    r.fillStyle = '#ffffff';
+    for (let lane = 0; lane < lanes.length - 1; lane += 1) {
+      const [y, h] = rows(lanes[lane], lanes[lane + 1]);
+      const offset = (lane % 2) * step * 0.5;
+      for (let i = 0; i <= blocks; i += 1) {
+        const x = i * step + offset;
+        c.fillRect(x, y, 1.5, h);
+        r.fillRect(x, y, 1.5, h);
+      }
+    }
+    /* Three grooves round the tread, between the lanes of blocks. */
+    for (const y of lanes.slice(1, 4)) {
+      c.fillRect(0, y - 2, W, 4);
+      r.fillRect(0, y - 2, W, 4);
+    }
+  }
+  const tyre = new THREE.CanvasTexture(colour);
+  tyre.colorSpace = THREE.SRGBColorSpace;
+  tyre.wrapS = THREE.RepeatWrapping;
+  tyre.anisotropy = 4;
+  const tyreRoughness = new THREE.CanvasTexture(rough);
+  tyreRoughness.wrapS = THREE.RepeatWrapping;
+  return { tyre, tyreRoughness };
+}
+
+/**
+ * The spokes as the eye sees them once they turn too fast to follow: smeared
+ * round into rings. Where the spokes are thick, near the hub, the smear is
+ * more metal; out towards the rim it is more the gap between them. Nothing in
+ * it changes round the circle, so however fast it turns it never shows. The
+ * hub and the lip are left showing through: they are round already.
+ */
+function blurTexture(): THREE.Texture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        /* Radius in metres on the wheel. */
+        const r = Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2 * BLUR_RADIUS;
+        const inside = THREE.MathUtils.smoothstep(r, 0.06, 0.07) * (1 - THREE.MathUtils.smoothstep(r, 0.218, 0.228));
+        /* Metal's share of each ring: spokes taper from 54mm to 34mm, five
+           or six of them round a widening circle, with the dark of the barrel
+           between them. Scaled to what the wheel averages out to turning. */
+        const width = THREE.MathUtils.lerp(0.054, 0.034, THREE.MathUtils.clamp((r - 0.058) / 0.168, 0, 1));
+        const spokes = THREE.MathUtils.clamp((5.5 * width) / (2 * Math.PI * Math.max(r, 0.058)), 0, 1);
+        const shade = 0.09 + 0.25 * spokes;
+        const k = (y * size + x) * 4;
+        image.data[k] = image.data[k + 1] = image.data[k + 2] = Math.round(shade * 255);
+        image.data[k + 3] = Math.round(inside * 255);
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  /* Linear on purpose: the shade is a share of light, not a colour. */
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** Frees what the shared geometry and textures hold on the GPU; they upload again on next use. */
+function releaseShared() {
+  for (const geometry of built.values()) {
+    geometry.tyre.dispose();
+    geometry.rim.dispose();
+    geometry.dark.dispose();
+    geometry.blur.dispose();
+  }
+  if (textures) {
+    textures.tyre.dispose();
+    textures.tyreRoughness.dispose();
+    textures.blur.dispose();
+  }
+}
+
+/* ── The look ──────────────────────────────────────────────────────────── */
+
 export interface WheelLook {
   readonly tyre: THREE.MeshStandardMaterial;
   readonly rim: THREE.MeshStandardMaterial;
   readonly dark: THREE.MeshStandardMaterial;
+  /** The disc over the spokes at speed, faded in with it. */
+  readonly blur: THREE.MeshStandardMaterial;
   readonly spokes: number;
 }
 
-/** The materials all four wheels share, in the car's rim colour. */
-export function useWheelLook(rim: string, spokes: number, clock?: React.RefObject<DayNight>): WheelLook {
-  const look = useMemo<WheelLook>(
-    () => ({
-      tyre: new THREE.MeshStandardMaterial({ color: '#16191e', roughness: 0.86 }),
+/*
+  A wheel seen turning more than half a spoke's angle a frame is read as
+  turning the other way: at 60 frames a second, 46km/h for five spokes and
+  38km/h for six. The disc fades in from a little over half that speed and
+  is in place just before it.
+*/
+const ALIAS_KPH_PER_SPOKE = Math.PI * RADIUS * 60 * 3.6;
+const BLUR_OPACITY = 1;
+
+/**
+ * The materials all four wheels share, in the car's rim colour.
+ *
+ * `handle` is the car's, for its speed. The spokes are what make a turning
+ * wheel read as turning, but at a fixed frame rate they alias: a five-spoke
+ * wheel at 60km/h turns 47 degrees a frame, 25 short of the next spoke, and is
+ * seen turning backwards; at 100 it barely seems to move. Past the speed where
+ * that starts, a disc smeared the way motion blur would smear them fades in
+ * over the spokes.
+ */
+export function useWheelLook(
+  rim: string,
+  spokes: number,
+  clock?: React.RefObject<DayNight>,
+  handle?: React.RefObject<CarHandle>,
+): WheelLook {
+  const look = useMemo<WheelLook>(() => {
+    const shared = wheelTextures();
+    return {
+      tyre: new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map: shared.tyre,
+        roughness: 1,
+        roughnessMap: shared.tyreRoughness,
+      }),
       rim: new THREE.MeshStandardMaterial({ color: rim, metalness: 0.85, roughness: 0.26 }),
       dark: new THREE.MeshStandardMaterial({ color: '#2a2f35', metalness: 0.7, roughness: 0.45 }),
+      blur: new THREE.MeshStandardMaterial({
+        color: rim,
+        map: shared.blur,
+        metalness: 0.6,
+        roughness: 0.45,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        visible: false,
+      }),
       spokes,
-    }),
-    [rim, spokes],
-  );
+    };
+  }, [rim, spokes]);
   useEffect(
     () => () => {
       look.tyre.dispose();
       look.rim.dispose();
       look.dark.dispose();
+      look.blur.dispose();
     },
     [look],
   );
+  /* The shared pieces outlive any one car, but not the scene: see `built`. */
+  useEffect(() => releaseShared, []);
+
   const reflective = useMemo(
     () =>
       [
         [look.rim, 1],
         [look.dark, 0.5],
         [look.tyre, 0.2],
+        [look.blur, 0.8],
       ] as const,
     [look],
   );
   useSkyReflection(reflective, clock);
+
+  /* Fading a material in the frame loop is what the frame loop is for. */
+  /* eslint-disable react-hooks/immutability */
+  useFrame(() => {
+    const kph = handle?.current?.speedKph ?? 0;
+    const aliasing = ALIAS_KPH_PER_SPOKE / look.spokes;
+    const opacity = BLUR_OPACITY * THREE.MathUtils.smoothstep(kph, aliasing * 0.55, aliasing * 0.95);
+    look.blur.opacity = opacity;
+    /* Not drawn at all below the speed where the spokes can be followed. */
+    look.blur.visible = opacity > 0.005;
+  });
+  /* eslint-enable react-hooks/immutability */
+
   return look;
 }
 
@@ -175,6 +420,7 @@ export function Wheel({ look, side }: { look: WheelLook; side: 1 | -1 }) {
       <mesh geometry={geometry.tyre} material={look.tyre} castShadow />
       <mesh geometry={geometry.rim} material={look.rim} castShadow />
       <mesh geometry={geometry.dark} material={look.dark} />
+      <mesh geometry={geometry.blur} material={look.blur} />
     </group>
   );
 }
