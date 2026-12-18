@@ -340,14 +340,25 @@ const GLOW_HEAD = new THREE.Color('#eaffd0');
 const GLOW_TAIL = new THREE.Color('#ff1d12');
 const GLOW_REVERSE = new THREE.Color('#f2f6ff');
 
+/**
+ * The high brake lamp's halo, as fractions of its width: how much of it lies
+ * flat along the bar, seen square on, and how tall it is. The lamp is a long,
+ * thin bar across the top of the van's tailgate, and a round halo the bar's
+ * width read as a red ball at night and left a pink disc on the rear glass by
+ * day; this one lies along the bar instead.
+ */
+const BAR_HALO = { length: 0.6, height: 0.24 } as const;
+
 const GLOW_VERTEX = /* glsl */ `
   attribute vec2 corner;
   attribute vec3 facing;
   attribute float kind;
-  /* Per kind of lamp: linear colour times strength, and size in metres. */
+  /* Per kind of lamp: linear colour times strength, and width in metres. */
   uniform vec4 uLamps[4];
   varying vec2 vCorner;
   varying vec3 vColour;
+  /* How much of the halo's half-width lies flat along a bar; 0 for a lamp that is a point. */
+  varying float vBar;
   #include <fog_pars_vertex>
 
   void main() {
@@ -360,10 +371,20 @@ const GLOW_VERTEX = /* glsl */ `
     vec3 toEye = normalize(-mvPosition.xyz);
     float towards = smoothstep(0.08, 0.5, dot(normalize(normalMatrix * facing), toEye));
 
+    /* The high brake lamp is a bar across the car, so its halo is long and
+       low, lies along the bar as it looks from here, and is as long as it
+       looks: shorter seen at an angle. */
+    float bar = kind > 2.5 ? 1.0 : 0.0;
+    vec3 axis = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+    float across = dot(axis, toEye);
+    vBar = bar * ${BAR_HALO.length.toFixed(2)} * sqrt(max(1.0 - across * across, 0.0));
+    vec2 along = bar > 0.5 && length(axis.xy) > 0.01 ? normalize(axis.xy) : vec2(1.0, 0.0);
+
     /* Drawn a little nearer the eye than the lamp, so the bodywork round the
        lens does not cut into the halo, and spread into a square facing it. */
     mvPosition.xyz += toEye * 0.12;
-    mvPosition.xy += corner * lamp.w * 0.5 * step(0.001, towards);
+    vec2 spread = corner * vec2(1.0, mix(1.0, ${BAR_HALO.height.toFixed(2)}, bar)) * lamp.w * 0.5 * step(0.001, towards);
+    mvPosition.xy += spread.x * along + spread.y * vec2(-along.y, along.x);
 
     vCorner = corner;
     vColour = lamp.rgb * towards;
@@ -377,10 +398,13 @@ const GLOW_FRAGMENT = /* glsl */ `
   uniform float uScreenGlow;
   varying vec2 vCorner;
   varying vec3 vColour;
+  varying float vBar;
   #include <fog_pars_fragment>
 
   void main() {
-    vec3 colour = vColour * texture2D(uGlow, vCorner * 0.5 + 0.5).r;
+    /* Along a bar the halo keeps its middle's strength, and falls off past its ends. */
+    vec2 at = vec2(sign(vCorner.x) * max(abs(vCorner.x) - vBar, 0.0) / (1.0 - vBar), vCorner.y);
+    vec3 colour = vColour * texture2D(uGlow, at * 0.5 + 0.5).r;
     /* Glow is light added to the frame, so fog takes it away rather than
        tinting it the fog's colour. */
     #ifdef USE_FOG
@@ -742,7 +766,7 @@ export function CarBody({
     headGlow.set(GLOW_HEAD.r * head, GLOW_HEAD.g * head, GLOW_HEAD.b * head, 0.9);
     tailGlow.set(GLOW_TAIL.r * tail, GLOW_TAIL.g * tail, GLOW_TAIL.b * tail, braking ? 0.75 : 0.5);
     reverseGlow.set(GLOW_REVERSE.r * reverse, GLOW_REVERSE.g * reverse, GLOW_REVERSE.b * reverse, 0.45);
-    brakeGlow.set(GLOW_TAIL.r * brake, GLOW_TAIL.g * brake, GLOW_TAIL.b * brake, 0.6);
+    brakeGlow.set(GLOW_TAIL.r * brake, GLOW_TAIL.g * brake, GLOW_TAIL.b * brake, 0.85);
     glow.material.uniforms.uScreenGlow.value = 0.3 + 0.7 * dark;
     const programs = state.gl.info.programs?.length ?? 0;
     if (programs !== glowWarmUp.current.programs) glowWarmUp.current = { frames: 3, programs };
