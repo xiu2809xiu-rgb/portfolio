@@ -135,15 +135,23 @@ function Roads() {
         <ringGeometry args={[RING_RADIUS - ROAD_WIDTH / 2, RING_RADIUS + ROAD_WIDTH / 2, 160]} />
         <Tarmac maps={tarmac} />
       </mesh>
-      <mesh position={[0, 0.034, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      {/*
+        The ring's markings are paint on the road: drawn before anything else
+        see-through, and writing no depth, so whatever lies on them is drawn
+        over them. The car's contact shadow lies on them too, and three draws
+        see-through things far to near by their middles: the markings' middle
+        is the middle of the ring, so they were drawn after the shadow, over it,
+        and a white line ran unshaded under the car.
+      */}
+      <mesh position={[0, 0.034, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-1}>
         <ringGeometry args={[RING_RADIUS - 0.1, RING_RADIUS + 0.1, 240]} />
-        <meshStandardMaterial color="#e8edf2" opacity={0.62} transparent roughness={0.76} />
+        <meshStandardMaterial color="#e8edf2" opacity={0.62} transparent depthWrite={false} roughness={0.76} />
       </mesh>
       {[RING_RADIUS - ROAD_WIDTH / 2 + 0.46, RING_RADIUS + ROAD_WIDTH / 2 - 0.46].map(
         (radius) => (
-          <mesh key={radius} position={[0, 0.033, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh key={radius} position={[0, 0.033, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={-1}>
             <ringGeometry args={[radius - 0.055, radius + 0.055, 192]} />
-            <meshStandardMaterial color="#c6ccd2" opacity={0.34} transparent roughness={0.8} />
+            <meshStandardMaterial color="#c6ccd2" opacity={0.34} transparent depthWrite={false} roughness={0.8} />
           </mesh>
         ),
       )}
