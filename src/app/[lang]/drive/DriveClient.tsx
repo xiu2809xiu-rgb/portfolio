@@ -775,7 +775,15 @@ function DownloadFailedPanel() {
 const PANEL_ACTION =
   'rounded-full bg-lime px-6 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5 pointer-coarse:min-h-11';
 
-/** The layout both panels share: a warning, what happened, one way forward and the way back. */
+/**
+ * The layout both panels share: a warning, what happened, one way forward and the way back.
+ *
+ * It scrolls on its own. On a phone on its side at a large page zoom it can be
+ * taller than the screen, and nothing else here scrolls once the drive has
+ * started — the page is held still and the drive's surface takes every touch —
+ * so centred, its buttons sat below the bottom edge out of reach. It stays
+ * centred while it fits, and starts at the top when it does not.
+ */
 function FailurePanel({
   heading,
   action,
@@ -787,7 +795,7 @@ function FailurePanel({
 }) {
   const t = useT(driveDict);
   return (
-    <div className="absolute inset-0 z-40 grid place-items-center bg-[#04060a] px-6">
+    <div className="absolute inset-0 z-40 grid place-items-center-safe overflow-y-auto bg-[#04060a] px-6 py-6">
       <div className="max-w-md text-center">
         <TriangleAlert className="mx-auto size-7 text-lime" />
         <h2 className="mt-5 font-heading text-2xl font-extrabold tracking-tight">{heading}</h2>
