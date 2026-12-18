@@ -206,6 +206,15 @@ export function DriveClient() {
   const restart = useCallback(() => rebuild(qualityId), [rebuild, qualityId]);
 
   /*
+    Which scene has been shown. A scene holds the world back while its shaders
+    compile (DriveScene), and the page goes on showing it loading until then;
+    a rebuilt scene starts unshown, as it has a key of its own.
+  */
+  const [shownScene, setShownScene] = useState(-1);
+  const shown = shownScene === sceneKey;
+  const handleShown = useCallback(() => setShownScene(sceneKey), [sceneKey]);
+
+  /*
     This GPU cannot draw the tier at all (see DriveScene). Rebuild on the safe
     tier before anyone sees a black screen, and keep it for next time, as a
     lost context would.
@@ -380,9 +389,18 @@ export function DriveClient() {
               qualityId={sceneQuality}
               onContextLost={handleContextLost}
               onTierUnsupported={handleTierUnsupported}
+              onShown={handleShown}
             />
+            {/* Over the canvas while the world's shaders compile: the same
+                loading state as while the scene downloads, so it reads as
+                one wait. The way back and the mute button stay above it. */}
+            {shown ? null : (
+              <div className="absolute inset-0 z-10 bg-[#04060a]">
+                <SceneLoading />
+              </div>
+            )}
           </SceneBoundary>
-          {lost ? null : <Hud handle={handle} clockRef={clockRef} zoneRef={zoneRef} />}
+          {lost || !shown ? null : <Hud handle={handle} clockRef={clockRef} zoneRef={zoneRef} />}
           {lost ? (
             <ContextLostPanel
               turnedDownTo={steppedDown ? t.quality[qualityId].name : null}

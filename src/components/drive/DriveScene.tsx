@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -18,6 +18,7 @@ import type { DayNight } from './useDayNight';
 import { useDriveControls, type DriveInputRef } from './useDriveControls';
 import type { EngineAudio } from './engine-audio';
 import { qualityById, type QualityId } from './quality';
+import { HoldUntilCompiled } from './WarmUp';
 
 /**
  * The drivable world.
@@ -38,6 +39,7 @@ export function DriveScene({
   qualityId,
   onContextLost,
   onTierUnsupported,
+  onShown,
 }: {
   handle: React.RefObject<CarHandle>;
   /* Owned by the client wrapper so the HTML HUD can read them; the HUD lives
@@ -54,10 +56,19 @@ export function DriveScene({
   onContextLost?: () => void;
   /** Called before the first frame if this GPU cannot draw the tier at all; see onCreated. */
   onTierUnsupported?: () => void;
+  /** Called once the world is first shown, its shaders compiled; until then the page shows it loading. */
+  onShown?: () => void;
 }) {
   const input = useDriveControls();
   const quality = qualityById(qualityId);
   const { colours, advance } = useDayNight(clockRef);
+  /* Everything but the sky, hidden until its shaders are compiled: see HoldUntilCompiled. */
+  const world = useRef<THREE.Group>(null);
+  const [shown, setShown] = useState(false);
+  const show = useCallback(() => {
+    setShown(true);
+    onShown?.();
+  }, [onShown]);
 
   /*
     `?debug` turns on Rapier's collider wireframes and publishes the car handle,
@@ -192,19 +203,22 @@ export function DriveScene({
     >
       <Sky colours={colours} advance={advance} onTick={onClock} quality={quality} />
 
-      {/*
-        Fixed timestep, not "vary". The vehicle integrates its own suspension
-        against the dt it is handed, so a step that changes length frame to frame
-        makes the spring alternately bottom out and launch. 1/60 also makes the
-        handling identical on a 60Hz laptop and a 144Hz monitor.
-      */}
-      <Physics timeStep={FIXED_DT} debug={debug} gravity={[0, -9.81, 0]}>
-        <World clock={clockRef} quality={quality} />
-        <Car input={input} spawn={SPAWN} handle={handle} clock={clockRef} vehicleId={vehicleId} />
-      </Physics>
+      <group ref={world} visible={shown}>
+        {/*
+          Fixed timestep, not "vary". The vehicle integrates its own suspension
+          against the dt it is handed, so a step that changes length frame to frame
+          makes the spring alternately bottom out and launch. 1/60 also makes the
+          handling identical on a 60Hz laptop and a 144Hz monitor.
+        */}
+        <Physics timeStep={FIXED_DT} debug={debug} gravity={[0, -9.81, 0]}>
+          <World clock={clockRef} quality={quality} />
+          <Car input={input} spawn={SPAWN} handle={handle} clock={clockRef} vehicleId={vehicleId} />
+          <HoldUntilCompiled world={world} onScreen={!quality.post} onReady={show} />
+        </Physics>
+        <ZoneTracker handle={handle} zoneRef={zoneRef} input={input} />
+        <Beacon zoneRef={zoneRef} />
+      </group>
 
-      <ZoneTracker handle={handle} zoneRef={zoneRef} input={input} />
-      <Beacon zoneRef={zoneRef} />
       <EngineSound audio={audio} handle={handle} input={input} />
       <FollowCamera handle={handle} input={input} vehicleId={vehicleId} />
       {quality.post ? <Post shot={shot || probe} /> : null}
