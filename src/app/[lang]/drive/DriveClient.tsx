@@ -104,13 +104,26 @@ const CORNER_ICON_LABEL = '[@media(max-width:767px),(max-height:500px)]:sr-only'
 /**
  * On a small screen the start card scrolls in a box that begins below the way
  * back — nothing slides under it — and fades in at that top edge.
+ *
+ * What the keyboard moves to is scrolled clear of Start, pinned below (the
+ * bar's height, from SMALL_START_BAR and SMALL_START_BUTTON): left to itself,
+ * the browser stopped as soon as a card or the sound switch reached the
+ * bottom edge, which put it behind the bar, focus and all.
  */
 const SMALL_SCROLL_AREA =
-  '[@media(max-width:767px),(max-height:500px)]:absolute [@media(max-width:767px),(max-height:500px)]:inset-x-0 [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:top-[calc(max(1.25rem,env(safe-area-inset-top))+3.5rem)] [@media(max-width:767px),(max-height:500px)]:h-auto [@media(max-width:767px),(max-height:500px)]:px-[max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:pb-0 [@media(max-width:767px),(max-height:500px)]:pt-4 [@media(max-width:767px),(max-height:500px)]:[mask-image:linear-gradient(to_bottom,transparent,black_1rem)]';
+  '[@media(max-width:767px),(max-height:500px)]:absolute [@media(max-width:767px),(max-height:500px)]:inset-x-0 [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:top-[calc(max(1.25rem,env(safe-area-inset-top))+3.5rem)] [@media(max-width:767px),(max-height:500px)]:h-auto [@media(max-width:767px),(max-height:500px)]:px-[max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))] [@media(max-width:767px),(max-height:500px)]:pb-0 [@media(max-width:767px),(max-height:500px)]:pt-4 [@media(max-width:767px),(max-height:500px)]:[mask-image:linear-gradient(to_bottom,transparent,black_1rem)] [@media(max-width:767px),(max-height:500px)]:scroll-pb-[calc(4.5rem+max(1rem,env(safe-area-inset-bottom)))]';
 
-/** …and Start is pinned to its bottom edge, over a fade, clear of the home indicator. */
+/**
+ * …and Start is pinned to its bottom edge, over a fade, clear of the home
+ * indicator. The fade lets taps through to the cards seen in it; below it,
+ * the row Start sits in takes them, so nothing hidden under the bar can be
+ * picked by a tap beside the button.
+ */
 const SMALL_START_BAR =
-  '[@media(max-width:767px),(max-height:500px)]:sticky [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:z-10 [@media(max-width:767px),(max-height:500px)]:mt-2 [@media(max-width:767px),(max-height:500px)]:bg-linear-to-t [@media(max-width:767px),(max-height:500px)]:from-[#04060a] [@media(max-width:767px),(max-height:500px)]:from-60% [@media(max-width:767px),(max-height:500px)]:to-transparent [@media(max-width:767px),(max-height:500px)]:pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-width:767px),(max-height:500px)]:pt-6';
+  '[@media(max-width:767px),(max-height:500px)]:pointer-events-none [@media(max-width:767px),(max-height:500px)]:sticky [@media(max-width:767px),(max-height:500px)]:bottom-0 [@media(max-width:767px),(max-height:500px)]:z-10 [@media(max-width:767px),(max-height:500px)]:mt-2 [@media(max-width:767px),(max-height:500px)]:bg-linear-to-t [@media(max-width:767px),(max-height:500px)]:from-[#04060a] [@media(max-width:767px),(max-height:500px)]:from-60% [@media(max-width:767px),(max-height:500px)]:to-transparent [@media(max-width:767px),(max-height:500px)]:pt-6';
+
+const SMALL_START_ROW =
+  '[@media(max-width:767px),(max-height:500px)]:pointer-events-auto [@media(max-width:767px),(max-height:500px)]:pb-[max(1rem,env(safe-area-inset-bottom))]';
 
 const SMALL_START_BUTTON =
   '[@media(max-width:767px),(max-height:500px)]:mt-0 [@media(max-width:767px),(max-height:500px)]:min-h-12 [@media(max-width:767px),(max-height:500px)]:w-full [@media(max-width:767px),(max-height:500px)]:max-w-xs [@media(max-width:767px),(max-height:500px)]:justify-center';
@@ -616,16 +629,18 @@ function StartCard({
         </button>
 
         <div className={SMALL_START_BAR}>
-          <button
-            type="button"
-            onClick={onStart}
-            className={cn(
-              'mt-6 inline-flex items-center gap-2 rounded-full bg-lime px-7 py-3.5 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5',
-              SMALL_START_BUTTON,
-            )}
-          >
-            {t.startCard.start}
-          </button>
+          <div className={SMALL_START_ROW}>
+            <button
+              type="button"
+              onClick={onStart}
+              className={cn(
+                'mt-6 inline-flex items-center gap-2 rounded-full bg-lime px-7 py-3.5 font-mono text-xs font-bold uppercase tracking-widest text-black transition-transform hover:-translate-y-0.5',
+                SMALL_START_BUTTON,
+              )}
+            >
+              {t.startCard.start}
+            </button>
+          </div>
         </div>
 
         <dl
