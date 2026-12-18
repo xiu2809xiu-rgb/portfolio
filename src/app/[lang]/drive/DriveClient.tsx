@@ -302,6 +302,22 @@ export function DriveClient() {
     return () => query.removeEventListener('change', stop);
   }, [started]);
 
+  /*
+    The engine is fed from the frame loop, and a page out of sight draws no
+    frames: switched away from mid-drive, the drone went on from the background
+    at whatever revs it had, until the page was closed or came back. It goes
+    quiet with the page instead, and picks up again with it.
+  */
+  useEffect(() => {
+    if (!started) return;
+    const follow = () => {
+      if (document.visibilityState === 'hidden') audioRef.current?.pause();
+      else audioRef.current?.resume();
+    };
+    document.addEventListener('visibilitychange', follow);
+    return () => document.removeEventListener('visibilitychange', follow);
+  }, [started]);
+
   const toggleSound = useCallback(() => {
     setSoundOn((on) => {
       audio?.setMuted(on);

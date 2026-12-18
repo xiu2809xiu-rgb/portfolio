@@ -53,6 +53,9 @@ export class EngineAudio {
   private hornOscillators: OscillatorNode[] = [];
   private muted = false;
   private running = false;
+  /** Out of sight: faded out, and the context suspended once it has. */
+  private paused = false;
+  private pauseTimer = 0;
 
   /** Must be called from a user gesture, or the context starts suspended. */
   start(): void {
@@ -148,9 +151,39 @@ export class EngineAudio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.master && this.ctx) {
+    if (this.master && this.ctx && !this.paused) {
       this.master.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.05);
     }
+  }
+
+  /**
+   * Silences everything while the page is out of sight.
+   *
+   * The sound is only ever told what to do from the frame loop, and a hidden
+   * page runs none, so whatever it was doing — the engine at full revs, the
+   * horn held — it would otherwise go on doing. A quick fade rather than a cut,
+   * which clicks; the context is suspended once it is silent, so it costs
+   * nothing in the background.
+   */
+  pause(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || this.paused) return;
+    this.paused = true;
+    this.horn(false);
+    this.master.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+    this.pauseTimer = window.setTimeout(() => {
+      if (this.paused && this.ctx === ctx) void ctx.suspend();
+    }, 150);
+  }
+
+  /** Back in view: the sound comes back as it was, muted or not. */
+  resume(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.paused) return;
+    this.paused = false;
+    window.clearTimeout(this.pauseTimer);
+    void ctx.resume();
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, ctx.currentTime, 0.05);
   }
 
   get isMuted(): boolean {
@@ -213,6 +246,7 @@ export class EngineAudio {
   }
 
   dispose(): void {
+    window.clearTimeout(this.pauseTimer);
     for (const osc of [...this.oscillators, ...this.hornOscillators]) {
       try {
         osc.stop();
