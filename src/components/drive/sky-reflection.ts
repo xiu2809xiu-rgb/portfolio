@@ -368,6 +368,26 @@ function brightness(step: number): number {
 }
 
 /**
+ * Whether this GPU can draw the reflection at all. three prefilters it into
+ * half-float targets, which a GPU can only draw into with one of these two
+ * extensions; without them every prefilter fails, with a GL error each time,
+ * and the map stays black.
+ */
+function canPrefilter(gl: THREE.WebGLRenderer): boolean {
+  return gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float');
+}
+
+/**
+ * Light for a car with no reflection, after dark, as a share of each surface's
+ * own colour: about what the moonlit painting gave, cool as it is. That was the
+ * bodies' only light at night away from the lamps; without it a car was a
+ * near-black shape on a black road.
+ */
+const NIGHT_FILL = new THREE.Color().setRGB(0.02, 0.025, 0.035);
+
+const black = new THREE.Color(0, 0, 0);
+
+/**
  * Binds the reflection to some materials and keeps it in step with the day.
  *
  * Bound on the first frame, inside the render loop, rather than while React is
@@ -377,6 +397,9 @@ function brightness(step: number): number {
  * and dawn a whole step made the paint jump brighter or darker every second
  * and a quarter, while the sky and the road changed smoothly. So between
  * paintings the strength follows the sky's brightness instead.
+ *
+ * On a GPU that cannot draw the reflection, none is bound, and after dark the
+ * surfaces that have no light of their own are given a little in its place.
  */
 export function useSkyReflection(
   entries: readonly (readonly [THREE.MeshStandardMaterial, number])[],
@@ -384,11 +407,26 @@ export function useSkyReflection(
 ) {
   const gl = useThree((state) => state.gl);
   const bound = useRef<{ entries: typeof entries; texture: THREE.Texture } | null>(null);
+  const unlit = useRef<{ entries: typeof entries; filled: readonly (readonly [THREE.MeshStandardMaterial, number])[] } | null>(
+    null,
+  );
 
   /* Mutating materials in the frame loop is the point of a frame loop. */
   /* eslint-disable react-hooks/immutability */
   useFrame(() => {
     if (gl.getContext().isContextLost()) return;
+
+    if (!canPrefilter(gl)) {
+      if (unlit.current?.entries !== entries) {
+        unlit.current = { entries, filled: entries.filter(([material]) => material.emissive.equals(black)) };
+      }
+      const dark = clock?.current ? 1 - clock.current.daylight : 0;
+      for (const [material, strength] of unlit.current.filled) {
+        material.emissive.copy(material.color).multiply(NIGHT_FILL).multiplyScalar(strength * dark);
+      }
+      return;
+    }
+
     const sky = skyFor(gl, clock?.current);
     sky.update(clock?.current);
     if (bound.current?.entries !== entries || bound.current.texture !== sky.texture) {
