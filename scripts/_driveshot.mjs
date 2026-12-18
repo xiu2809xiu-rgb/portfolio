@@ -178,7 +178,9 @@ if (TIME !== null) {
   }, String(TIME));
 }
 
-/* Wait for the first real frame. */
+/* Wait for the first real frame, with the world in it: the scene holds the
+   world back while its shaders compile, and flags the scene until it is
+   shown (WarmUp.tsx). */
 let alive = false;
 for (let i = 0; i < 90; i += 1) {
   await page.waitForTimeout(120);
@@ -186,7 +188,7 @@ for (let i = 0; i < 90; i += 1) {
     const t = window.__three;
     if (!t) return false;
     const gl = t.gl.getContext();
-    return !gl.isContextLost() && (t.gl.info.render.calls > 0 || !!t.composer);
+    return !gl.isContextLost() && (t.gl.info.render.calls > 0 || !!t.composer) && t.scene.userData.held !== true;
   });
   if (alive) break;
 }
