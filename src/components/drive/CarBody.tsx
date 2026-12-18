@@ -10,6 +10,7 @@ import { carModels, type Point } from '@/content/drive-car-models';
 import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
+import { compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
 import { useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
@@ -971,7 +972,7 @@ function dress(gltf: GLTF, materials: BodyMaterials): THREE.Group {
   return root;
 }
 
-/** However the compile goes, the model is shown by then: a lost context never finishes one. */
+/** However the compile goes, the model is shown by then. */
 const COMPILE_LIMIT_MS = 4000;
 
 /**
@@ -985,8 +986,14 @@ const COMPILE_LIMIT_MS = 4000;
  * settled. So they are compiled beforehand, without blocking — three hands
  * the work to the GPU driver where it can, and the box goes on being drawn
  * meanwhile — and only then does the model replace it. They are compiled as
- * the car is drawn, into the same target and with the reflection bound,
- * which is why this waits for the car to have been drawn once.
+ * the car is drawn, into the same kind of target and with the reflection
+ * bound, which is why this waits for the car to have been drawn once; on
+ * the tier that draws to the screen, also as glass that refracts has the
+ * opaque ones drawn again behind it (compile-ahead.ts).
+ *
+ * Waited for here rather than through three's compileAsync, which cannot be
+ * stopped: when the scene ended while it waited, the scene's materials were
+ * disposed of under it, and its next look at them threw.
  */
 function usePrecompiled(
   model: THREE.Group | null,
@@ -1001,6 +1008,7 @@ function usePrecompiled(
     if (!model) return;
     let live = true;
     let frame = 0;
+    let compiling: Compiling | null = null;
     const show = () => {
       if (live) setCompiled(model);
     };
@@ -1012,23 +1020,22 @@ function usePrecompiled(
         frame = requestAnimationFrame(compile);
         return;
       }
-      const previous = gl.getRenderTarget();
-      gl.setRenderTarget(target);
-      let compiling: Promise<unknown> = Promise.resolve();
       try {
-        compiling = gl.compileAsync(model, camera, scene);
+        compiling = whenReady(compileNow(gl, scene, camera, meshesUnder(model), target === null), COMPILE_LIMIT_MS);
+        void compiling.ready.then((ready) => {
+          if (ready) show();
+        });
       } catch {
         /* Shown without it, then. */
-      } finally {
-        gl.setRenderTarget(previous);
+        show();
       }
-      compiling.then(show, show);
     };
     compile();
     return () => {
       live = false;
       window.clearTimeout(limit);
       cancelAnimationFrame(frame);
+      compiling?.cancel();
     };
   }, [model, drawnInto, reflecting, gl, scene, camera]);
   return compiled === model ? compiled : null;
