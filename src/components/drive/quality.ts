@@ -20,9 +20,11 @@ import type { PCFShadowMap, ShadowMapType, VSMShadowMap } from 'three';
  * vignette go — but the tone curve moves back onto the renderer at the same
  * exposure, so lit colours match the other tiers. Losing bloom costs a little
  * glow at night. Losing Neutral tone mapping would wash the whole palette out,
- * which is a far worse trade. One difference remains: without a composer three
+ * which is a far worse trade. Two differences remain: without a composer three
  * mixes fog in after the tone curve rather than before it, so distant haze is
- * a little thinner.
+ * a little thinner; and the glass at the gates is plain see-through glass, not
+ * glass that refracts, which would have three draw the scene twice a frame
+ * (see World.tsx).
  */
 
 export type QualityId = 'high' | 'balanced' | 'safe';

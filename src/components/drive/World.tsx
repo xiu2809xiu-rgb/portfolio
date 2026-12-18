@@ -49,7 +49,7 @@ export function World({
       <Terrain />
       <Roads />
       <PlazaLetters />
-      <Districts clock={clock} />
+      <Districts clock={clock} refracts={quality.post} />
       <Trees count={quality.trees} />
       <StreetLamps clock={clock} quality={quality} />
       <Crates />
@@ -59,6 +59,18 @@ export function World({
 }
 
 const NORMAL_SCALE = new THREE.Vector2(0.85, 0.85);
+
+/*
+  The glass at the gates and the campus canopy refract what is behind them on
+  the tiers with a composer. Refracting glass has three draw every opaque
+  object in view a second time, into a mipmapped target, every frame it is in
+  view: on the tier without a composer, the one for weak GPUs, that was about
+  half of each frame, and every opaque shader compiled twice. There they are
+  plain see-through glass instead, as the car's own glass is, and let as much
+  of what is behind them through.
+*/
+const CANOPY_GLASS = { refracting: { transmission: 0.22, opacity: 0.82 }, plain: { transmission: 0, opacity: 0.76 } };
+const GATE_GLASS = { refracting: { transmission: 0.45, opacity: 0.36 }, plain: { transmission: 0, opacity: 0.26 } };
 
 function Terrain() {
   const maps = useMemo(() => grassMaps(), []);
@@ -282,11 +294,11 @@ interface BuildingBlock {
   rotation?: number;
 }
 
-function Districts({ clock }: { clock: React.RefObject<DayNight> }) {
+function Districts({ clock, refracts }: { clock: React.RefObject<DayNight>; refracts: boolean }) {
   return (
     <>
       {districts.map((district) => (
-        <DistrictBlock key={district.id} district={district} clock={clock} />
+        <DistrictBlock key={district.id} district={district} clock={clock} refracts={refracts} />
       ))}
     </>
   );
@@ -295,9 +307,12 @@ function Districts({ clock }: { clock: React.RefObject<DayNight> }) {
 function DistrictBlock({
   district,
   clock,
+  refracts,
 }: {
   district: District;
   clock: React.RefObject<DayNight>;
+  /** Whether glass refracts; see CANOPY_GLASS. */
+  refracts: boolean;
 }) {
   const [centreX, centreZ] = districtCentre(district);
   const [gateX, gateZ] = districtGate(district);
@@ -384,6 +399,7 @@ function DistrictBlock({
             blocks={blocks}
             accent={accent}
             trimMaterial={trimMaterial}
+            refracts={refracts}
           />
         </group>
 
@@ -393,6 +409,7 @@ function DistrictBlock({
           clock={clock}
           position={[gateX, 0, gateZ]}
           yaw={yaw}
+          refracts={refracts}
         />
       </RigidBody>
     </group>
@@ -517,11 +534,13 @@ function DistrictArchitecture({
   blocks,
   accent,
   trimMaterial,
+  refracts,
 }: {
   district: District;
   blocks: BuildingBlock[];
   accent: string;
   trimMaterial: THREE.MeshStandardMaterial;
+  refracts: boolean;
 }) {
   switch (district.form) {
     case 'campus':
@@ -532,9 +551,8 @@ function DistrictArchitecture({
               color="#7eb6cc"
               roughness={0.18}
               metalness={0.08}
-              transmission={0.22}
               transparent
-              opacity={0.82}
+              {...(refracts ? CANOPY_GLASS.refracting : CANOPY_GLASS.plain)}
             />
           </RoundedBox>
           {[-3.8, 3.8].map((x) => (
@@ -641,12 +659,14 @@ function StationPortal({
   clock,
   position,
   yaw,
+  refracts,
 }: {
   district: District;
   accent: string;
   clock: React.RefObject<DayNight>;
   position: [number, number, number];
   yaw: number;
+  refracts: boolean;
 }) {
   const canopy = useMemo(() => createArchedCanopy(SPUR_WIDTH + 3.2), []);
   const sign = useMemo(() => createStationSignTexture(district, accent), [district, accent]);
@@ -691,10 +711,9 @@ function StationPortal({
               color="#77a7b8"
               roughness={0.08}
               metalness={0.05}
-              transmission={0.45}
               transparent
-              opacity={0.36}
               depthWrite={false}
+              {...(refracts ? GATE_GLASS.refracting : GATE_GLASS.plain)}
             />
           </mesh>
         </group>
