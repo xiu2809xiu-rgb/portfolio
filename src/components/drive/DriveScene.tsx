@@ -18,7 +18,7 @@ import type { DayNight } from './useDayNight';
 import { useDriveControls, type DriveInputRef } from './useDriveControls';
 import type { EngineAudio } from './engine-audio';
 import { qualityById, type QualityId } from './quality';
-import { HoldUntilCompiled } from './WarmUp';
+import { HoldUntilCompiled, WarmEveningLights } from './WarmUp';
 
 /**
  * The drivable world.
@@ -218,6 +218,7 @@ export function DriveScene({
         <ZoneTracker handle={handle} zoneRef={zoneRef} input={input} />
         <Beacon zoneRef={zoneRef} />
       </group>
+      <WarmEveningLights onScreen={!quality.post} />
 
       <EngineSound audio={audio} handle={handle} input={input} />
       <FollowCamera handle={handle} input={input} vehicleId={vehicleId} />

@@ -36,6 +36,21 @@ export interface Program {
 /** Where a pass draws: into a target off the screen, or (null) onto the screen. */
 type Into = THREE.WebGLRenderTarget | null;
 
+/**
+ * Whether three would light this material: such materials take a different
+ * shader for each set of lights, and they are the only ones that do.
+ */
+export function isLit(material: THREE.Material): boolean {
+  return (
+    material instanceof THREE.MeshStandardMaterial ||
+    material instanceof THREE.MeshLambertMaterial ||
+    material instanceof THREE.MeshPhongMaterial ||
+    material instanceof THREE.MeshToonMaterial ||
+    material instanceof THREE.ShadowMaterial ||
+    (material instanceof THREE.ShaderMaterial && material.lights)
+  );
+}
+
 /** Drawn in the opaque pass: neither blended nor refracting what is behind it. */
 function isOpaque(material: THREE.Material): boolean {
   return !material.transparent && !((material as THREE.MeshPhysicalMaterial).transmission > 0);
