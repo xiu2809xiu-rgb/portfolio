@@ -50,6 +50,11 @@ interface Sky {
   readonly texture: THREE.Texture;
   /** Paints and prefilters again if the clock has moved on a step. */
   update(clock: DayNight | null | undefined): void;
+  /**
+   * How much brighter the sky is at the clock's time than as last painted.
+   * The painting moves in steps; scaled by this, its light does not.
+   */
+  glide(clock: DayNight | null | undefined): number;
 }
 
 const skies = new WeakMap<THREE.WebGLRenderer, Sky>();
@@ -107,6 +112,8 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
 
   let painted = step;
   let paintedAt = performance.now();
+  let paintedBrightness = brightness(painted);
+  let glided = { at: painted, brightness: paintedBrightness };
   const target = paintAndFilter(painted);
 
   return {
@@ -119,6 +126,13 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
       paintAndFilter(next, target);
       painted = next;
       paintedAt = now;
+      paintedBrightness = brightness(painted);
+    },
+    glide(clock) {
+      /* Asked by the body and the wheels each frame, at the same time. */
+      const now = clock ? clock.t * STEPS_PER_DAY : painted;
+      if (now !== glided.at) glided = { at: now, brightness: brightness(now) };
+      return glided.brightness / paintedBrightness;
     },
   };
 }
@@ -134,6 +148,7 @@ interface Paint {
   readonly daylight: number;
 }
 
+/** What the painting depends on at a step of the day, which may fall between two. */
 function paintState(step: number): Paint {
   const t = (((step / STEPS_PER_DAY) % 1) + 1) % 1;
   const colours = { sky: new THREE.Color(), fog: new THREE.Color(), sun: new THREE.Color(), ambient: new THREE.Color() };
@@ -320,11 +335,48 @@ function paint(ctx: CanvasRenderingContext2D, state: Paint, skyline: Skyline) {
 }
 
 /**
+ * How bright the painting is at a step of the day, which may fall between two:
+ * its sky and its ground, in linear light, each row weighted by the share of
+ * the sphere it covers. The sky is worked out row by row as paint() paints it,
+ * moonlight and dusk's glow and all; the ground from its two ends. The sun and
+ * the skyline are small beside them and left out. It is only ever divided by
+ * itself a step away, so it need not be exact, only follow the painting.
+ */
+function brightness(step: number): number {
+  const state = paintState(step);
+  const dark = 1 - state.daylight;
+  const glowing = dark * THREE.MathUtils.smoothstep(state.elevation, -0.18, -0.1);
+  let sum = 0;
+  let weights = 0;
+  for (let y = 0; y < HORIZON; y += 1) {
+    const h = Math.sin(((HORIZON - y - 0.5) / HORIZON) * (Math.PI / 2));
+    const k = Math.pow(THREE.MathUtils.clamp(h * 1.5 + 0.06, 0, 1), 0.55);
+    row.copy(state.horizon).lerp(state.zenith, k);
+    moon.copy(MOON_HORIZON).lerp(MOON_ZENITH, k);
+    const short = dark - luminance(row) / luminance(moon);
+    const glow = y >= HORIZON - 16 ? luminance(GLOW) * glowing * ((y - (HORIZON - 16)) / 16) : 0;
+    const weight = Math.sqrt(1 - h * h);
+    sum += (luminance(row) + (short > 0 ? luminance(moon) * short : 0) + glow) * weight;
+    weights += weight;
+  }
+  const near = mixed.copy(GROUND_NIGHT).lerp(GROUND_DAY, state.daylight);
+  const nearLuminance = luminance(near);
+  const deep = mixed.copy(DEEP_NIGHT).lerp(DEEP_DAY, state.daylight);
+  /* The ground's rows weigh as the sky's do, most at the horizon. */
+  sum += ((nearLuminance * 2 + luminance(deep)) / 3) * weights;
+  return Math.max(sum / (weights * 2), 1e-4);
+}
+
+/**
  * Binds the reflection to some materials and keeps it in step with the day.
  *
  * Bound on the first frame, inside the render loop, rather than while React is
- * rendering. `entries` pairs each material with how strongly it reflects; the
- * painting itself follows the day into night, so the strength does not have to.
+ * rendering. `entries` pairs each material with how strongly it reflects. The
+ * painting itself follows the day into night, so the strength does not have
+ * to; but it is painted afresh only every step of the day, and through dusk
+ * and dawn a whole step made the paint jump brighter or darker every second
+ * and a quarter, while the sky and the road changed smoothly. So between
+ * paintings the strength follows the sky's brightness instead.
  */
 export function useSkyReflection(
   entries: readonly (readonly [THREE.MeshStandardMaterial, number])[],
@@ -340,13 +392,14 @@ export function useSkyReflection(
     const sky = skyFor(gl, clock?.current);
     sky.update(clock?.current);
     if (bound.current?.entries !== entries || bound.current.texture !== sky.texture) {
-      for (const [material, strength] of entries) {
+      for (const [material] of entries) {
         material.envMap = sky.texture;
-        material.envMapIntensity = strength;
         material.needsUpdate = true;
       }
       bound.current = { entries, texture: sky.texture };
     }
+    const glide = sky.glide(clock?.current);
+    for (const [material, strength] of entries) material.envMapIntensity = strength * glide;
   });
   /* eslint-enable react-hooks/immutability */
 }
