@@ -52,8 +52,13 @@ export function DriveScene({
   /** Null until the visitor starts the engine; audio needs a user gesture. */
   audio?: EngineAudio | null;
   qualityId?: QualityId;
-  /** Called once if the GPU drops the context, so the page can offer a way out. */
-  onContextLost?: () => void;
+  /**
+   * Called once if the context is lost, so the page can offer a way out.
+   * `inBackground` is whether the page was out of sight when it went, or had
+   * only just come back: a browser drops a hidden page's context to save
+   * memory, which says nothing about whether this GPU can draw the scene.
+   */
+  onContextLost?: (inBackground: boolean) => void;
   /** Called before the first frame if this GPU cannot draw the tier at all; see onCreated. */
   onTierUnsupported?: () => void;
   /** Called once the world is first shown, its shaders compiled; until then the page shows it loading. */
@@ -265,20 +270,37 @@ function EngineSound({
  *
  * There is no rendering trick that recovers from this. The useful thing is to
  * say so, and offer a way back at a cheaper setting.
+ *
+ * Unless the page was out of sight. A browser takes the context from a page in
+ * the background — a phone does when another app comes to the front — to have
+ * the memory back, and it may report it as the page comes back into view, so
+ * a loss in the moment after that counts as one in the background too.
  */
-function ContextGuard({ onLost }: { onLost?: () => void }) {
+function ContextGuard({ onLost }: { onLost?: (inBackground: boolean) => void }) {
   const gl = useThree((state) => state.gl);
 
   useEffect(() => {
     if (!onLost) return;
     const canvas = gl.domElement;
-    const handle = () => onLost();
+    let backAt = -Infinity;
+    const seen = () => {
+      if (document.visibilityState === 'visible') backAt = performance.now();
+    };
+    const handle = () =>
+      onLost(document.visibilityState === 'hidden' || performance.now() - backAt < BACK_FROM_HIDDEN_MS);
+    document.addEventListener('visibilitychange', seen);
     canvas.addEventListener('webglcontextlost', handle);
-    return () => canvas.removeEventListener('webglcontextlost', handle);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      canvas.removeEventListener('webglcontextlost', handle);
+    };
   }, [gl, onLost]);
 
   return null;
 }
+
+/** How long after coming back into view a lost context still counts as lost in the background. */
+const BACK_FROM_HIDDEN_MS = 1500;
 
 /**
  * Lets go of three's own lookup table for physically based shading when the

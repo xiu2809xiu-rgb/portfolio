@@ -189,20 +189,6 @@ export function DriveClient() {
   /* Mirrors `audio` so teardown does not have to depend on it — see below. */
   const audioRef = useRef<EngineAudio | null>(null);
 
-  /*
-    A lost context does not come back on its own. The browser only retries if the
-    driver has resources to spare, and one that has just run out generally has
-    not — so the canvas stays blank white with the HUD still ticking over it.
-    Stepping the tier down and offering a restart is the only thing that actually
-    helps, and it beats leaving someone looking at a white page.
-  */
-  const handleContextLost = useCallback(() => {
-    setLost(true);
-    const next = stepDown(sceneQuality);
-    if (next) setQuality(next);
-    setSteppedDown(next !== null);
-  }, [sceneQuality]);
-
   const rebuild = useCallback((tier: QualityId) => {
     /*
       Clear the shared handle before the new scene mounts. It outlives the
@@ -217,6 +203,49 @@ export function DriveClient() {
   }, []);
 
   const restart = useCallback(() => rebuild(qualityId), [rebuild, qualityId]);
+
+  /* Set when the context went while the page was out of sight; see below. */
+  const [lostAway, setLostAway] = useState(false);
+
+  /*
+    A lost context does not come back on its own. The browser only retries if the
+    driver has resources to spare, and one that has just run out generally has
+    not — so the canvas stays blank white with the HUD still ticking over it.
+    Stepping the tier down and offering a restart is the only thing that actually
+    helps, and it beats leaving someone looking at a white page.
+
+    Except when the page was out of sight. A browser takes the memory back
+    from a page nobody is looking at, and that says nothing about whether the
+    GPU can draw the scene: the panel blamed the GPU and the tier was turned
+    down for good, on a phone that had only been put down to answer a message.
+    The scene is built again on the same tier instead, once the page is back
+    in view.
+  */
+  const handleContextLost = useCallback(
+    (inBackground: boolean) => {
+      if (inBackground) {
+        if (document.visibilityState === 'visible') rebuild(sceneQuality);
+        else setLostAway(true);
+        return;
+      }
+      setLost(true);
+      const next = stepDown(sceneQuality);
+      if (next) setQuality(next);
+      setSteppedDown(next !== null);
+    },
+    [rebuild, sceneQuality],
+  );
+
+  useEffect(() => {
+    if (!lostAway) return;
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      setLostAway(false);
+      rebuild(sceneQuality);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [lostAway, rebuild, sceneQuality]);
 
   /*
     Which scene has been shown. A scene holds the world back while its shaders
