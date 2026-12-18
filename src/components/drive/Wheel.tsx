@@ -124,8 +124,7 @@ interface WheelGeometry {
   and a listener on them to free it, which holds on to that renderer, so they
   are disposed of when the car leaves the scene (see useWheelLook): that frees
   the copy and drops the listener, and the next renderer uploads them again
-  from what is kept here. Other shared pieces of the world still hold an old
-  renderer the same way; these no longer do.
+  from what is kept here. The world's shared pieces are let go of the same way.
 */
 const built = new Map<number, WheelGeometry>();
 

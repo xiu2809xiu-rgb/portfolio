@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -209,6 +209,7 @@ export function DriveScene({
       <FollowCamera handle={handle} input={input} vehicleId={vehicleId} />
       {quality.post ? <Post shot={shot || probe} /> : null}
       <ContextGuard onLost={onContextLost} />
+      <SharedTableRelease />
     </Canvas>
   );
 }
@@ -262,4 +263,42 @@ function ContextGuard({ onLost }: { onLost?: () => void }) {
   }, [gl, onLost]);
 
   return null;
+}
+
+/**
+ * Lets go of three's own lookup table for physically based shading when the
+ * scene ends.
+ *
+ * three keeps a single table for the whole page (its DFG_LUT), a small texture
+ * every renderer uploads to draw a physically based material, and each leaves a
+ * listener on it to free that copy, which holds on to the renderer. Like the
+ * trees' and the ground's shared pieces, it kept the renderer of every scene
+ * started and left in the same tab in memory. Disposing it frees every
+ * renderer's copy and drops the listeners; a renderer still drawing, the home
+ * page's avatar for one, uploads it again on its next frame. three gives no way
+ * to it but through the uniforms of a material a renderer has drawn, so it is
+ * looked up once this scene has drawn.
+ */
+function SharedTableRelease() {
+  const table = useRef<THREE.Texture | null>(null);
+  useFrame(({ gl, scene }) => {
+    table.current ??= drawnTable(gl, scene);
+  });
+  useEffect(() => () => table.current?.dispose(), []);
+  return null;
+}
+
+/** three's table, from the first material in the scene the renderer has drawn with it. */
+function drawnTable(gl: THREE.WebGLRenderer, scene: THREE.Scene): THREE.Texture | null {
+  let found: THREE.Texture | null = null;
+  scene.traverse((object) => {
+    if (found || !(object instanceof THREE.Mesh)) return;
+    for (const material of [object.material].flat()) {
+      if (!gl.properties.has(material)) continue;
+      const drawn = gl.properties.get(material) as { uniforms?: { dfgLUT?: { value?: unknown } } };
+      const value = drawn.uniforms?.dfgLUT?.value;
+      if (value instanceof THREE.Texture) found = value;
+    }
+  });
+  return found;
 }

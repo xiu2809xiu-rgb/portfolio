@@ -590,9 +590,9 @@ export function CarBody({
     it leaves a listener on its geometry, holding on to that renderer and its
     copy on the GPU. When the body leaves the scene its geometry is disposed
     of: the copy is freed, the listener goes, and the next renderer uploads it
-    again from what the cache still holds. That is only this cache: the
-    trees' and the ground's shared geometry and textures hold renderers the
-    same way, so a scene restarted in the same page still keeps the one before.
+    again from what the cache still holds. The trees' and the ground's shared
+    geometry and textures, and three's own lookup table, are let go of the
+    same way when the scene ends, so none of them keeps a scene that has gone.
   */
   useEffect(() => {
     const gltf = loaded.gltf;

@@ -17,7 +17,7 @@ import {
   spurBearings,
   type District,
 } from '@/content/drive-world';
-import { grassMaps, tarmacMaps } from './textures';
+import { grassMaps, releaseSurfaceMaps, tarmacMaps } from './textures';
 import { PlazaLetters } from './PlazaLetters';
 import { Trees } from './Trees';
 import type { DayNight } from './useDayNight';
@@ -41,6 +41,9 @@ export function World({
   clock: React.RefObject<DayNight>;
   quality: Quality;
 }) {
+  /* The grass and the tarmac outlive the scene, but not what its renderer holds of them. */
+  useEffect(() => releaseSurfaceMaps, []);
+
   return (
     <>
       <Terrain />

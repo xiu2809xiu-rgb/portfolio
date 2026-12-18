@@ -14,7 +14,8 @@ import * as THREE from 'three';
  * across repeats without a visible seam or a repeating blotch.
  *
  * Textures are cached at module scope. They are immutable once built and shared
- * by every mesh that asks, so a component re-render never rebuilds one.
+ * by every mesh that asks, so a component re-render never rebuilds one. What a
+ * renderer uploads of them is not kept: see releaseSurfaceMaps.
  */
 
 /* ── Noise ────────────────────────────────────────────────────────────────
@@ -266,4 +267,24 @@ export function grassMaps(): SurfaceMaps {
 export function tarmacMaps(): SurfaceMaps {
   if (!tarmacCache) tarmacCache = buildTarmac();
   return tarmacCache;
+}
+
+/**
+ * Frees what every renderer has uploaded of the cached textures, for when the
+ * world leaves the scene.
+ *
+ * Each renderer that draws a texture leaves a listener on it to free its copy,
+ * and the listener holds on to that renderer. The cache outlives the scene, so
+ * without this the renderer of every drive started and left in the same tab
+ * stayed in memory. Disposing frees the copies and drops the listeners; the
+ * canvases are kept, and the next renderer to draw a texture uploads it again
+ * from its canvas.
+ */
+export function releaseSurfaceMaps() {
+  for (const maps of [grassCache, tarmacCache]) {
+    if (!maps) continue;
+    maps.map.dispose();
+    maps.normalMap.dispose();
+    maps.roughnessMap.dispose();
+  }
 }

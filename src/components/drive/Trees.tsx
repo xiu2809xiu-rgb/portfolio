@@ -242,11 +242,22 @@ function scrub(): THREE.BufferGeometry {
   );
 }
 
+/*
+  Built once, when the module loads, and kept for the life of the page. Every
+  renderer that draws a shape leaves a listener on it to free its copy on the
+  GPU, and the listener holds on to that renderer, so when the trees leave the
+  scene the shapes are disposed of: the copies are freed, the listeners go, and
+  the next renderer uploads the shapes again from what is kept here.
+*/
 const SPECIES = [
   { geometry: broadleaf(), share: 0.46, minScale: 0.82, maxScale: 1.38, collides: true },
   { geometry: conifer(), share: 0.34, minScale: 0.88, maxScale: 1.48, collides: true },
   { geometry: scrub(), share: 0.2, minScale: 0.8, maxScale: 1.55, collides: false },
 ];
+
+function releaseSpecies() {
+  for (const species of SPECIES) species.geometry.dispose();
+}
 
 const WIND_UNIFORMS = { uTime: { value: 0 }, uWind: { value: 0.12 } };
 const WIND_PARS = /* glsl */ `
@@ -355,6 +366,9 @@ export function Trees({ count = 620 }: { count?: number }) {
   useFrame((state) => {
     WIND_UNIFORMS.uTime.value = state.clock.elapsedTime;
   });
+
+  /* The shapes outlive the scene: see SPECIES. */
+  useEffect(() => releaseSpecies, []);
 
   return (
     <>
