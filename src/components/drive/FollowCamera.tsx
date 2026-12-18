@@ -6,7 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { vehicleById } from '@/content/drive-vehicles';
 import { liveBody, type CarHandle } from './car-handle';
 import type { DriveInputRef } from './useDriveControls';
-import { COCKPIT_VIEW, VIEWS } from './views';
+import { COCKPIT_VIEW, FRONT_VIEW, VIEWS } from './views';
 
 /* The views live in a leaf module; still importable from here. */
 export { VIEWS, type ViewName } from './views';
@@ -97,7 +97,7 @@ export function FollowCamera({
       const ease = switched ? 1 : 1 - Math.exp(-26 * delta);
       smoothed.current.lerp(desired.current, ease);
       lookAt.current.lerp(target.current, switched ? 1 : 1 - Math.exp(-22 * delta));
-    } else if (view === 2) {
+    } else if (view === FRONT_VIEW) {
       /* ── Front: ahead of the car, looking back along its nose. ── */
       desired.current
         .set(t.x, t.y, t.z)

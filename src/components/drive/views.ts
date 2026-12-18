@@ -16,3 +16,6 @@ export type ViewName = (typeof VIEWS)[number];
 
 /** The driver's-eye view: the camera moves inside and the body hides itself. */
 export const COCKPIT_VIEW = VIEWS.indexOf('Cockpit');
+
+/** Ahead of the car, looking back at it. */
+export const FRONT_VIEW = VIEWS.indexOf('Front');
