@@ -61,13 +61,14 @@ export function DriveScene({
   onContextLost?: (inBackground: boolean) => void;
   /** Called before the first frame if this GPU cannot draw the tier at all; see onCreated. */
   onTierUnsupported?: () => void;
-  /** Called once the world is first shown, its shaders compiled; until then the page shows it loading. */
+  /** Called once the world has first been drawn, its shaders compiled; until then the page shows it loading. */
   onShown?: () => void;
 }) {
   const input = useDriveControls();
   const quality = qualityById(qualityId);
   const { colours, advance } = useDayNight(clockRef);
-  /* Everything but the sky, hidden until its shaders are compiled: see HoldUntilCompiled. */
+  /* Everything but the sky, hidden until its shaders are compiled: see
+     HoldUntilCompiled, which shows it itself, a frame before it says so. */
   const world = useRef<THREE.Group>(null);
   const [shown, setShown] = useState(false);
   const show = useCallback(() => {

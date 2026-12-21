@@ -28,49 +28,69 @@ const FIRST_LIMIT_MS = 8000;
  * drawn first: the frame loop is what sets up what the shaders depend on —
  * the lights the clock asks for, the reflection bound to the car — and a
  * shader compiled before that would not be the one drawn.
+ *
+ * Once the shaders are ready the group is shown here, still under the loading
+ * screen, and `onReady` waits for a frame to have drawn it. That first frame
+ * is the slowest of the drive even now — the world's buffers and textures go
+ * up to the GPU in it, and the shadow's own shaders compile — and the page
+ * used to take its loading screen away as it was told, before the world had
+ * been drawn: for as long as that frame took, the screen showed the empty sky
+ * with the HUD over it.
  */
 export function HoldUntilCompiled({
   world,
   onScreen,
   onReady,
 }: {
-  /** The group held back, hidden until `onReady`. */
+  /** The group held back, hidden until its shaders are ready. */
   world: React.RefObject<THREE.Group | null>;
   /** Whether the scene is drawn to the screen, as on the tier without a composer. */
   onScreen: boolean;
+  /** Called once a frame has drawn the world. */
   onReady: () => void;
 }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
-  const job = useRef<{ frames: number; compiling: Compiling | null; ready: boolean }>({
+  const job = useRef<{
+    frames: number;
+    compiling: Compiling | null;
+    /** Held; compiling; shown since the last frame; drawn by the last frame, so ready. */
+    step: 'held' | 'compiling' | 'showing' | 'drawing' | 'ready';
+  }>({
     frames: 0,
     compiling: null,
-    ready: false,
+    step: 'held',
   });
 
-  /* Flagging the scene and showing a group for a moment are what this is
-     for; the harness waits on the flag, as it waits on the car body's. */
+  /* Flagging the scene and showing a group are what this is for; the harness
+     waits on the flag, as it waits on the car body's. */
   /* eslint-disable react-hooks/immutability */
   useLayoutEffect(() => {
     const state = job.current;
-    if (!state.ready) scene.userData.held = true;
+    if (state.step !== 'ready') scene.userData.held = true;
     return () => state.compiling?.cancel();
   }, [scene]);
 
   useFrame(() => {
     const state = job.current;
     const group = world.current;
-    if (!group || state.ready || state.compiling) return;
+    if (!group) return;
+    if (state.step === 'showing') {
+      /* Shown since the last frame: this one draws it. */
+      state.step = 'drawing';
+      return;
+    }
+    if (state.step === 'drawing') {
+      state.step = 'ready';
+      scene.userData.held = false;
+      onReady();
+      return;
+    }
+    if (state.step !== 'held') return;
     state.frames += 1;
     if (state.frames < 2) return;
 
-    const ready = () => {
-      if (state.ready) return;
-      state.ready = true;
-      scene.userData.held = false;
-      onReady();
-    };
     /* Shown for the compile itself, so that the lights inside it count. */
     const hidden = !group.visible;
     group.visible = true;
@@ -82,8 +102,11 @@ export function HoldUntilCompiled({
     } finally {
       group.visible = !hidden;
     }
+    state.step = 'compiling';
     void state.compiling.ready.then((go) => {
-      if (go) ready();
+      if (!go || state.step !== 'compiling') return;
+      group.visible = true;
+      state.step = 'showing';
     });
   });
   /* eslint-enable react-hooks/immutability */
