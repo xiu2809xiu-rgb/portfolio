@@ -302,6 +302,11 @@ export function DriveClient() {
     audioRef.current = engine;
     setAudio(engine);
     setSceneQuality(qualityId);
+    /* A key of its own for each drive's scene, so it starts unshown. A drive
+       ended by Reduce Motion kept the key it had, already marked shown, and
+       the next Start put the HUD over a world still held back, with no
+       loading state. */
+    setSceneKey((key) => key + 1);
     setStarted(true);
   }, [soundOn, vehicleId, qualityId]);
 
