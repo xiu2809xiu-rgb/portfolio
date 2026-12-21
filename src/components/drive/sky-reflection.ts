@@ -51,11 +51,16 @@ interface Sky {
   /** Paints and prefilters again if the clock has moved on a step. */
   update(clock: DayNight | null | undefined): void;
   /**
-   * How much brighter the sky is at the clock's time than as last painted.
-   * The painting moves in steps; scaled by this, its light does not.
+   * How much brighter the sky is at the clock's time than as last painted, as
+   * seen by a surface that takes its light in the proportions `weights` gives
+   * (see weightsOf). The painting moves in steps; scaled by this, its light
+   * does not.
    */
-  glide(clock: DayNight | null | undefined): number;
+  glide(clock: DayNight | null | undefined, weights: Rgb): number;
 }
+
+/** Red, green and blue, in linear light. */
+type Rgb = readonly [number, number, number];
 
 const skies = new WeakMap<THREE.WebGLRenderer, Sky>();
 
@@ -95,7 +100,7 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
   const source = new THREE.CanvasTexture(canvas);
   source.mapping = THREE.EquirectangularReflectionMapping;
   source.colorSpace = THREE.SRGBColorSpace;
-  const skyline = makeSkyline();
+  const skyline = theSkyline();
   const pmrem = new THREE.PMREMGenerator(gl);
 
   const paintAndFilter = (step: number, into?: THREE.WebGLRenderTarget) => {
@@ -112,8 +117,8 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
 
   let painted = step;
   let paintedAt = performance.now();
-  let paintedBrightness = brightness(painted);
-  let glided = { at: painted, brightness: paintedBrightness };
+  let paintedLight = lightOf(painted);
+  let glided = { at: painted, light: paintedLight };
   const target = paintAndFilter(painted);
 
   return {
@@ -126,16 +131,18 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
       paintAndFilter(next, target);
       painted = next;
       paintedAt = now;
-      paintedBrightness = brightness(painted);
+      paintedLight = lightOf(painted);
     },
-    glide(clock) {
-      /* Asked by the body and the wheels each frame, at the same time. */
+    glide(clock, weights) {
+      /* Asked for every reflecting material each frame, at the same time. */
       const now = clock ? clock.t * STEPS_PER_DAY : painted;
-      if (now !== glided.at) glided = { at: now, brightness: brightness(now) };
-      return glided.brightness / paintedBrightness;
+      if (now !== glided.at) glided = { at: now, light: lightOf(now) };
+      return dot(glided.light, weights) / Math.max(dot(paintedLight, weights), 1e-6);
     },
   };
 }
+
+const dot = (a: Rgb, b: Rgb) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** What the painting depends on, for one step of the day. */
 interface Paint {
@@ -225,6 +232,10 @@ interface Skyline {
   /** Buildings: left edge, width and height, in pixels. */
   readonly blocks: readonly (readonly [number, number, number])[];
 }
+
+let skyline: Skyline | null = null;
+/** The skyline, made once: it is the same every time. */
+const theSkyline = () => (skyline ??= makeSkyline());
 
 /** The same skyline every time, from a fixed seed. */
 function makeSkyline(): Skyline {
@@ -334,37 +345,103 @@ function paint(ctx: CanvasRenderingContext2D, state: Paint, skyline: Skyline) {
   ctx.fill();
 }
 
-/**
- * How bright the painting is at a step of the day, which may fall between two:
- * its sky and its ground, in linear light, each row weighted by the share of
- * the sphere it covers. The sky is worked out row by row as paint() paints it,
- * moonlight and dusk's glow and all; the ground from its two ends. The sun and
- * the skyline are small beside them and left out. It is only ever divided by
- * itself a step away, so it need not be exact, only follow the painting.
- */
-function brightness(step: number): number {
-  const state = paintState(step);
-  const dark = 1 - state.daylight;
-  const glowing = dark * THREE.MathUtils.smoothstep(state.elevation, -0.18, -0.1);
-  let sum = 0;
-  let weights = 0;
-  for (let y = 0; y < HORIZON; y += 1) {
-    const h = Math.sin(((HORIZON - y - 0.5) / HORIZON) * (Math.PI / 2));
-    const k = Math.pow(THREE.MathUtils.clamp(h * 1.5 + 0.06, 0, 1), 0.55);
-    row.copy(state.horizon).lerp(state.zenith, k);
-    moon.copy(MOON_HORIZON).lerp(MOON_ZENITH, k);
-    const short = dark - luminance(row) / luminance(moon);
-    const glow = y >= HORIZON - 16 ? luminance(GLOW) * glowing * ((y - (HORIZON - 16)) / 16) : 0;
-    const weight = Math.sqrt(1 - h * h);
-    sum += (luminance(row) + (short > 0 ? luminance(moon) * short : 0) + glow) * weight;
-    weights += weight;
+/* ── The painting's light ──────────────────────────────────────────────────
+   What the glide divides by: how much light the painting holds at a time of
+   day, in linear red, green and blue, each row of it weighted by the share of
+   the sphere it covers.
+
+   It used to be worked out from the palette, and left out what is drawn over
+   the sky: the sun, the trees, and dusk's glow, which the canvas adds to the
+   sky in sRGB rather than in linear light, so that it adds several times the
+   light its own colour holds. Through dusk, as the glow grew, the painting
+   held more light than that said, the reflection glided too dim between
+   paintings, and each painting brightened the car again, most plainly the
+   orange car, which shows the most of the glow's red. Now each step of the
+   day is painted as the reflection paints it, and read back.              */
+
+/** sRGB bytes, as linear light. */
+const LINEAR = Float32Array.from({ length: 256 }, (_, v) => {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+});
+
+/** Each row's share of the sphere: rows near the top and bottom cover less of it. */
+const ROW_WEIGHTS = Float32Array.from({ length: HEIGHT }, (_, y) => Math.sin(((y + 0.5) / HEIGHT) * Math.PI));
+
+/** The light of each whole step of the day, as it is read back. The same every day, so kept. */
+const stepLight = new Map<number, Rgb>();
+let reading: CanvasRenderingContext2D | null | undefined;
+
+/** The light of the painting at a whole step of the day. */
+function lightAtStep(step: number): Rgb {
+  const key = ((step % STEPS_PER_DAY) + STEPS_PER_DAY) % STEPS_PER_DAY;
+  const known = stepLight.get(key);
+  if (known) return known;
+  if (reading === undefined) {
+    const canvas = document.createElement('canvas');
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    reading = canvas.getContext('2d', { willReadFrequently: true });
   }
-  const near = mixed.copy(GROUND_NIGHT).lerp(GROUND_DAY, state.daylight);
-  const nearLuminance = luminance(near);
-  const deep = mixed.copy(DEEP_NIGHT).lerp(DEEP_DAY, state.daylight);
-  /* The ground's rows weigh as the sky's do, most at the horizon. */
-  sum += ((nearLuminance * 2 + luminance(deep)) / 3) * weights;
-  return Math.max(sum / (weights * 2), 1e-4);
+  /* Without a canvas to read, the same light at every step: no glide. */
+  if (!reading) return [1, 1, 1];
+  paint(reading, paintState(key), theSkyline());
+  const data = reading.getImageData(0, 0, WIDTH, HEIGHT).data;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let weights = 0;
+  for (let y = 0; y < HEIGHT; y += 1) {
+    const weight = ROW_WEIGHTS[y];
+    let rr = 0;
+    let gg = 0;
+    let bb = 0;
+    for (let i = y * WIDTH * 4, end = i + WIDTH * 4; i < end; i += 4) {
+      rr += LINEAR[data[i]];
+      gg += LINEAR[data[i + 1]];
+      bb += LINEAR[data[i + 2]];
+    }
+    r += rr * weight;
+    g += gg * weight;
+    b += bb * weight;
+    weights += WIDTH * weight;
+  }
+  const light: Rgb = [r / weights, g / weights, b / weights];
+  stepLight.set(key, light);
+  return light;
+}
+
+/** The light of the painting at a step of the day which may fall between two: the painting changes smoothly between them. */
+function lightOf(step: number): Rgb {
+  const whole = Math.floor(step);
+  const a = lightAtStep(whole);
+  const k = step - whole;
+  if (k === 0) return a;
+  const b = lightAtStep(whole + 1);
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+/** How the eye weighs the channels in linear light. */
+const LUMA: Rgb = [0.2126, 0.7152, 0.0722];
+
+/**
+ * What every surface's finish reflects of the sky's own colour, whatever its
+ * own: a lacquer's or a pane's, the share of light a clear finish sends back
+ * head on. Beside a bright colour it is little; a dark surface shows almost
+ * nothing else.
+ */
+const SHEEN = 0.04;
+
+/**
+ * How a surface takes the sky's light, channel by channel: through its own
+ * colour, and its finish's sheen, as the eye weighs the channels. An orange
+ * car shows the sky mostly through its red, which fades at dusk more slowly
+ * than the green the eye weighs most, so the sky's plain brightness was the
+ * wrong measure for it.
+ */
+function weightsOf(material: THREE.MeshStandardMaterial): Rgb {
+  const { r, g, b } = material.color;
+  return [LUMA[0] * (r + SHEEN), LUMA[1] * (g + SHEEN), LUMA[2] * (b + SHEEN)];
 }
 
 /**
@@ -396,7 +473,8 @@ const black = new THREE.Color(0, 0, 0);
  * to; but it is painted afresh only every step of the day, and through dusk
  * and dawn a whole step made the paint jump brighter or darker every second
  * and a quarter, while the sky and the road changed smoothly. So between
- * paintings the strength follows the sky's brightness instead.
+ * paintings the strength follows the painting's light instead, as each
+ * surface takes it.
  *
  * On a GPU that cannot draw the reflection, none is bound, and after dark the
  * surfaces that have no light of their own are given a little in its place.
@@ -406,7 +484,7 @@ export function useSkyReflection(
   clock?: React.RefObject<DayNight>,
 ) {
   const gl = useThree((state) => state.gl);
-  const bound = useRef<{ entries: typeof entries; texture: THREE.Texture } | null>(null);
+  const bound = useRef<{ entries: typeof entries; texture: THREE.Texture; weights: Rgb[] } | null>(null);
   const unlit = useRef<{ entries: typeof entries; filled: readonly (readonly [THREE.MeshStandardMaterial, number])[] } | null>(
     null,
   );
@@ -434,10 +512,12 @@ export function useSkyReflection(
         material.envMap = sky.texture;
         material.needsUpdate = true;
       }
-      bound.current = { entries, texture: sky.texture };
+      bound.current = { entries, texture: sky.texture, weights: entries.map(([material]) => weightsOf(material)) };
     }
-    const glide = sky.glide(clock?.current);
-    for (const [material, strength] of entries) material.envMapIntensity = strength * glide;
+    const { weights } = bound.current;
+    entries.forEach(([material, strength], i) => {
+      material.envMapIntensity = strength * sky.glide(clock?.current, weights[i]);
+    });
   });
   /* eslint-enable react-hooks/immutability */
 }
