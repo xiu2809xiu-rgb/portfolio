@@ -172,8 +172,15 @@ const EVENING_LIMIT_MS = 30000;
  */
 const TURN_MS = 4;
 const HURRY_MS = 16;
-/** The sun's height below which the evening is near enough to hurry: about seven seconds of the clock before dusk. */
+/**
+ * The sun's heights between which the lights are about to change, or are
+ * changing, near enough to hurry: from about seven seconds of the clock before
+ * dusk, and about eight before dawn. Not the whole night: a scene built after
+ * dark, as one rebuilt after its context was lost in the evening, has minutes
+ * before the morning, and hurried, its warm-up was seconds of stutter.
+ */
 const HURRY_BELOW = 0.5;
+const HURRY_ABOVE = -0.2;
 
 /**
  * Once a call has handed a new shader to the driver, the calls wait for the
@@ -350,7 +357,7 @@ export function WarmEveningLights({ onScreen, clock }: { onScreen: boolean; cloc
       return;
     }
     const day = clock.current;
-    const hurry = day.scrub !== null || day.elevation < HURRY_BELOW;
+    const hurry = day.scrub !== null || (day.elevation < HURRY_BELOW && day.elevation > HURRY_ABOVE);
     let done = false;
     try {
       done = step(gl, run, performance.now() + (hurry ? HURRY_MS : TURN_MS), hurry);
