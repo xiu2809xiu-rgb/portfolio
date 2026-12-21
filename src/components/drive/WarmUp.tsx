@@ -3,7 +3,16 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import { compileNow, isLit, meshesUnder, whenReady, type Compiling, type Program } from './compile-ahead';
+import {
+  compileNow,
+  compilerFor,
+  isLit,
+  meshesUnder,
+  whenReady,
+  type Compiler,
+  type Compiling,
+  type Program,
+} from './compile-ahead';
 
 /*
   The scene's shaders, compiled before they are needed: the world's before it
@@ -181,11 +190,19 @@ export function WarmEveningLights({ onScreen }: { onScreen: boolean }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
-  const job = useRef<{ frames: number; started: boolean; cancelled: boolean; timer: number; compiling: Compiling | null }>({
+  const job = useRef<{
+    frames: number;
+    started: boolean;
+    cancelled: boolean;
+    timer: number;
+    compiler: Compiler | null;
+    compiling: Compiling | null;
+  }>({
     frames: 0,
     started: false,
     cancelled: false,
     timer: 0,
+    compiler: null,
     compiling: null,
   });
 
@@ -194,6 +211,7 @@ export function WarmEveningLights({ onScreen }: { onScreen: boolean }) {
     return () => {
       state.cancelled = true;
       window.clearTimeout(state.timer);
+      state.compiler?.dispose();
       state.compiling?.cancel();
     };
   }, []);
@@ -217,6 +235,9 @@ export function WarmEveningLights({ onScreen }: { onScreen: boolean }) {
       });
       const meshes = meshesUnder(scene, isLit);
       const programs = new Set<Program>();
+      /* Against a stand-in for the scene, so the frames' own lights are left as they are. */
+      const compiler = compilerFor(gl, scene, camera, { onScreen, aside: true });
+      state.compiler = compiler;
       let set = 0;
       let next = 0;
 
@@ -232,7 +253,7 @@ export function WarmEveningLights({ onScreen }: { onScreen: boolean }) {
           for (const light of night) light.visible = lights.night;
           for (const sun of suns) sun.castShadow = lights.sunShadow;
           try {
-            for (const program of compileNow(gl, scene, camera, meshes.slice(next, next + BATCH), onScreen)) {
+            for (const program of compiler.compile(meshes.slice(next, next + BATCH))) {
               programs.add(program);
             }
           } catch {
@@ -254,6 +275,8 @@ export function WarmEveningLights({ onScreen }: { onScreen: boolean }) {
           whenIdle(turn);
           return;
         }
+        compiler.dispose();
+        state.compiler = null;
         state.compiling = whenReady([...programs], EVENING_LIMIT_MS);
         void state.compiling.ready.then((finished) => {
           if (finished) scene.userData.lightsWarm = true;

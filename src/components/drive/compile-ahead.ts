@@ -87,6 +87,15 @@ function only(objects: readonly THREE.Object3D[]): THREE.Object3D {
   return root;
 }
 
+/** Whether anything in the scene refracts what is behind it. */
+function refracts(scene: THREE.Scene): boolean {
+  let found = false;
+  scene.traverse((object) => {
+    if (!found) found = materialsOf(object).some((m) => (m as THREE.MeshPhysicalMaterial).transmission > 0);
+  });
+  return found;
+}
+
 /**
  * The passes a frame draws these objects in, as targets and the objects each
  * draws.
@@ -100,26 +109,116 @@ function only(objects: readonly THREE.Object3D[]): THREE.Object3D {
  * refracts, the opaque objects need their second shader too.
  */
 function passes(
-  scene: THREE.Scene,
   objects: readonly THREE.Object3D[],
   onScreen: boolean,
+  refracting: boolean,
   offScreen: () => THREE.WebGLRenderTarget,
 ): [Into, readonly THREE.Object3D[]][] {
   if (!onScreen) return [[offScreen(), objects]];
-  let refracts = false;
-  scene.traverse((object) => {
-    if (!refracts) refracts = materialsOf(object).some((m) => (m as THREE.MeshPhysicalMaterial).transmission > 0);
-  });
   const list: [Into, readonly THREE.Object3D[]][] = [[null, objects]];
-  if (refracts) list.push([offScreen(), objects.filter((o) => materialsOf(o).some(isOpaque))]);
+  if (refracting) list.push([offScreen(), objects.filter((o) => materialsOf(o).some(isOpaque))]);
   return list;
 }
 
 /**
- * Compiles `objects` as the next frame would draw them, under the scene's
- * lights as they are set now, and returns the programs that holds; none is
- * waited for. `onScreen` is whether the scene is drawn to the screen, as on
- * the tier without a composer.
+ * The scene, as something to compile against without disturbing the frames.
+ *
+ * three keeps the lights' state for each scene it draws, and compiling against
+ * a scene sets that state up for its lights as they are at that moment. The
+ * evening's shaders are compiled with the lights switched, between frames, to
+ * the evening's; compiled against the scene itself, the next frame found its
+ * lights changed back, and every lit material it drew went back through
+ * three's choice of shader, in the frame after each of those compiles. Worse,
+ * three draws the sun's shadow before it sets a frame's lights up, so that
+ * frame's shadow was drawn as if under the evening's lights, and compiled
+ * shaders of its own for them, some of which could never be used.
+ *
+ * This is a scene of its own to three, so it has its own state for the lights.
+ * Everything else it takes from the scene, as it is made from it: the fog and
+ * the environment, and the lights, as they are set at the time. Only the
+ * lights are looked for in it, so it holds a list of them rather than going
+ * through the whole scene on every call; the scene's lights do not come and
+ * go in the few seconds a compiler is used for.
+ */
+function asideFrom(scene: THREE.Scene): THREE.Scene {
+  const lights: THREE.Object3D[] = [];
+  scene.traverse((object) => {
+    if ((object as THREE.Light).isLight) lights.push(object);
+  });
+  const aside = Object.create(scene) as THREE.Scene;
+  aside.traverseVisible = (visit) => {
+    for (const light of lights) if (showing(light, scene)) visit(light);
+  };
+  return aside;
+}
+
+/** Whether an object is drawn: it, and everything it hangs from up to the scene, visible. */
+function showing(object: THREE.Object3D, scene: THREE.Scene): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+    if (!node.visible) return false;
+    if (node === scene) return true;
+  }
+  return false;
+}
+
+/** Compiles call after call, sharing what the calls have in common. */
+export interface Compiler {
+  /**
+   * Compiles `objects` as the next frame would draw them, under the scene's
+   * lights as they are set now, and returns the programs that holds; none is
+   * waited for.
+   */
+  compile(objects: readonly THREE.Object3D[]): Program[];
+  /** Lets go of the target off the screen, if one was made. */
+  dispose(): void;
+}
+
+/**
+ * Compiles for this scene, drawn with this camera. `onScreen` is whether the
+ * scene is drawn to the screen, as on the tier without a composer. `aside`
+ * compiles against a stand-in for the scene (see asideFrom): for lights other
+ * than those the frames are drawn with.
+ */
+export function compilerFor(
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  { onScreen, aside = false }: { onScreen: boolean; aside?: boolean },
+): Compiler {
+  let target: THREE.WebGLRenderTarget | null = null;
+  const offScreen = () => (target ??= new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }));
+  /* What refracts is decided by the tier, so it is looked for once. */
+  const refracting = onScreen && refracts(scene);
+  const against = aside ? asideFrom(scene) : scene;
+  return {
+    compile(objects) {
+      const previous = gl.getRenderTarget();
+      const programs = new Set<Program>();
+      try {
+        for (const [into, drawn] of passes(objects, onScreen, refracting, offScreen)) {
+          if (drawn.length === 0) continue;
+          gl.setRenderTarget(into);
+          for (const material of gl.compile(only(drawn), camera, against)) {
+            const prepared = gl.properties.get(material) as Prepared;
+            prepared.programs?.forEach((program) => programs.add(program));
+          }
+        }
+      } finally {
+        gl.setRenderTarget(previous);
+      }
+      return [...programs];
+    },
+    dispose() {
+      (target as THREE.WebGLRenderTarget | null)?.dispose();
+      target = null;
+    },
+  };
+}
+
+/**
+ * Compiles `objects` once, as the next frame would draw them, under the
+ * scene's lights as they are set now, and returns the programs that holds;
+ * none is waited for.
  */
 export function compileNow(
   gl: THREE.WebGLRenderer,
@@ -128,24 +227,12 @@ export function compileNow(
   objects: readonly THREE.Object3D[],
   onScreen: boolean,
 ): Program[] {
-  let target: THREE.WebGLRenderTarget | null = null;
-  const offScreen = () => (target ??= new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }));
-  const previous = gl.getRenderTarget();
-  const programs = new Set<Program>();
+  const compiler = compilerFor(gl, scene, camera, { onScreen });
   try {
-    for (const [into, drawn] of passes(scene, objects, onScreen, offScreen)) {
-      if (drawn.length === 0) continue;
-      gl.setRenderTarget(into);
-      for (const material of gl.compile(only(drawn), camera, scene)) {
-        const prepared = gl.properties.get(material) as Prepared;
-        prepared.programs?.forEach((program) => programs.add(program));
-      }
-    }
+    return compiler.compile(objects);
   } finally {
-    gl.setRenderTarget(previous);
-    (target as THREE.WebGLRenderTarget | null)?.dispose();
+    compiler.dispose();
   }
-  return [...programs];
 }
 
 /** Programs compiled ahead, on their way to the driver's finishing them. */
