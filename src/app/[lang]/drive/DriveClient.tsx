@@ -204,8 +204,22 @@ export function DriveClient() {
 
   const restart = useCallback(() => rebuild(qualityId), [rebuild, qualityId]);
 
-  /* Set when the context went while the page was out of sight; see below. */
-  const [lostAway, setLostAway] = useState(false);
+  /*
+    The rebuild waiting for the page to come back into view, after the context
+    went while it was out of sight (see below). It listens from the moment the
+    loss is reported. Left to an effect, it began listening only once React had
+    got round to it, and a page that came back in the meantime — a browser may
+    report the loss just as the page comes back — was never rebuilt: a dead
+    canvas with the HUD running over it, and no panel.
+  */
+  const awayRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      if (awayRef.current) document.removeEventListener('visibilitychange', awayRef.current);
+      awayRef.current = null;
+    },
+    [],
+  );
 
   /*
     A lost context does not come back on its own. The browser only retries if the
@@ -224,8 +238,18 @@ export function DriveClient() {
   const handleContextLost = useCallback(
     (inBackground: boolean) => {
       if (inBackground) {
-        if (document.visibilityState === 'visible') rebuild(sceneQuality);
-        else setLostAway(true);
+        if (document.visibilityState === 'visible') {
+          rebuild(sceneQuality);
+        } else if (!awayRef.current) {
+          const back = () => {
+            if (document.visibilityState !== 'visible') return;
+            document.removeEventListener('visibilitychange', back);
+            awayRef.current = null;
+            rebuild(sceneQuality);
+          };
+          awayRef.current = back;
+          document.addEventListener('visibilitychange', back);
+        }
         return;
       }
       setLost(true);
@@ -235,17 +259,6 @@ export function DriveClient() {
     },
     [rebuild, sceneQuality],
   );
-
-  useEffect(() => {
-    if (!lostAway) return;
-    const back = () => {
-      if (document.visibilityState !== 'visible') return;
-      setLostAway(false);
-      rebuild(sceneQuality);
-    };
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
-  }, [lostAway, rebuild, sceneQuality]);
 
   /*
     Which scene has been shown. A scene holds the world back while its shaders
