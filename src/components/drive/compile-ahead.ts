@@ -74,6 +74,45 @@ export function meshesUnder(
 }
 
 /**
+ * One of `objects` for each way three would compile them: the same materials,
+ * on the same kind of object, with the same kind of geometry.
+ *
+ * A material's shader depends on the object it is drawn on only through these
+ * (three 0.185's WebGLPrograms.getParameters): whether it is instanced, batched
+ * or skinned, has colours per instance or morphs, and which attributes and
+ * morphs its geometry has. Another mesh with the same materials and the same
+ * of these finds its shaders compiled already, so it need not be compiled
+ * again. The key errs on the side of telling meshes apart: it has all of the
+ * geometry's attributes, not only those three reads.
+ */
+export function oneOfEachKind(objects: readonly THREE.Object3D[]): THREE.Object3D[] {
+  const seen = new Set<string>();
+  return objects.filter((object) => {
+    const kind = kindOf(object);
+    if (seen.has(kind)) return false;
+    seen.add(kind);
+    return true;
+  });
+}
+
+function kindOf(object: THREE.Object3D): string {
+  const instanced = object as Partial<THREE.InstancedMesh>;
+  const geometry = (object as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+  const attributes = geometry ? Object.entries(geometry.attributes) : [];
+  const morphs = geometry ? Object.entries(geometry.morphAttributes) : [];
+  return [
+    materialsOf(object)
+      .map((material) => material.uuid)
+      .join(),
+    object.type,
+    instanced.instanceColor ? 'colours' : '',
+    instanced.morphTexture ? 'morphs' : '',
+    attributes.map(([name, attribute]) => `${name}${attribute.itemSize}`).join(),
+    morphs.map(([name, list]) => `${name}${list.length}`).join(),
+  ].join('|');
+}
+
+/**
  * Something for `gl.compile` to walk: just these objects, and none of their
  * lights. The scene's own lights are still the ones compiled for, as they
  * are passed in as the scene.

@@ -231,7 +231,7 @@ export function DriveScene({
         <ZoneTracker handle={handle} zoneRef={zoneRef} input={input} />
         <Beacon zoneRef={zoneRef} />
       </group>
-      <WarmEveningLights onScreen={!quality.post} />
+      <WarmEveningLights onScreen={!quality.post} clock={clockRef} />
 
       <EngineSound audio={audio} handle={handle} input={input} />
       <FollowCamera handle={handle} input={input} vehicleId={vehicleId} />

@@ -8,11 +8,13 @@ import {
   compilerFor,
   isLit,
   meshesUnder,
+  oneOfEachKind,
   whenReady,
   type Compiler,
   type Compiling,
   type Program,
 } from './compile-ahead';
+import type { DayNight } from './useDayNight';
 
 /*
   The scene's shaders, compiled before they are needed: the world's before it
@@ -146,31 +148,135 @@ const LIGHT_SETS = [
 ] as const;
 
 /**
- * When the evening's shaders are compiled: this long after the world is shown
- * with the car's body in, once the start has settled. The evening is a minute
- * and a half away even then.
+ * The order the sets are compiled for: dusk's first, as a drive starts in the
+ * morning, then the night's, then the day's. Whichever set the frames are
+ * drawn with goes last: the world was compiled under it before it was shown.
  */
-const EVENING_AFTER_MS = 8000;
-/** However long the driver takes over them, this is given up on after this long. */
-const EVENING_LIMIT_MS = 30000;
-/** Meshes compiled at a time, between looks at the clock: one, as one can take a shader or two. */
-const BATCH = 1;
-/** Time one turn may take when the browser cannot say how much it has idle. */
-const TURN_MS = 6;
+const SET_ORDER = [1, 2, 0] as const;
 
 /**
- * The longest wait for an idle moment: a busy page may have none, and the
- * evening has to be ready in time. Each turn compiles a shader or two, a few
- * milliseconds' work on a laptop and several times that on a phone, so they
- * are spaced out rather than run back to back.
+ * When the evening's shaders are compiled: this long after the world is shown
+ * with the car's body in, once the start has settled; at once if the clock is
+ * moved before then.
  */
-const IDLE_WAIT_MS = 300;
+const EVENING_AFTER_MS = 3000;
+/** However long the driver takes over them, this is given up on after this long. */
+const EVENING_LIMIT_MS = 30000;
 
-type Idle = (run: (deadline?: IdleDeadline) => void) => void;
-const whenIdle: Idle = (run) => {
-  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: IDLE_WAIT_MS });
-  else window.setTimeout(run, IDLE_WAIT_MS / 3);
-};
+/**
+ * How long a turn may take. A turn runs after each frame, in the time before
+ * the next, which on a fast screen would be idle anyway; most of the calls in
+ * it find their shader compiled already and take a fraction of a millisecond.
+ * While the clock is being moved, or the evening is near, a turn may take
+ * longer.
+ */
+const TURN_MS = 4;
+const HURRY_MS = 16;
+/** The sun's height below which the evening is near enough to hurry: about seven seconds of the clock before dusk. */
+const HURRY_BELOW = 0.5;
+
+/**
+ * Once a call has handed a new shader to the driver, the calls wait for the
+ * driver to finish it before the next: at least this long, so that frames are
+ * drawn in between, and at most the longer, however slow it is. Handed several
+ * at once, frame after frame, the driver held up the frames drawn meanwhile,
+ * and the warm-up became a few seconds of stutter. Not while hurrying.
+ */
+const SHADER_GAP_MS = 100;
+const SHADER_WAIT_MS = 2000;
+
+/** One pass over the lights the scene is not drawn with yet. */
+interface Run {
+  compiler: Compiler;
+  /** The lights that come on at dusk, and the suns whose shadow goes at sunset. */
+  night: THREE.Light[];
+  suns: THREE.DirectionalLight[];
+  /** One of each kind of lit mesh: see oneOfEachKind. */
+  meshes: THREE.Object3D[];
+  /** The light sets still to compile for, the next first. */
+  sets: number[];
+  /** The mesh to compile next, for the first of `sets`. */
+  next: number;
+  programs: Set<Program>;
+  /** The shaders the last call handed the driver, and when. */
+  handed: { programs: Program[]; at: number } | null;
+}
+
+function beginRun(
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  onScreen: boolean,
+): Run {
+  const night: THREE.Light[] = [];
+  const suns: THREE.DirectionalLight[] = [];
+  scene.traverse((object) => {
+    if (object instanceof THREE.PointLight || object instanceof THREE.SpotLight) night.push(object);
+    else if (object instanceof THREE.DirectionalLight) suns.push(object);
+  });
+  const drawn = LIGHT_SETS.findIndex(
+    (set) =>
+      set.night === night.some((light) => light.visible) && set.sunShadow === suns.some((sun) => sun.castShadow),
+  );
+  const meshes = oneOfEachKind(meshesUnder(scene, isLit));
+  return {
+    /* Against a stand-in for the scene, so the frames' own lights are left as they are. */
+    compiler: compilerFor(gl, scene, camera, { onScreen, aside: true }),
+    night,
+    suns,
+    meshes,
+    sets: meshes.length === 0 ? [] : [...SET_ORDER.filter((set) => set !== drawn), ...SET_ORDER.filter((set) => set === drawn)],
+    next: 0,
+    programs: new Set(),
+    handed: null,
+  };
+}
+
+/** The programs the renderer has made, newest last. */
+const programsOf = (gl: THREE.WebGLRenderer) => (gl.info.programs ?? []) as unknown as Program[];
+
+/**
+ * Compiles the run's next meshes, one call at a time, until `until`: at least
+ * one call, unless the last new shader is still with the driver (see
+ * SHADER_GAP_MS), and no more once a call hands the driver a new one. True
+ * once every set is done.
+ *
+ * The lights are switched to the set for each call and back straight after,
+ * in the same task, so no frame is ever drawn under them.
+ */
+function step(gl: THREE.WebGLRenderer, run: Run, until: number, hurry: boolean): boolean {
+  if (run.handed && !hurry) {
+    const waited = performance.now() - run.handed.at;
+    const done = run.handed.programs.every((program) => program.program === undefined || program.isReady());
+    if (waited < SHADER_GAP_MS || (waited < SHADER_WAIT_MS && !done)) return false;
+  }
+  run.handed = null;
+  while (run.sets.length > 0) {
+    const lights = LIGHT_SETS[run.sets[0]];
+    const were = [run.night.map((light) => light.visible), run.suns.map((sun) => sun.castShadow)] as const;
+    const before = programsOf(gl).length;
+    for (const light of run.night) light.visible = lights.night;
+    for (const sun of run.suns) sun.castShadow = lights.sunShadow;
+    try {
+      for (const program of run.compiler.compile([run.meshes[run.next]])) run.programs.add(program);
+    } finally {
+      run.night.forEach((light, i) => (light.visible = were[0][i]));
+      run.suns.forEach((sun, i) => (sun.castShadow = were[1][i]));
+    }
+    run.next += 1;
+    if (run.next >= run.meshes.length) {
+      run.next = 0;
+      run.sets.shift();
+    }
+    const made = programsOf(gl).slice(before);
+    if (made.length > 0 && !hurry) {
+      run.handed = { programs: made, at: performance.now() };
+      break;
+    }
+    if (performance.now() >= until) break;
+  }
+  return run.sets.length === 0;
+}
 
 /**
  * Compiles the shaders for the evening's lights, and the morning's, well
@@ -181,110 +287,97 @@ const whenIdle: Idle = (run) => {
  * on and every lit material compiled a new one in the same frame, waiting on
  * each: the drive froze for seconds, and again at sunset when the sun's
  * shadow went off, as it would at dawn. Here, a few seconds after the world
- * is shown and the car's model is in, the lights are switched to each
- * set in turn, for a moment between frames, and the lit materials compiled
- * for it a few at a time in idle moments; nothing is drawn under those
+ * is shown and the car's model is in, the lights are switched to each set in
+ * turn, for a moment between frames, and the lit materials compiled for it a
+ * few at a time, a turn after each frame; nothing is drawn under those
  * lights. When the evening comes, the shaders are ready.
+ *
+ * Turns used to wait for the browser to be idle, and a phone is rarely idle
+ * in a drive: they came a few times a second, and on a slow phone the evening
+ * came before they were done, so it froze all the same. Now there is a turn
+ * after every frame, a few milliseconds long, and only a call that hands the
+ * driver a new shader holds the next ones back, until the driver is done
+ * with it.
  */
-export function WarmEveningLights({ onScreen }: { onScreen: boolean }) {
+export function WarmEveningLights({ onScreen, clock }: { onScreen: boolean; clock: React.RefObject<DayNight> }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const job = useRef<{
     frames: number;
-    started: boolean;
-    cancelled: boolean;
+    /** When the world was first seen shown with the car's body in. */
+    settledAt: number | null;
+    phase: 'waiting' | 'compiling' | 'over';
+    run: Run | null;
+    /** A turn waiting to run once this frame is done. */
     timer: number;
-    compiler: Compiler | null;
     compiling: Compiling | null;
-  }>({
-    frames: 0,
-    started: false,
-    cancelled: false,
-    timer: 0,
-    compiler: null,
-    compiling: null,
-  });
+  }>({ frames: 0, settledAt: null, phase: 'waiting', run: null, timer: 0, compiling: null });
 
   useEffect(() => {
     const state = job.current;
     return () => {
-      state.cancelled = true;
+      state.phase = 'over';
       window.clearTimeout(state.timer);
-      state.compiler?.dispose();
+      state.run?.compiler.dispose();
+      state.run = null;
       state.compiling?.cancel();
     };
   }, []);
 
+  const finish = (compiled: boolean) => {
+    const state = job.current;
+    const run = state.run;
+    state.phase = 'over';
+    state.run = null;
+    if (!run) return;
+    run.compiler.dispose();
+    if (!compiled) return;
+    state.compiling = whenReady([...run.programs], EVENING_LIMIT_MS);
+    void state.compiling.ready.then((finished) => {
+      if (finished) scene.userData.lightsWarm = true;
+    });
+  };
+
+  const turn = () => {
+    const state = job.current;
+    state.timer = 0;
+    const run = state.run;
+    if (state.phase !== 'compiling' || !run) return;
+    /* A lost context compiles nothing; the scene that replaces it starts over. */
+    if (gl.getContext().isContextLost()) {
+      finish(false);
+      return;
+    }
+    const day = clock.current;
+    const hurry = day.scrub !== null || day.elevation < HURRY_BELOW;
+    let done = false;
+    try {
+      done = step(gl, run, performance.now() + (hurry ? HURRY_MS : TURN_MS), hurry);
+    } catch {
+      /* Left to compile when the evening comes, as it always did. */
+      finish(false);
+      return;
+    }
+    if (done) finish(true);
+  };
+
   useFrame(() => {
     const state = job.current;
-    if (state.started) return;
-    /* A look twice a second is plenty. */
-    state.frames += 1;
-    if (state.frames % 30 !== 0) return;
-    if (scene.userData.held !== false) return;
-    if (scene.getObjectByName('car-body')?.userData.ready !== true) return;
-    state.started = true;
-
-    const run = () => {
-      const night: THREE.Light[] = [];
-      const suns: THREE.DirectionalLight[] = [];
-      scene.traverse((object) => {
-        if (object instanceof THREE.PointLight || object instanceof THREE.SpotLight) night.push(object);
-        else if (object instanceof THREE.DirectionalLight) suns.push(object);
-      });
-      const meshes = meshesUnder(scene, isLit);
-      const programs = new Set<Program>();
-      /* Against a stand-in for the scene, so the frames' own lights are left as they are. */
-      const compiler = compilerFor(gl, scene, camera, { onScreen, aside: true });
-      state.compiler = compiler;
-      let set = 0;
-      let next = 0;
-
-      const turn = (deadline?: IdleDeadline) => {
-        /* A lost context compiles nothing; the scene that replaces it starts over. */
-        if (state.cancelled || gl.getContext().isContextLost()) return;
-        const start = performance.now();
-        const more = () =>
-          deadline && !deadline.didTimeout ? deadline.timeRemaining() > 2 : performance.now() - start < TURN_MS;
-        do {
-          const lights = LIGHT_SETS[set];
-          const were = [night.map((light) => light.visible), suns.map((sun) => sun.castShadow)] as const;
-          for (const light of night) light.visible = lights.night;
-          for (const sun of suns) sun.castShadow = lights.sunShadow;
-          try {
-            for (const program of compiler.compile(meshes.slice(next, next + BATCH))) {
-              programs.add(program);
-            }
-          } catch {
-            /* Left to compile when the evening comes, as it always did. */
-            state.cancelled = true;
-            return;
-          } finally {
-            night.forEach((light, i) => (light.visible = were[0][i]));
-            suns.forEach((sun, i) => (sun.castShadow = were[1][i]));
-          }
-          next += BATCH;
-          if (next >= meshes.length) {
-            next = 0;
-            set += 1;
-          }
-        } while (set < LIGHT_SETS.length && more());
-
-        if (set < LIGHT_SETS.length) {
-          whenIdle(turn);
-          return;
-        }
-        compiler.dispose();
-        state.compiler = null;
-        state.compiling = whenReady([...programs], EVENING_LIMIT_MS);
-        void state.compiling.ready.then((finished) => {
-          if (finished) scene.userData.lightsWarm = true;
-        });
-      };
-      whenIdle(turn);
-    };
-    state.timer = window.setTimeout(run, EVENING_AFTER_MS);
+    if (state.phase === 'over') return;
+    if (state.phase === 'waiting') {
+      const moved = clock.current.scrub !== null;
+      /* A look twice a second is plenty, unless the clock is being moved. */
+      state.frames += 1;
+      if (!moved && state.frames % 30 !== 0) return;
+      if (scene.userData.held !== false) return;
+      if (scene.getObjectByName('car-body')?.userData.ready !== true) return;
+      state.settledAt ??= performance.now();
+      if (!moved && performance.now() - state.settledAt < EVENING_AFTER_MS) return;
+      state.run = beginRun(gl, scene, camera, onScreen);
+      state.phase = 'compiling';
+    }
+    if (state.timer === 0) state.timer = window.setTimeout(turn, 0);
   });
 
   return null;
