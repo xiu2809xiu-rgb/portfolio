@@ -88,6 +88,8 @@ interface CarProps {
   clock?: React.RefObject<DayNight>;
   /** Appearance only. Every body style shares one suspension model. */
   vehicleId?: string;
+  /** Whether the scene is drawn to the screen, as on the tier without a composer: the body compiles its model for it. */
+  onScreen: boolean;
 }
 
 /** Scratch vectors. Allocating inside a 60Hz loop is how you invite the GC in. */
@@ -108,7 +110,7 @@ const v = {
   impulse: new THREE.Vector3(),
 };
 
-export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId }: CarProps) {
+export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScreen }: CarProps) {
   const vehicle: Vehicle = vehicleById(vehicleId);
   const bodyRef = useRef<RapierRigidBody>(null);
 
@@ -432,7 +434,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId }: CarP
         restitution={0.05}
       />
 
-      <CarBody key={vehicle.id} clock={clock} vehicle={vehicle} input={input} />
+      <CarBody key={vehicle.id} clock={clock} vehicle={vehicle} input={input} onScreen={onScreen} />
       <Cockpit vehicle={vehicle} input={input} handle={handle} clock={clock} />
 
       {[0, 1, 2, 3].map((i) => (

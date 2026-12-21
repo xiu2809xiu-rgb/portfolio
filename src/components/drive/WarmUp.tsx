@@ -29,13 +29,18 @@ const FIRST_LIMIT_MS = 8000;
  * the lights the clock asks for, the reflection bound to the car — and a
  * shader compiled before that would not be the one drawn.
  *
- * Once the shaders are ready the group is shown here, still under the loading
- * screen, and `onReady` waits for a frame to have drawn it. That first frame
- * is the slowest of the drive even now — the world's buffers and textures go
- * up to the GPU in it, and the shadow's own shaders compile — and the page
- * used to take its loading screen away as it was told, before the world had
- * been drawn: for as long as that frame took, the screen showed the empty sky
- * with the HUD over it.
+ * If the car's model has arrived by then and its own shaders are still
+ * compiling (CarBody), the world waits for those too, within the same limit,
+ * so that it is first shown with the car and not the box standing in for it.
+ * A model still on its way is not waited for.
+ *
+ * Then the group is shown here, still under the loading screen, and `onReady`
+ * waits for a frame to have drawn it. That first frame is the slowest of the
+ * drive even now — the world's buffers and textures go up to the GPU in it,
+ * and the shadow's own shaders compile — and the page used to take its
+ * loading screen away as it was told, before the world had been drawn: for as
+ * long as that frame took, the screen showed the empty sky with the HUD over
+ * it.
  */
 export function HoldUntilCompiled({
   world,
@@ -55,11 +60,14 @@ export function HoldUntilCompiled({
   const job = useRef<{
     frames: number;
     compiling: Compiling | null;
-    /** Held; compiling; shown since the last frame; drawn by the last frame, so ready. */
-    step: 'held' | 'compiling' | 'showing' | 'drawing' | 'ready';
+    /** Until when the world is held back, however its shaders and the car's are doing. */
+    until: number;
+    /** Held; compiling; compiled, the car's model perhaps not; being drawn; drawn, so ready. */
+    step: 'held' | 'compiling' | 'car' | 'drawing' | 'ready';
   }>({
     frames: 0,
     compiling: null,
+    until: 0,
     step: 'held',
   });
 
@@ -76,8 +84,11 @@ export function HoldUntilCompiled({
     const state = job.current;
     const group = world.current;
     if (!group) return;
-    if (state.step === 'showing') {
-      /* Shown since the last frame: this one draws it. */
+    if (state.step === 'car') {
+      const car = scene.getObjectByName('car-body');
+      if (car?.userData.compiling === true && performance.now() < state.until) return;
+      /* This frame draws it. */
+      group.visible = true;
       state.step = 'drawing';
       return;
     }
@@ -91,6 +102,7 @@ export function HoldUntilCompiled({
     state.frames += 1;
     if (state.frames < 2) return;
 
+    state.until = performance.now() + FIRST_LIMIT_MS;
     /* Shown for the compile itself, so that the lights inside it count. */
     const hidden = !group.visible;
     group.visible = true;
@@ -104,9 +116,7 @@ export function HoldUntilCompiled({
     }
     state.step = 'compiling';
     void state.compiling.ready.then((go) => {
-      if (!go || state.step !== 'compiling') return;
-      group.visible = true;
-      state.step = 'showing';
+      if (go && state.step === 'compiling') state.step = 'car';
     });
   });
   /* eslint-enable react-hooks/immutability */

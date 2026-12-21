@@ -448,9 +448,9 @@ function weightsOf(material: THREE.MeshStandardMaterial): Rgb {
  * Whether this GPU can draw the reflection at all. three prefilters it into
  * half-float targets, which a GPU can only draw into with one of these two
  * extensions; without them every prefilter fails, with a GL error each time,
- * and the map stays black.
+ * and the map stays black. Without them no reflection is bound at all.
  */
-function canPrefilter(gl: THREE.WebGLRenderer): boolean {
+export function canPrefilter(gl: THREE.WebGLRenderer): boolean {
   return gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float');
 }
 

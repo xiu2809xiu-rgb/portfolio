@@ -218,7 +218,14 @@ export function DriveScene({
         */}
         <Physics timeStep={FIXED_DT} debug={debug} gravity={[0, -9.81, 0]}>
           <World clock={clockRef} quality={quality} />
-          <Car input={input} spawn={SPAWN} handle={handle} clock={clockRef} vehicleId={vehicleId} />
+          <Car
+            input={input}
+            spawn={SPAWN}
+            handle={handle}
+            clock={clockRef}
+            vehicleId={vehicleId}
+            onScreen={!quality.post}
+          />
           <HoldUntilCompiled world={world} onScreen={!quality.post} onReady={show} />
         </Physics>
         <ZoneTracker handle={handle} zoneRef={zoneRef} input={input} />

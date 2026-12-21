@@ -11,7 +11,7 @@ import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
 import { compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
-import { useSkyReflection } from './sky-reflection';
+import { canPrefilter, useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
@@ -592,10 +592,13 @@ export function CarBody({
   clock,
   vehicle,
   input,
+  onScreen,
 }: {
   clock?: React.RefObject<DayNight>;
   vehicle: Vehicle;
   input: DriveInputRef;
+  /** Whether the scene is drawn to the screen, as on the tier without a composer. */
+  onScreen: boolean;
 }) {
   const model = carModels[vehicle.id];
   const materials = useMemo(() => makeMaterials(vehicle), [vehicle]);
@@ -611,12 +614,12 @@ export function CarBody({
 
   const loaded = useModel(model?.url);
   const dressed = useMemo(() => (loaded.gltf ? dress(loaded.gltf, materials) : null), [loaded.gltf, materials]);
-  /* The render target the car was last drawn into, for compiling the model's
-     shaders as they will be drawn: the composer's, or the screen's. */
-  const drawnInto = useRef<THREE.WebGLRenderTarget | null | undefined>(undefined);
-  const body = usePrecompiled(dressed, drawnInto, materials.paint);
+  const body = usePrecompiled(dressed, onScreen, materials.paint);
   /* False while the model is on its way; the visual harness waits on it. */
   const ready = !model || body !== null || loaded.failed;
+  /* The model is in, and its shaders are compiling: the world waits for it
+     before it is first shown (HoldUntilCompiled), so it is not the box. */
+  const compiling = dressed !== null && body === null;
 
   /*
     The model is kept for the life of the page, and every renderer that draws
@@ -678,13 +681,6 @@ export function CarBody({
   const root = useRef<THREE.Group>(null);
   const contact = useMemo(() => contactShadow(), []);
   const contactMesh = useRef<THREE.Mesh>(null);
-  /* Drawn every frame the car is, so it notes where the car is drawn to. */
-  const noteTarget = useMemo(
-    () => (renderer: THREE.WebGLRenderer) => {
-      drawnInto.current = renderer.getRenderTarget();
-    },
-    [],
-  );
   const wheelNodes = useRef<THREE.Object3D[]>([]);
   useEffect(
     () => () => {
@@ -889,7 +885,7 @@ export function CarBody({
   /* eslint-enable react-hooks/immutability */
 
   return (
-    <group ref={root} name="car-body" userData={{ ready }}>
+    <group ref={root} name="car-body" userData={{ ready, compiling }}>
       {body ? <primitive object={body} /> : <BoxShell vehicle={vehicle} materials={materials} />}
 
       {/* Drawn after the see-through glass whichever is nearer the camera:
@@ -909,7 +905,6 @@ export function CarBody({
         geometry={contact.geometry}
         material={contact.material}
         visible={false}
-        onBeforeRender={noteTarget}
       />
 
       {headlamps.map(([x, y, z], i) => (
@@ -1018,10 +1013,17 @@ const COMPILE_LIMIT_MS = 4000;
  * settled. So they are compiled beforehand, without blocking — three hands
  * the work to the GPU driver where it can, and the box goes on being drawn
  * meanwhile — and only then does the model replace it. They are compiled as
- * the car is drawn, into the same kind of target and with the reflection
- * bound, which is why this waits for the car to have been drawn once; on
+ * the car is drawn: into the kind of target the tier draws the scene into,
+ * `onScreen` or not, and with the reflection bound, which this waits for; on
  * the tier that draws to the screen, also as glass that refracts has the
  * opaque ones drawn again behind it (compile-ahead.ts).
+ *
+ * The compile used to wait for the car to have been drawn once, to see what
+ * it was drawn into. The car is not drawn while the world is held back
+ * (HoldUntilCompiled), so a model that had arrived before the world was shown
+ * waited for it all the same, and the world came up with the box, swapped for
+ * the model a moment later. Now the tier says what the scene is drawn into,
+ * and the model's shaders compile alongside the world's.
  *
  * Waited for here rather than through three's compileAsync, which cannot be
  * stopped: when the scene ended while it waited, the scene's materials were
@@ -1029,7 +1031,7 @@ const COMPILE_LIMIT_MS = 4000;
  */
 function usePrecompiled(
   model: THREE.Group | null,
-  drawnInto: React.RefObject<THREE.WebGLRenderTarget | null | undefined>,
+  onScreen: boolean,
   reflecting: THREE.MeshStandardMaterial,
 ): THREE.Group | null {
   const gl = useThree((state) => state.gl);
@@ -1047,13 +1049,13 @@ function usePrecompiled(
     const limit = window.setTimeout(show, COMPILE_LIMIT_MS);
     const compile = () => {
       if (!live) return;
-      const target = drawnInto.current;
-      if (target === undefined || !reflecting.envMap) {
+      /* A GPU that cannot draw the reflection is never given one to wait for. */
+      if (!reflecting.envMap && canPrefilter(gl)) {
         frame = requestAnimationFrame(compile);
         return;
       }
       try {
-        compiling = whenReady(compileNow(gl, scene, camera, meshesUnder(model), target === null), COMPILE_LIMIT_MS);
+        compiling = whenReady(compileNow(gl, scene, camera, meshesUnder(model), onScreen), COMPILE_LIMIT_MS);
         void compiling.ready.then((ready) => {
           if (ready) show();
         });
@@ -1069,7 +1071,7 @@ function usePrecompiled(
       cancelAnimationFrame(frame);
       compiling?.cancel();
     };
-  }, [model, drawnInto, reflecting, gl, scene, camera]);
+  }, [model, onScreen, reflecting, gl, scene, camera]);
   return compiled === model ? compiled : null;
 }
 
