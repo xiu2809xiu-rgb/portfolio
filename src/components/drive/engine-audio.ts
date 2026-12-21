@@ -154,6 +154,20 @@ export class EngineAudio {
     if (this.master && this.ctx && !this.paused) {
       this.master.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.05);
     }
+    /* Unmuting is a press of a button: a chance to start a sound left suspended. */
+    if (!muted) this.wake();
+  }
+
+  /**
+   * Starts the sound again if the browser has left it suspended, as Safari on
+   * an iPhone may when the page comes back from another app. Called from a
+   * touch or a key press, which a browser will let a page resume sound from;
+   * nothing if the page itself has paused it, or it is running.
+   */
+  wake(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.paused || ctx.state === 'running') return;
+    ctx.resume().catch(() => {});
   }
 
   /**
@@ -172,17 +186,21 @@ export class EngineAudio {
     this.horn(false);
     this.master.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
     this.pauseTimer = window.setTimeout(() => {
-      if (this.paused && this.ctx === ctx) void ctx.suspend();
+      /* Refused while the system has the audio; there is nothing to do about that here. */
+      if (this.paused && this.ctx === ctx) ctx.suspend().catch(() => {});
     }, 150);
   }
 
-  /** Back in view: the sound comes back as it was, muted or not. */
+  /**
+   * Back in view: the sound comes back as it was, muted or not. A browser may
+   * refuse to resume it without a touch; wake() asks again on the next one.
+   */
   resume(): void {
     const ctx = this.ctx;
     if (!ctx || !this.master || !this.paused) return;
     this.paused = false;
     window.clearTimeout(this.pauseTimer);
-    void ctx.resume();
+    ctx.resume().catch(() => {});
     this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, ctx.currentTime, 0.05);
   }
 

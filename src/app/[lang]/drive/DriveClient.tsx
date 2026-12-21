@@ -365,6 +365,23 @@ export function DriveClient() {
     return () => document.removeEventListener('visibilitychange', follow);
   }, [started]);
 
+  /*
+    Coming back, the sound is asked to resume, but a browser can refuse a page
+    that is not being touched: Safari on an iPhone may leave it suspended after
+    another app has had the audio, and then nothing asked again, so the engine
+    stayed silent for the rest of the drive. Any touch, click or key press while
+    driving asks again if it is not running, and that is a gesture it accepts.
+  */
+  useEffect(() => {
+    if (!started) return;
+    const wake = () => audioRef.current?.wake();
+    const events = ['pointerup', 'touchend', 'keydown'] as const;
+    for (const name of events) window.addEventListener(name, wake, { capture: true, passive: true });
+    return () => {
+      for (const name of events) window.removeEventListener(name, wake, { capture: true });
+    };
+  }, [started]);
+
   const toggleSound = useCallback(() => {
     setSoundOn((on) => {
       audio?.setMuted(on);
