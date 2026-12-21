@@ -18,6 +18,35 @@ interface AvatarStageProps {
   controls?: boolean;
 }
 
+/** Whether this browser can give a page WebGL at all; asked once a page load. */
+let webgl: boolean | undefined;
+
+/**
+ * Cheap WebGL probe — cheaper than mounting a Canvas and catching its throw.
+ *
+ * Asked once and remembered, and the context it makes is let go at once. It
+ * used to be asked by every first render of the stage, and a visit to the home
+ * page from another page renders the stage over and over while the page's
+ * pieces arrive, each try thrown away: dozens of contexts in a second or two,
+ * each kept until it was collected, and Chrome warning that it had too many
+ * and was dropping the oldest, which could as well be one the page draws with.
+ */
+function hasWebGL(): boolean {
+  if (webgl === undefined) {
+    try {
+      const canvas = document.createElement('canvas');
+      const context = (canvas.getContext('webgl2') ??
+        canvas.getContext('webgl') ??
+        canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+      webgl = context !== null;
+      context?.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      webgl = false;
+    }
+  }
+  return webgl;
+}
+
 /**
  * Canvas wrapper for the 3D avatar.
  *
@@ -36,24 +65,11 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
   const [autoplay, setAutoplay] = useState(true);
 
   /**
-   * Cheap WebGL probe — cheaper than mounting a Canvas and catching its throw.
-   *
-   * Runs in a lazy initialiser rather than an effect: the stage is imported with
+   * In a lazy initialiser rather than an effect: the stage is imported with
    * `ssr: false`, so `document` exists on the very first render and the answer
    * never changes for the life of the page.
    */
-  const [supported] = useState(() => {
-    try {
-      const canvas = document.createElement('canvas');
-      return Boolean(
-        canvas.getContext('webgl2') ??
-          canvas.getContext('webgl') ??
-          canvas.getContext('experimental-webgl'),
-      );
-    } catch {
-      return false;
-    }
-  });
+  const [supported] = useState(hasWebGL);
 
   useEffect(() => {
     const node = hostRef.current;
