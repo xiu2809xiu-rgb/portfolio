@@ -274,6 +274,30 @@ export function compileNow(
   }
 }
 
+/**
+ * Runs `compile` with what `object` hangs from shown, and hides again what
+ * was hidden; nothing is drawn in between.
+ *
+ * A light hidden is a light a compile leaves out, and the world is held back
+ * hidden while its shaders compile (HoldUntilCompiled), with the street lamps
+ * and the headlights in it. After dark, a shader compiled under it would be
+ * for the lights without them, not the one the world is first drawn with.
+ * Shown for the compile, the lights count as they will once it is.
+ */
+export function asShown<T>(object: THREE.Object3D, compile: () => T): T {
+  const hidden: THREE.Object3D[] = [];
+  for (let node = object.parent; node; node = node.parent) {
+    if (node.visible) continue;
+    hidden.push(node);
+    node.visible = true;
+  }
+  try {
+    return compile();
+  } finally {
+    for (const node of hidden) node.visible = false;
+  }
+}
+
 /** Programs compiled ahead, on their way to the driver's finishing them. */
 export interface Compiling {
   /** Settles true once every program is ready to draw with, or the limit has passed; false if cancelled first. */

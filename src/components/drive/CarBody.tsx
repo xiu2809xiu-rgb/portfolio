@@ -10,7 +10,7 @@ import { carModels, type Point } from '@/content/drive-car-models';
 import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
-import { compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
+import { asShown, compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
 import { canPrefilter, useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
@@ -614,7 +614,8 @@ export function CarBody({
 
   const loaded = useModel(model?.url);
   const dressed = useMemo(() => (loaded.gltf ? dress(loaded.gltf, materials) : null), [loaded.gltf, materials]);
-  const body = usePrecompiled(dressed, onScreen, materials.paint);
+  const root = useRef<THREE.Group>(null);
+  const body = usePrecompiled(dressed, root, onScreen, materials.paint);
   /* False while the model is on its way; the visual harness waits on it. */
   const ready = !model || body !== null || loaded.failed;
   /* The model is in, and its shaders are compiling: the world waits for it
@@ -678,7 +679,6 @@ export function CarBody({
   );
   useEffect(() => () => glowShape.dispose(), [glowShape]);
 
-  const root = useRef<THREE.Group>(null);
   const contact = useMemo(() => contactShadow(), []);
   const contactMesh = useRef<THREE.Mesh>(null);
   const wheelNodes = useRef<THREE.Object3D[]>([]);
@@ -1025,12 +1025,23 @@ const COMPILE_LIMIT_MS = 4000;
  * the model a moment later. Now the tier says what the scene is drawn into,
  * and the model's shaders compile alongside the world's.
  *
+ * Under the lights the car will be drawn with, too. The compile waits for a
+ * frame, as the frame loop is what switches the lamps and headlights on or
+ * off for the time of day; until then they are all on. And while the world is
+ * held back it is shown for the compile (asShown), as the lamps and the
+ * headlights are in it: a scene built after dark, as one rebuilt after its
+ * context was lost in the evening, had the model's shaders compiled for the
+ * night without them, and the first frame of the world compiled them all
+ * again, under the loading screen.
+ *
  * Waited for here rather than through three's compileAsync, which cannot be
  * stopped: when the scene ended while it waited, the scene's materials were
  * disposed of under it, and its next look at them threw.
  */
 function usePrecompiled(
   model: THREE.Group | null,
+  /** Where the model goes: shown for the compile if the world it is in is held back. */
+  at: React.RefObject<THREE.Object3D | null>,
   onScreen: boolean,
   reflecting: THREE.MeshStandardMaterial,
 ): THREE.Group | null {
@@ -1043,19 +1054,28 @@ function usePrecompiled(
     let live = true;
     let frame = 0;
     let compiling: Compiling | null = null;
+    let shown = false;
     const show = () => {
+      shown = true;
       if (live) setCompiled(model);
     };
     const limit = window.setTimeout(show, COMPILE_LIMIT_MS);
+    /* Counted by three each time it draws: once it moves on, a frame has run.
+       A lost context draws nothing, and the limit shows the model anyway. */
+    const since = gl.info.render.frame;
     const compile = () => {
-      if (!live) return;
-      /* A GPU that cannot draw the reflection is never given one to wait for. */
-      if (!reflecting.envMap && canPrefilter(gl)) {
+      if (!live || shown) return;
+      /* After a frame: see above. A GPU that cannot draw the reflection is
+         never given one to wait for. */
+      if (gl.info.render.frame === since || (!reflecting.envMap && canPrefilter(gl))) {
         frame = requestAnimationFrame(compile);
         return;
       }
       try {
-        compiling = whenReady(compileNow(gl, scene, camera, meshesUnder(model), onScreen), COMPILE_LIMIT_MS);
+        const programs = asShown(at.current ?? scene, () =>
+          compileNow(gl, scene, camera, meshesUnder(model), onScreen),
+        );
+        compiling = whenReady(programs, COMPILE_LIMIT_MS);
         void compiling.ready.then((ready) => {
           if (ready) show();
         });
@@ -1071,7 +1091,7 @@ function usePrecompiled(
       cancelAnimationFrame(frame);
       compiling?.cancel();
     };
-  }, [model, onScreen, reflecting, gl, scene, camera]);
+  }, [model, at, onScreen, reflecting, gl, scene, camera]);
   return compiled === model ? compiled : null;
 }
 
