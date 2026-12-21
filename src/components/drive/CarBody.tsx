@@ -373,17 +373,25 @@ const GLOW_VERTEX = /* glsl */ `
 
     /* The high brake lamp is a bar across the car, so its halo is long and
        low, lies along the bar as it looks from here, and is as long as it
-       looks: shorter seen at an angle. */
+       looks: shorter seen at an angle, down to round seen end on. Only its
+       middle used to shorten, and the halo kept its whole length: seen from a
+       rear corner it reached past the end of the bar, off the van and into
+       the air beside it. */
     float bar = kind > 2.5 ? 1.0 : 0.0;
     vec3 axis = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
     float across = dot(axis, toEye);
-    vBar = bar * ${BAR_HALO.length.toFixed(2)} * sqrt(max(1.0 - across * across, 0.0));
-    vec2 along = bar > 0.5 && length(axis.xy) > 0.01 ? normalize(axis.xy) : vec2(1.0, 0.0);
+    float seen = sqrt(max(1.0 - across * across, 0.0));
+    float extent = mix(1.0, max(seen, ${BAR_HALO.height.toFixed(2)}), bar);
+    vBar = bar * ${BAR_HALO.length.toFixed(2)} * seen / extent;
+    /* The way the bar runs on the screen. In perspective that is not the
+       axis's own x and y, but the line between where its two ends land. */
+    vec2 lies = axis.xy - mvPosition.xy * (axis.z / mvPosition.z);
+    vec2 along = bar > 0.5 && length(lies) > 0.01 ? normalize(lies) : vec2(1.0, 0.0);
 
     /* Drawn a little nearer the eye than the lamp, so the bodywork round the
        lens does not cut into the halo, and spread into a square facing it. */
     mvPosition.xyz += toEye * 0.12;
-    vec2 spread = corner * vec2(1.0, mix(1.0, ${BAR_HALO.height.toFixed(2)}, bar)) * lamp.w * 0.5 * step(0.001, towards);
+    vec2 spread = corner * vec2(extent, mix(1.0, ${BAR_HALO.height.toFixed(2)}, bar)) * lamp.w * 0.5 * step(0.001, towards);
     mvPosition.xy += spread.x * along + spread.y * vec2(-along.y, along.x);
 
     vCorner = corner;
