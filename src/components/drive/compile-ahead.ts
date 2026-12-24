@@ -187,6 +187,9 @@ const keyOf = (copied: Copied) =>
  * material of our own, set up as three sets its own up for a mesh, compiles
  * the shader the shadow pass then finds. A mesh that brings its own is
  * compiled with that, set up the same way, as three sets it up every frame.
+ * The stand-ins' depth materials are never disposed of: three deletes a
+ * shader once no material uses it, so disposed before the shadow pass has
+ * drawn with it, they would take it with them.
  */
 export function shadowsOf(root: THREE.Object3D, type: THREE.ShadowMapType): THREE.Object3D[] {
   const vsm = type === THREE.VSMShadowMap;
