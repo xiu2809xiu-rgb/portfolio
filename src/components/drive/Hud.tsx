@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/i18n/Link';
-import { Navigation } from 'lucide-react';
+import { Navigation2 } from 'lucide-react';
 import type { District } from '@/content/drive-world';
 import { driveWorldContent } from '@/content/localized/drive-world';
 import { driveDict } from '@/i18n/dictionaries/drive';
@@ -251,12 +251,18 @@ export function Hud({
         <div className={NEXT_PANEL}>
           {next ? (
             <>
+              {/*
+                An arrow that points straight up when unrotated, so the
+                heading turns it with no correction. Lucide's `Navigation`
+                points up and to the right, and with it every bearing read
+                45 degrees clockwise of the chapter it named.
+              */}
               <span
                 ref={needleRef}
                 className={NEEDLE}
                 style={{ transform: 'rotate(0rad)' }}
               >
-                <Navigation className="size-4 fill-current" />
+                <Navigation2 className="size-4 fill-current" />
               </span>
               <span className="min-w-0">
                 <span className="block font-mono text-[0.55rem] uppercase tracking-[0.22em] text-white/45">
