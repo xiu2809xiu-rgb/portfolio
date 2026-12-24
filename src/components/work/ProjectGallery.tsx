@@ -158,7 +158,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
           role="dialog"
           aria-modal="true"
           aria-label={current.title}
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/95 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex touch-pan-y touch-pinch-zoom flex-col items-center justify-center bg-black/95 p-4 backdrop-blur-sm"
           onClick={(event) => {
             if (event.target === event.currentTarget) setLightbox(false);
           }}
@@ -166,6 +166,9 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
             A sideways swipe steps through the screenshots, as it does in every
             phone's photo viewer. One finger only, so a pinch to zoom is left
             alone, and mostly sideways, so a vertical drag is not read as one.
+            The browser is told it may pan up and down and zoom here but not
+            pan sideways; otherwise Chrome read a swipe to the right as its
+            gesture for Back and left the page.
           */
           onTouchStart={(event) => {
             const finger = event.touches[0];
