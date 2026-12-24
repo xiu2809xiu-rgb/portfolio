@@ -5,7 +5,6 @@ import { Crimson_Pro, Outfit, Space_Mono } from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { SiteHeader } from '@/components/layout/SiteHeader';
-import { AudioControl } from '@/components/layout/AudioControl';
 import { AudioProvider } from '@/components/layout/AudioProvider';
 import { CommandPalette } from '@/components/layout/CommandPalette';
 import { CursorLayer } from '@/components/layout/CursorLayer';
@@ -256,7 +255,6 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
         </main>
 
         <SiteFooter locale={locale} />
-        <AudioControl />
         </AudioProvider>
         </LocaleProvider>
         {/* No richColors: it swaps in sonner's own semantic palette, which renders

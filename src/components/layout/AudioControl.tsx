@@ -121,12 +121,3 @@ export function SoundControls({ placement }: { placement: 'header' | 'menu' }) {
     </div>
   );
 }
-
-/**
- * Mounted by the root layout after the footer, where the floating control used
- * to be. The controls are drawn by SiteHeader now (see SoundControls above), so
- * this renders nothing; it stays exported until the layout stops mounting it.
- */
-export function AudioControl() {
-  return null;
-}
