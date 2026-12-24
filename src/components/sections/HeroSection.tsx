@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { Fragment } from 'react';
 import { Link } from '@/i18n/Link';
 import { ArrowRight, ArrowUpRight, Download } from 'lucide-react';
 import { InViewMount } from '@/components/common/InViewMount';
@@ -56,7 +57,8 @@ interface HeroSetting {
   Every size also has a ceiling set by the screen's height (svh), which only
   bites on short screens: a laptop browser window, a phone held sideways. Sized
   by width alone, the headline pushed the buttons under the fold there. Under
-  500px of height, a phone on its side, the floor comes down as well.
+  500px of height, a phone on its side, the floor comes down as well, and the
+  lines before the last share a row (SHARE_ROW).
 */
 const SETTING: Record<Locale, HeroSetting> = {
   en: {
@@ -88,6 +90,15 @@ const SETTING: Record<Locale, HeroSetting> = {
 */
 const OUTLINED = 'text-transparent [-webkit-text-stroke:1.5px_rgb(233_236_239/0.65)]';
 
+/*
+  On a phone held sideways (under 500px of height), the headline's lines before
+  the last share a row: "Full-stack developer," over "UX designer.". The width
+  is there and the height is not. Where the two do not fit on one row, the
+  second wraps under the first as before. Chinese has two lines, so it is
+  unchanged.
+*/
+const SHARE_ROW = '[@media(max-height:500px)]:inline-block';
+
 /** The treatment `homeDict.hero.headline` describes: plain, outlined, then the gradient. */
 function lineTone(index: number, count: number): string {
   if (index === count - 1) return 'text-gradient-lime';
@@ -101,10 +112,18 @@ export function HeroSection() {
   const { profile, heroRotation } = useT(profileContent);
   const still = useStillness();
 
+  /*
+    A phone held sideways (under 500px of height) gets a compact hero: it starts
+    just under the header (64px tall below 768px wide, 80px above), its gaps
+    close up, the headline's first lines share a row and the intro is set at
+    the language's normal leading rather than its relaxed one. Set for an
+    upright screen, the first button sat under the fold in Malay (by 12px at
+    800x360) and in Tamil (by 19 to 51px at 915x412, 844x390 and 800x360).
+  */
   return (
     <section
       id="hero"
-      className="relative flex min-h-[100svh] items-center overflow-hidden pt-24 md:pt-[clamp(5.5rem,14svh,7rem)]"
+      className="relative flex min-h-[100svh] items-center overflow-hidden pt-24 md:pt-[clamp(5.5rem,14svh,7rem)] max-md:[@media(max-height:500px)]:pt-18 md:[@media(max-height:500px)]:pt-21"
     >
       <div className="absolute inset-0 -z-10">
         {/* Unmounts once the hero scrolls away, freeing its WebGL context. */}
@@ -135,11 +154,16 @@ export function HeroSection() {
       {/*
         On a short screen the text column is set from the top rather than
         centred on the avatar's taller column, so the buttons stay above the
-        fold, clear of the sound controls in the corner below them.
+        fold.
       */}
       <div className="wrap grid w-full items-center gap-12 pb-[clamp(2rem,9svh,5rem)] lg:grid-cols-[1.25fr_1fr] lg:gap-16 lg:[@media(max-height:800px)]:items-start">
         <div>
-          <p className={cn(styles.eyebrow, 'eyebrow mb-[clamp(0.75rem,3svh,1.5rem)] flex items-center gap-2')}>
+          <p
+            className={cn(
+              styles.eyebrow,
+              'eyebrow mb-[clamp(0.75rem,3svh,1.5rem)] flex items-center gap-2 [@media(max-height:500px)]:mb-2',
+            )}
+          >
             <span className="relative flex size-1.5">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-lime opacity-70" />
               <span className="relative inline-flex size-1.5 rounded-full bg-lime" />
@@ -148,17 +172,26 @@ export function HeroSection() {
           </p>
 
           <h1 className={`font-heading font-extrabold ${setting.headline}`}>
-            {t.headline.map((line, index) => (
-              <span key={line} className={cn('block', styles.line, lineTone(index, t.headline.length))}>
-                {line}
-              </span>
-            ))}
+            {t.headline.map((line, index) => {
+              const last = index === t.headline.length - 1;
+              return (
+                <Fragment key={line}>
+                  {/* The space between lines that share a row. Between blocks it takes no room. */}
+                  {index > 0 && !last ? ' ' : null}
+                  <span
+                    className={cn('block', !last && SHARE_ROW, styles.line, lineTone(index, t.headline.length))}
+                  >
+                    {line}
+                  </span>
+                </Fragment>
+              );
+            })}
           </h1>
 
           <p
             className={cn(
               styles.copy,
-              'mt-[clamp(0.75rem,3.5svh,1.75rem)] max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[clamp(1rem,2.6svh,1.125rem)] [@media(max-height:500px)]:max-w-none',
+              'mt-[clamp(0.75rem,3.5svh,1.75rem)] max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[clamp(1rem,2.6svh,1.125rem)] [@media(max-height:500px)]:mt-2.5 [@media(max-height:500px)]:max-w-none [@media(max-height:500px)]:leading-normal',
             )}
           >
             {t.intro(
@@ -178,7 +211,12 @@ export function HeroSection() {
             )}
           </p>
 
-          <div className={cn(styles.actions, 'mt-[clamp(1rem,4.5svh,2.25rem)] flex flex-wrap items-center gap-3')}>
+          <div
+            className={cn(
+              styles.actions,
+              'mt-[clamp(1rem,4.5svh,2.25rem)] flex flex-wrap items-center gap-3 [@media(max-height:500px)]:mt-3',
+            )}
+          >
             <Link
               href="/work"
               className="group inline-flex items-center gap-2 rounded-full bg-lime px-6 py-3.5 font-mono text-xs uppercase tracking-widest text-black transition-transform hover:scale-[1.03]"
