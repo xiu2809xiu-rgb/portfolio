@@ -369,7 +369,13 @@ export function FollowCamera({
       const base = view === COCKPIT_VIEW ? 68 : outsideFov(camera.aspect);
       const wanted = base + Math.min(speed / 12, 7);
       if (Math.abs(camera.fov - wanted) > 0.01) {
-        camera.fov += (wanted - camera.fov) * (1 - Math.exp(-4 * delta));
+        /*
+          Cut with the camera, as its place and its aim are. Eased from the
+          Canvas's 55 on the first frame, a phone held upright began every
+          drive with the world zooming out to 68 as it appeared, and a change
+          of view was followed by a slow zoom to the new view's angle.
+        */
+        camera.fov = switched ? wanted : camera.fov + (wanted - camera.fov) * (1 - Math.exp(-4 * delta));
         camera.updateProjectionMatrix();
       }
     }
