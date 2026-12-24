@@ -29,10 +29,13 @@ const SYSTEM_FONTS = {
  *
  * It sits outside the `[lang]` segment and is told no language, so it reads it
  * from the address, the same way the URLs are built: a first segment that names
- * a language, or English. During the build, and while hydrating a copy of that
- * build, there is no address to read, so those renders say English and the
- * browser corrects it straight after. Normally this page is drawn by the
- * browser on its own and is in the right language from its first frame.
+ * a language, or English. The address is always there to read, because this
+ * page is only ever drawn by the browser: when the layout fails on the server,
+ * Next answers with an empty error shell and the browser draws this page from
+ * it; when the layout fails in the browser, the browser draws this page in its
+ * place. Nothing renders it ahead of time (the `_global-error` page in the
+ * build output is Next's generic one), so the server's answer below, English,
+ * is there only because the hook asks for one.
  *
  * Both buttons leave this page with a full page load: a client-side navigation
  * would go through the same layout that has just failed.
