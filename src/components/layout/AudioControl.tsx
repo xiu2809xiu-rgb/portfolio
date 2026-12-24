@@ -18,6 +18,13 @@ import { useAudio } from './AudioProvider';
  * and on a phone it covered the start of every line. Audio is a preference,
  * not something to watch, so it goes where people look for settings.
  *
+ * The header's copy is the two toggles and nothing more. That row is full in
+ * every language, in Malay and Tamil to within a few pixels, and the
+ * next-track button and the track's title that join the toggles while music
+ * plays pushed its links and buttons onto two lines; there the title is in
+ * the pause button's tooltip instead, and the next track comes when this one
+ * ends. The menu has room for all of it.
+ *
  * Marked `data-no-sound` so the click-sound delegation ignores it — playing a
  * click while muting is a small absurdity.
  */
@@ -27,6 +34,7 @@ export function SoundControls({ placement }: { placement: 'header' | 'menu' }) {
   const t = useT(chromeDict).audio;
 
   const track = playlist[trackIndex];
+  const full = placement === 'menu';
   // Each button names what pressing it will do, as its tooltip and to a screen reader.
   const sfxLabel = sfxEnabled ? t.muteSfx : t.unmuteSfx;
   const musicLabel = musicPlaying ? t.pauseMusic : t.playMusic;
@@ -36,17 +44,15 @@ export function SoundControls({ placement }: { placement: 'header' | 'menu' }) {
     full fingertip on a touch screen. In the menu they are always that size:
     whoever opens the menu is most likely holding a phone.
   */
-  const button =
-    placement === 'header'
-      ? 'size-8 pointer-coarse:size-11'
-      : 'size-11';
+  const button = full ? 'size-11' : 'size-8 pointer-coarse:size-11';
 
   return (
     <div
       data-no-sound
       className={cn(
         'flex items-center gap-px rounded-full border border-hairline',
-        placement === 'menu' && 'bg-white/[0.02] p-0.5',
+        // Free to narrow on the smallest phones, where a long title is what gives.
+        full && 'min-w-0 bg-white/[0.02] p-0.5',
       )}
     >
       <button
@@ -87,18 +93,9 @@ export function SoundControls({ placement }: { placement: 'header' | 'menu' }) {
             <span className="sr-only">{musicLabel}</span>
           </button>
 
-          {musicPlaying && track ? (
+          {full && musicPlaying && track ? (
             <>
-              {/*
-                The title takes room the header only has on the widest screens;
-                there it stays in the pause button's tooltip instead.
-              */}
-              <span
-                className={cn(
-                  'truncate px-1 font-mono text-label text-muted-foreground',
-                  placement === 'header' ? 'hidden max-w-[9rem] 2xl:block' : 'max-w-[11rem]',
-                )}
-              >
+              <span className="min-w-0 max-w-[11rem] truncate px-1 font-mono text-label text-muted-foreground">
                 {track.title}
               </span>
 
