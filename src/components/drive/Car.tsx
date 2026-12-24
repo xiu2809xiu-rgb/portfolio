@@ -71,6 +71,23 @@ const LATERAL_BITE = { front: 0.62, rear: 0.5 };
 const ENGINE_FORCE = MASS * GRAVITY * 0.5;
 const REVERSE_FORCE = ENGINE_FORCE * 0.55;
 const BRAKE_FORCE = MASS * GRAVITY * 1.1;
+
+/*
+  Space is a handbrake: the rear wheels only, pulled harder than either can
+  hold, so they slide; and while it is held the rear tyres keep a third of
+  their sideways bite. In a corner the tail comes round, which is what a
+  handbrake is for. It was a brake on all four wheels, which stopped the car
+  dead straight from any speed and never let it slide at all.
+
+  Straight on, both rear wheels slide alike and nothing turns the car, so it
+  still stops in a straight line, if later.
+*/
+const HANDBRAKE_FORCE = BRAKE_FORCE * 0.5;
+const HANDBRAKE_BITE = LATERAL_BITE.rear / 3;
+
+/** Below this speed, in metres a second, the brakes ease off, or at rest they would rock the car across zero. */
+const BRAKE_FADE_SPEED = 0.5;
+
 const ROLLING_RESISTANCE = 22;
 const DRAG = 2.4;
 
@@ -337,7 +354,8 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       const lateralSpeed = v.patch.dot(v.right);
       const rollSpeed = v.patch.dot(v.forward);
 
-      const bite = isFront ? LATERAL_BITE.front : LATERAL_BITE.rear;
+      const handbrake = brake && !isFront;
+      const bite = isFront ? LATERAL_BITE.front : handbrake ? HANDBRAKE_BITE : LATERAL_BITE.rear;
       let lateralImpulse = -lateralSpeed * (MASS / 4) * bite;
 
       let driveForce = 0;
@@ -348,8 +366,11 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
           0.5 *
           tune.current.accel;
       }
-      const brakeForce = brake
-        ? -Math.sign(rollSpeed) * BRAKE_FORCE * 0.25 * tune.current.braking
+      const brakeForce = handbrake
+        ? -Math.sign(rollSpeed) *
+          HANDBRAKE_FORCE *
+          tune.current.braking *
+          Math.min(Math.abs(rollSpeed) / BRAKE_FADE_SPEED, 1)
         : 0;
       const resistance = -rollSpeed * ROLLING_RESISTANCE;
       let longitudinalImpulse = (driveForce + brakeForce + resistance) * FIXED_DT;
