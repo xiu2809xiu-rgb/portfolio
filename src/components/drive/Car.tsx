@@ -77,15 +77,22 @@ const BRAKE_FORCE = MASS * GRAVITY * 1.1;
 /*
   Space is a handbrake: the rear wheels only, pulled harder than either can
   hold, so they slide; and while it is held the rear tyres keep a third of
-  their sideways bite. In a corner the tail comes round, which is what a
-  handbrake is for. It was a brake on all four wheels, which stopped the car
-  dead straight from any speed and never let it slide at all.
+  their sideways bite and HANDBRAKE_GRIP of their grip. In a corner the tail
+  comes round, which is what a handbrake is for. It was a brake on all four
+  wheels, which stopped the car dead straight from any speed and never let
+  it slide at all.
+
+  It is the grip that lets the tail go, as a tyre sliding over the road
+  holds less than one rolling on it. With the bite alone the tail came out
+  by 19 degrees at most, against 14 under the old brake.
 
   Straight on, both rear wheels slide alike and nothing turns the car, so it
   still stops in a straight line, if later.
 */
 const HANDBRAKE_FORCE = BRAKE_FORCE * 0.5;
 const HANDBRAKE_BITE = LATERAL_BITE.rear / 3;
+/** The share of their grip the rear tyres keep while the handbrake holds them. */
+const HANDBRAKE_GRIP = 0.6;
 
 /*
   S, and the brake pedal on a touch screen, are the brakes: on all four
@@ -527,7 +534,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
         at once; without this the car would behave as though it were on rails, and
         the moment where the back steps out under power would never happen.
       */
-      const budget = GRIP * suspensionForce * FIXED_DT;
+      const budget = (handbrake ? GRIP * HANDBRAKE_GRIP : GRIP) * suspensionForce * FIXED_DT;
       const demand = Math.hypot(lateralImpulse, longitudinalImpulse);
       if (demand > budget && demand > 0) {
         const scale = budget / demand;
