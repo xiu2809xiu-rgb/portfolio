@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { Link } from '@/i18n/Link';
 import { ArrowUpRight, Trophy } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
+import { MetricValue } from '@/components/work/MetricValue';
 import { projectsContent } from '@/content/localized/projects';
 import type { Locale } from '@/i18n/config';
 import { workDict } from '@/i18n/dictionaries/work';
@@ -11,7 +12,7 @@ import { nameGap, projectName } from '@/lib/project-name';
 import { cn } from '@/lib/utils';
 
 /*
-  Tamil names its projects in the longest words on the site, so two settings
+  Tamil names its projects in the longest words on the site, so three settings
   here are Tamil's alone.
 
   · The heading's smallest size is 1.5rem rather than 2.25rem, and below about
@@ -19,12 +20,19 @@ import { cn } from '@/lib/utils';
     320px screen.
   · A card's title is a size smaller on a phone. இணையமின்றியும் is 266px at
     1.5rem, and beside the arrow a 360px phone leaves its title 236px.
+  · From 1024px a card is split in two, and its half fits four metrics only
+    about 82px apiece until the screen reaches 1280. Tamil labels such as
+    பங்கேற்பாளர்கள் are wider than that, and ran into the next metric, so
+    there they sit two to a row.
 */
 const HEADING_SIZE: Partial<Record<Locale, string>> = {
   ta: 'text-[clamp(1.5rem,7vw,4.5rem)]',
 };
 const CARD_TITLE_SIZE: Partial<Record<Locale, string>> = {
   ta: 'text-xl sm:text-3xl',
+};
+const METRIC_COLUMNS: Partial<Record<Locale, string>> = {
+  ta: 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4',
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -174,14 +182,19 @@ export default async function WorkPage() {
                   {project.summary}
                 </p>
 
-                <ul className="mt-6 grid grid-cols-2 gap-4 border-t border-hairline pt-5 sm:grid-cols-4">
+                <ul
+                  className={cn(
+                    'mt-6 grid gap-4 border-t border-hairline pt-5',
+                    METRIC_COLUMNS[locale] ?? 'grid-cols-2 sm:grid-cols-4',
+                  )}
+                >
                   {project.metrics.map((metric) => (
                     <li key={metric.label}>
                       <p className="font-heading text-lg font-extrabold text-lime">
-                        {metric.value}
-                        {metric.suffix ?? ''}
+                        <MetricValue metric={metric} unitClassName="text-[0.65em]" />
                       </p>
-                      <p className="mt-0.5 font-mono text-[0.58rem] uppercase tracking-wider text-muted-foreground">
+                      {/* A label word wider than its column, as Tamil's are on a 320px phone, breaks rather than run into the next. */}
+                      <p className="mt-0.5 font-mono text-[0.58rem] uppercase tracking-wider text-muted-foreground wrap-break-word">
                         {metric.label}
                       </p>
                     </li>

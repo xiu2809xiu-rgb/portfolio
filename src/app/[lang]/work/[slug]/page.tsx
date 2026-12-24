@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowUpRight, Lightbulb, Trophy } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { CodeBlock } from '@/components/work/CodeBlock';
 import { FeatureIcon } from '@/components/work/FeatureIcon';
+import { MetricValue } from '@/components/work/MetricValue';
 import { ProjectGallery } from '@/components/work/ProjectGallery';
 import { ScrollStory } from '@/components/work/ScrollStory';
 import { projectsContent } from '@/content/localized/projects';
@@ -155,8 +156,7 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
             {project.metrics.map((metric) => (
               <li key={metric.label}>
                 <p className="font-heading text-3xl font-extrabold text-lime sm:text-4xl">
-                  {metric.value}
-                  {metric.suffix ?? ''}
+                  <MetricValue metric={metric} unitClassName="text-[0.5em]" />
                 </p>
                 <p className="mt-1 font-mono text-[0.62rem] uppercase tracking-wider text-muted-foreground">
                   {metric.label}
