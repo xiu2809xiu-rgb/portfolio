@@ -7,6 +7,7 @@ import { projectsContent } from '@/content/localized/projects';
 import { workDict } from '@/i18n/dictionaries/work';
 import { getLocale, pageMetadata } from '@/i18n/server';
 import { nameGap, projectName } from '@/lib/project-name';
+import { cn } from '@/lib/utils';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
@@ -41,7 +42,13 @@ export default async function WorkPage() {
               href={`/work/${project.slug}`}
               className="group glass glass-hover grid overflow-hidden rounded-3xl lg:grid-cols-[1.1fr_1fr]"
             >
-              <div className="relative aspect-[16/10] overflow-hidden bg-black/40 lg:aspect-auto lg:min-h-[22rem]">
+              <div
+                className={cn(
+                  'relative overflow-hidden bg-black/40 lg:min-h-[22rem]',
+                  // A screenshot needs a shape to fill; the stand-in sizes itself.
+                  project.screenshots.length ? 'aspect-[16/10] lg:aspect-auto' : null,
+                )}
+              >
                 {project.screenshots.length ? (
                   <>
                     {/*
@@ -61,13 +68,34 @@ export default async function WorkPage() {
                     <div className="absolute inset-0 bg-gradient-to-t from-[#05070a]/80 via-transparent to-transparent" />
                   </>
                 ) : (
-                  <div className="flex size-full flex-col justify-center bg-[radial-gradient(ellipse_at_30%_20%,rgba(180,255,57,0.10),transparent_60%)] p-8">
-                    <p className="font-heading text-4xl font-extrabold tracking-tight text-foreground/90">
-                      {project.title}
-                    </p>
-                    <p className="mt-2 font-mono text-xs uppercase tracking-widest text-lime">
-                      {project.titleAccent}
-                    </p>
+                  /*
+                    No screenshots yet. Repeating the name here read as a
+                    placeholder, since the heading beside it already says it,
+                    so the frame shows what the text does not: the stack, under
+                    the index set large, as the home carousel's cards do. It is
+                    hidden from screen readers, which would otherwise hear a
+                    list of technologies as the start of the link's name.
+                  */
+                  <div
+                    aria-hidden
+                    className="flex size-full flex-col justify-between gap-10 bg-[radial-gradient(ellipse_at_30%_20%,rgba(180,255,57,0.10),transparent_60%)] p-6 sm:p-8"
+                  >
+                    <span className="font-heading text-7xl font-black leading-none text-lime/20 lg:text-8xl">
+                      {project.index}
+                    </span>
+                    <div>
+                      <p className="eyebrow">{t.caseStudy.builtWith}</p>
+                      <ul className="mt-3 flex flex-wrap gap-1.5">
+                        {project.stack.map((tech) => (
+                          <li
+                            key={tech}
+                            className="rounded-full border border-lime/20 px-2.5 py-1 font-mono text-[0.65rem] uppercase tracking-widest text-muted-foreground"
+                          >
+                            {tech}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
                 )}
 
