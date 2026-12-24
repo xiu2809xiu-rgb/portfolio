@@ -1,27 +1,44 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import dynamic from 'next/dynamic';
 import { Terminal } from 'lucide-react';
+import { toast } from 'sonner';
 import { chromeDict } from '@/i18n/dictionaries/chrome';
 import { useT } from '@/i18n/LocaleProvider';
-import type { PaletteEntry } from './CommandPaletteDialog';
+import type { CommandPaletteDialog, PaletteEntry } from './CommandPaletteDialog';
 
 interface CommandPaletteProps {
   projects: PaletteEntry[];
   posts: PaletteEntry[];
 }
 
+type PaletteDialog = typeof CommandPaletteDialog;
+
 /*
   The dialog and everything in it (cmdk, the dialog primitives, every entry)
   is its own chunk, fetched the first time anyone reaches for the palette.
   Pointing at or focusing the button starts the fetch early, so by the time it
   is pressed the code is usually there already.
+
+  Fetched by hand rather than through next/dynamic, because the fetch can fail:
+  the connection drops, or a deploy has replaced the files the open page was
+  built from. next/dynamic throws that failure while rendering, and with no
+  error boundary above the header it replaced the whole page with Next's error
+  screen; React.lazy, underneath it, also keeps the failure, so the palette
+  could not load again until a reload. Here a failed fetch is forgotten, and
+  the next attempt starts afresh.
 */
-const loadDialog = () => import('./CommandPaletteDialog');
-const CommandPaletteDialog = dynamic(() => loadDialog().then((mod) => mod.CommandPaletteDialog), {
-  ssr: false,
-});
+let request: Promise<PaletteDialog> | null = null;
+function loadDialog() {
+  request ??= import('./CommandPaletteDialog').then(
+    (mod) => mod.CommandPaletteDialog,
+    (error: unknown) => {
+      request = null;
+      throw error;
+    },
+  );
+  return request;
+}
 
 /*
   The shortcut is shown the way the reader's keyboard writes it. The server
@@ -48,20 +65,39 @@ const onApple = () => {
  * button rather than a Radix trigger (the palette also opens from the
  * keyboard), so Radix has nothing of its own to return focus to, and it used
  * to drop to the top of the document.
+ *
+ * If the dialog's code cannot be fetched, the page stays as it is and a
+ * notice says so, and that a reload fetches it again: after a deploy, a
+ * reload is the only way to the new files.
  */
 export function CommandPalette({ projects, posts }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
-  // Whether the dialog has been asked for yet; it is not mounted until then.
-  const [wanted, setWanted] = useState(false);
+  // The dialog, once its code has arrived; nothing is mounted until then.
+  const [Dialog, setDialog] = useState<PaletteDialog | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const t = useT(chromeDict).palette;
   const apple = useSyncExternalStore(noSubscription, onApple, () => false);
 
-  const show = useCallback((from: Element | null) => {
-    returnTo.current = from instanceof HTMLElement && from !== document.body ? from : null;
-    setWanted(true);
-    setOpen(true);
-  }, []);
+  const show = useCallback(
+    (from: Element | null) => {
+      returnTo.current = from instanceof HTMLElement && from !== document.body ? from : null;
+      setOpen(true);
+      loadDialog().then(
+        (dialog) => setDialog(() => dialog),
+        () => {
+          // Nothing opened, so focus never moved and there is nothing to give back.
+          returnTo.current = null;
+          setOpen(false);
+          toast.error(t.unavailable, {
+            // Pressing again while it is still showing replaces it rather than stacking a second.
+            id: 'palette-unavailable',
+            description: t.unavailableDetail,
+          });
+        },
+      );
+    },
+    [t],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -96,7 +132,11 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
     target.focus();
   }, []);
 
-  const warmUp = () => void loadDialog();
+  // A failure here is left unsaid: if the visitor goes on to press the button,
+  // that press fetches again, and it is the one that reports.
+  const warmUp = () => {
+    loadDialog().catch(() => {});
+  };
 
   return (
     <>
@@ -116,8 +156,8 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
         </kbd>
       </button>
 
-      {wanted ? (
-        <CommandPaletteDialog
+      {Dialog ? (
+        <Dialog
           open={open}
           onOpenChange={setOpen}
           onCloseAutoFocus={onCloseAutoFocus}

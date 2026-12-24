@@ -49,6 +49,15 @@ export const ta: ChromeStrings = {
     copyFailed: 'நகலெடுக்க முடியவில்லை',
     copyFailedDetail: 'உங்கள் உலாவி நகலெடுப்பதைத் தடுத்துவிட்டது.',
 
+    /**
+     * When the palette's code fails to download on first use: the connection
+     * dropped, or the site was updated while the page stood open, and after an
+     * update only a reload reaches the new files.
+     */
+    unavailable: 'கட்டளைப் பலகையைத் திறக்க முடியவில்லை',
+    unavailableDetail:
+      'அதன் ஒரு பகுதி வந்து சேரவே இல்லை. பக்கத்தை மீண்டும் ஏற்றினால், அது மறுபடியும் பதிவிறக்கப்படும்.',
+
     /*
       Tamil only, each word set off by a space so it scores as the start of a
       word. Anything in Latin script belongs in the English list, which is

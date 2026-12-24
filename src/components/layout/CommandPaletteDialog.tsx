@@ -66,7 +66,7 @@ const searchTerms = (entry: SearchKey, label: string) => ({
  * The palette itself: the dialog, its search and every entry.
  *
  * Loaded the first time someone asks for the palette (see CommandPalette),
- * not with the page. cmdk and the dialog primitives are about 100 KB of script
+ * not with the page. cmdk and the dialog primitives are about 60 KB of script
  * that nobody needs until then, on every page of the site.
  */
 export function CommandPaletteDialog({
