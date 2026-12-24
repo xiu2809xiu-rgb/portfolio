@@ -23,14 +23,14 @@ export const projects: readonly Project[] = [
     summary:
       'Turns lecture slides, PDFs and Word documents into a structured recap and revision quiz where every claim cites the exact slide it came from.',
     features: [
-      '📎 Slides, PDF & DOCX intake',
-      '🔗 Slide-level citations',
-      '🧪 Generated revision quiz',
-      '🧭 3D pipeline guide',
-      '🐍 In-browser Python IDE',
-      '⏲️ Idle session timeout',
-      '📄 25 page components',
-      '🚫 Drops untraceable claims',
+      'Slides, PDF & DOCX intake',
+      'Slide-level citations',
+      'Generated revision quiz',
+      '3D pipeline guide',
+      'In-browser Python IDE',
+      'Idle session timeout',
+      '25 page components',
+      'Drops untraceable claims',
     ],
     stack: ['React', 'TypeScript', 'Three.js', 'FastAPI', 'Python', 'AWS', 'Vercel', 'Render'],
     preview: '/video/work/smartrecap.mp4',
@@ -131,15 +131,15 @@ export const projects: readonly Project[] = [
     summary:
       'An event check-in system built for an industry client to keep working when the venue network does not — NFC, QR and on-device face check-in, with a real-time headcount and a venue map.',
     features: [
-      '📶 Offline-first by design',
-      '💳 Embossed PVC NFC cards',
-      '🔳 QR fallback',
-      '🙂 On-device face check-in',
-      '📊 Real-time headcount',
-      '🔀 Local / cloud engine toggle',
-      '🗺️ Venue map',
-      '🎫 Event stamps',
-      '🧪 9-participant usability study',
+      'Offline-first by design',
+      'Embossed PVC NFC cards',
+      'QR fallback',
+      'On-device face check-in',
+      'Real-time headcount',
+      'Local / cloud engine toggle',
+      'Venue map',
+      'Event stamps',
+      '9-participant usability study',
     ],
     stack: ['Node.js', 'React', 'Sequelize', 'Azure App Service', 'face-api.js', 'Figma', 'NFC', 'QR'],
     screenshots: [],
@@ -184,14 +184,14 @@ export const projects: readonly Project[] = [
     summary:
       'The customer support side of the Singink e-commerce platform — ticket intake with validation, threaded replies, file attachments, and an admin dashboard with live analytics.',
     features: [
-      '🎫 Ticket CRUD',
-      '📊 Admin dashboard',
-      '🔍 Status filtering',
-      '💬 Reply system',
-      '📎 File attachments',
-      '🔒 Session auth',
-      '📈 Analytics charts',
-      '❓ FAQ search',
+      'Ticket CRUD',
+      'Admin dashboard',
+      'Status filtering',
+      'Reply system',
+      'File attachments',
+      'Session auth',
+      'Analytics charts',
+      'FAQ search',
     ],
     stack: ['Python', 'Flask', 'Jinja2', 'SQLAlchemy', 'SQLite', 'Bootstrap 5', 'JavaScript', 'HTML5/CSS3', 'Gunicorn'],
     preview: '/video/work/singink-support.mp4',
@@ -268,7 +268,7 @@ export const projects: readonly Project[] = [
       { value: 15, suffix: '+', label: 'Validation rules' },
     ],
     architecture: {
-      flow: ['🌐 Browser (HTML/CSS/JS)', '⚙️ Flask + Jinja2', '🛠️ SQLAlchemy ORM', '🗄️ SQLite Database'],
+      flow: ['Browser (HTML/CSS/JS)', 'Flask + Jinja2', 'SQLAlchemy ORM', 'SQLite Database'],
       description:
         'MVC architecture with Flask blueprints for modular routing, Jinja2 templates for server-side rendering, and SQLAlchemy for database abstraction. Bootstrap 5 for responsive UI components.',
     },
@@ -298,7 +298,12 @@ export const projects: readonly Project[] = [
         "        return redirect(url_for('tickets.view_ticket', id=new_ticket.id))",
       ].join('\n'),
     },
-    video: 'https://www.youtube.com/embed/o2QogoL6NY0',
+    /*
+      No demo video for now. The recording on YouTube (o2QogoL6NY0) is private, so
+      the embed showed every visitor "This video is private" under the Demo
+      heading. Once it is public or unlisted, restore
+      video: 'https://www.youtube.com/embed/o2QogoL6NY0', and the section returns.
+    */
     learnings: [
       'Implementing CRUD operations with proper input validation and error messages that guide users.',
       'Building role-based access control to separate admin and user functionality.',
@@ -321,14 +326,14 @@ export const projects: readonly Project[] = [
     summary:
       'The club had no home on the web — schedules and results lived in group chats. I designed and built one, from wireframe to deploy.',
     features: [
-      '🏠 Hero & landing',
-      '🏆 Achievements table',
-      '📅 Events calendar',
-      '📷 Instagram feed',
-      '👥 Member spotlight',
-      '📱 Responsive design',
-      '🎨 Accordion UI',
-      '🔗 Social links',
+      'Hero & landing',
+      'Achievements table',
+      'Events calendar',
+      'Instagram feed',
+      'Member spotlight',
+      'Responsive design',
+      'Accordion UI',
+      'Social links',
     ],
     stack: ['HTML5', 'CSS3', 'JavaScript', 'Bootstrap 5', 'Figma', 'Instagram API', 'Google Calendar'],
     preview: '/video/work/table-tennis-cca-website.mp4',
@@ -397,7 +402,7 @@ export const projects: readonly Project[] = [
       { value: 3, label: 'API integrations' },
     ],
     architecture: {
-      flow: ['🎨 Figma Wireframes', '🌐 HTML5 / CSS3 / JS', '📐 Bootstrap 5 Grid', '📱 Responsive Deploy'],
+      flow: ['Figma Wireframes', 'HTML5 / CSS3 / JS', 'Bootstrap 5 Grid', 'Responsive Deploy'],
       description:
         'Static front-end built with semantic HTML5, CSS3 animations, and the Bootstrap 5 grid. Third-party embeds handle the Instagram feed and Google Calendar.',
     },
@@ -424,7 +429,12 @@ export const projects: readonly Project[] = [
         '};',
       ].join('\n'),
     },
-    video: 'https://www.youtube.com/embed/5famyxXy_qg',
+    /*
+      No demo video for now. The recording on YouTube (5famyxXy_qg) is private, so
+      the embed showed every visitor "This video is private" under the Demo
+      heading. Once it is public or unlisted, restore
+      video: 'https://www.youtube.com/embed/5famyxXy_qg', and the section returns.
+    */
     learnings: [
       'Building a complete website from wireframe to deployment with HTML5, CSS3, and JavaScript.',
       'Implementing responsive design with the Bootstrap grid for a mobile-first approach.',
@@ -447,14 +457,14 @@ export const projects: readonly Project[] = [
     summary:
       'A student co-op marketplace built under an Agile and DevOps module and run through GitLab. I owned user management end to end.',
     features: [
-      '🔐 Registration & login',
-      '👤 Profile management',
-      '⏲️ Session timeout',
-      '🚧 Access restriction',
-      '🔑 Werkzeug password hashing',
-      '📋 GitLab Epic & user stories',
-      '🔁 CI/CD documentation',
-      '🧾 Test plan & definition of done',
+      'Registration & login',
+      'Profile management',
+      'Session timeout',
+      'Access restriction',
+      'Werkzeug password hashing',
+      'GitLab Epic & user stories',
+      'CI/CD documentation',
+      'Test plan & definition of done',
     ],
     stack: ['Python', 'Flask', 'SQLite', 'Werkzeug', 'GitLab CI/CD'],
     screenshots: [],
@@ -498,14 +508,14 @@ export const projects: readonly Project[] = [
     summary:
       'A storefront prototype generated with Kiro, AWS’s agentic development environment — then reviewed by hand like any other first draft. Manual review found seven defects the generated tests had missed. The verified logic stayed; every component was rebuilt.',
     features: [
-      '📝 Spec-driven generation in Kiro',
-      '🔍 Seven defects found by hand',
-      '♻️ Pure-logic layer kept as generated',
-      '🧱 All ten components rebuilt',
-      '🛒 Category & price filters',
-      '💱 SGD / MYR currency toggle',
-      '🧊 3D product stage on desktop',
-      '🔒 Private S3 behind CloudFront',
+      'Spec-driven generation in Kiro',
+      'Seven defects found by hand',
+      'Pure-logic layer kept as generated',
+      'All ten components rebuilt',
+      'Category & price filters',
+      'SGD / MYR currency toggle',
+      '3D product stage on desktop',
+      'Private S3 behind CloudFront',
     ],
     stack: ['React', 'Vite', 'Tailwind CSS', 'Three.js', 'Kiro', 'Amazon S3', 'CloudFront'],
     screenshots: [],
@@ -542,6 +552,137 @@ export const projects: readonly Project[] = [
     links: [],
   },
 ];
+
+/**
+ * The icons a feature can carry, named as in lucide, the set every other icon
+ * on the site comes from. `components/work/FeatureIcon` draws them.
+ */
+export type FeatureIcon =
+  | 'Ban'
+  | 'Blocks'
+  | 'Box'
+  | 'Bug'
+  | 'CalendarDays'
+  | 'Camera'
+  | 'ChartLine'
+  | 'CircleHelp'
+  | 'CircleUser'
+  | 'ClipboardCheck'
+  | 'ClipboardList'
+  | 'Coins'
+  | 'Compass'
+  | 'CreditCard'
+  | 'FileText'
+  | 'FileUp'
+  | 'Files'
+  | 'FlaskConical'
+  | 'House'
+  | 'KeyRound'
+  | 'LayoutDashboard'
+  | 'Link2'
+  | 'ListChecks'
+  | 'ListCollapse'
+  | 'ListFilter'
+  | 'Lock'
+  | 'LogIn'
+  | 'Map'
+  | 'MessagesSquare'
+  | 'Paperclip'
+  | 'QrCode'
+  | 'Recycle'
+  | 'RefreshCw'
+  | 'ScanFace'
+  | 'Share2'
+  | 'ShieldBan'
+  | 'SlidersHorizontal'
+  | 'Smartphone'
+  | 'SquareTerminal'
+  | 'Stamp'
+  | 'Ticket'
+  | 'Timer'
+  | 'ToggleRight'
+  | 'Trophy'
+  | 'Users'
+  | 'WifiOff';
+
+/**
+ * The icon beside each line of a case study's "What it does", by slug, in the
+ * same order as its `features`.
+ *
+ * The lines used to open with an emoji. Emoji are drawn in the reader's system
+ * font, in its colours, and on Windows "🔳 QR fallback" came out as a plain
+ * square; beside the rest of the page they read as placeholder art, which is
+ * why they had already gone from the achievements and the pitch page. Icons are
+ * the same in every language, so they are kept here once, apart from the text
+ * each language translates, and paired with it by position.
+ */
+export const featureIcons: Readonly<Record<string, readonly FeatureIcon[]>> = {
+  smartrecap: ['FileUp', 'Link2', 'ListChecks', 'Compass', 'SquareTerminal', 'Timer', 'Files', 'Ban'],
+  certain: [
+    'WifiOff',
+    'CreditCard',
+    'QrCode',
+    'ScanFace',
+    'Users',
+    'ToggleRight',
+    'Map',
+    'Stamp',
+    'FlaskConical',
+  ],
+  'singink-support': [
+    'Ticket',
+    'LayoutDashboard',
+    'ListFilter',
+    'MessagesSquare',
+    'Paperclip',
+    'Lock',
+    'ChartLine',
+    'CircleHelp',
+  ],
+  'table-tennis-cca-website': [
+    'House',
+    'Trophy',
+    'CalendarDays',
+    'Camera',
+    'Users',
+    'Smartphone',
+    'ListCollapse',
+    'Share2',
+  ],
+  swaplah: [
+    'LogIn',
+    'CircleUser',
+    'Timer',
+    'ShieldBan',
+    'KeyRound',
+    'ClipboardList',
+    'RefreshCw',
+    'ClipboardCheck',
+  ],
+  'abc-retail': [
+    'FileText',
+    'Bug',
+    'Recycle',
+    'Blocks',
+    'SlidersHorizontal',
+    'Coins',
+    'Box',
+    'Lock',
+  ],
+};
+
+/*
+  Paired by position, a feature added or removed without its icon would put
+  every icon after it beside the wrong line. Refuse to build instead.
+*/
+for (const project of projects) {
+  const icons = featureIcons[project.slug];
+  if (icons && icons.length !== project.features.length) {
+    throw new Error(
+      `projects: ${project.slug} has ${project.features.length} features and ${icons.length} icons`,
+    );
+  }
+}
 
 export const getProject = (slug: string): Project | undefined =>
   projects.find((project) => project.slug === slug);

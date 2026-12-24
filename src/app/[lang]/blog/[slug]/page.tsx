@@ -57,6 +57,7 @@ export async function generateMetadata({
       url: absoluteUrl(localizePath(post.language, path)),
       locale: ogLocale[post.language],
       publishedTime: post.date,
+      modifiedTime: post.updated,
       authors: [profile.legalName],
       tags: post.tags,
     },
@@ -83,12 +84,19 @@ export default async function PostPage({ params }: PageProps<'/[lang]/blog/[slug
   const original = post.language === locale ? undefined : htmlLang[post.language];
   const path = `/blog/${post.slug}`;
 
+  /*
+    `image` is the card generated for this post, the picture its share tags
+    already point at; search engines recommend one for an article. A date of
+    revision is given only where the post records one.
+  */
   const articleSchema = {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
     headline: post.title,
     description: post.description,
+    image: absoluteUrl(localizePath(post.language, `${path}/opengraph-image`)),
     datePublished: post.date,
+    ...(post.updated ? { dateModified: post.updated } : {}),
     inLanguage: htmlLang[post.language],
     author: { '@type': 'Person', name: profile.legalName, url: absoluteUrl('/') },
     keywords: post.tags.join(', '),

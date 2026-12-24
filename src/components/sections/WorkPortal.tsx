@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent } from 'react';
+import Image, { getImageProps } from 'next/image';
 import { Link } from '@/i18n/Link';
 import { ArrowUpRight } from 'lucide-react';
 import {
@@ -38,8 +38,12 @@ import { projectName } from '@/lib/project-name';
  * on the GPU.
  */
 
-/** Vertical offsets the track cycles through, low to high. */
-const RISE = ['10vh', '0vh', '-10vh'] as const;
+/** Vertical offsets the track cycles through, low to high, in steps of the rise. */
+const RISE = [1, 0, -1] as const;
+/** The furthest a card climbs or drops from the middle, as a share of the screen. */
+const RISE_SHARE = 0.1;
+/** The least space kept between a card and the section's number, or the bottom. */
+const RISE_GAP = 16;
 
 const LETTERS = ['W', 'O', 'R', 'K'] as const;
 /** Copies per letter, centred on zero, e.g. -6 … +6. */
@@ -51,6 +55,7 @@ export function WorkPortal() {
   const reduced = useStillness();
   const hostRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLUListElement>(null);
+  const headingId = useId();
 
   /*
     Every reel runs at once, which is the point of the section — but only while
@@ -58,6 +63,16 @@ export function WorkPortal() {
     bottom of the page is a battery cost with nothing on screen to justify it.
   */
   const inView = useInView(hostRef, { margin: '30% 0px 30% 0px' });
+
+  /*
+    The section sits several screens below the fold, and most visits never reach
+    it, so nothing of the reels loads until it is within a screen of the
+    viewport. Before that, the three posters and the start of three videos were
+    fetched on every visit to the home page. Once fetched they stay, so
+    scrolling away and back does not load them twice.
+  */
+  const nearby = useInView(hostRef, { once: true, margin: '100% 0px 100% 0px' });
+  const load = nearby || inView;
 
   const { scrollYProgress } = useScroll({
     target: hostRef,
@@ -95,6 +110,8 @@ export function WorkPortal() {
   const letterScale = useTransform(scrollYProgress, [0, 0.22, 0.55, 1], [0.42, 0.58, 1.18, 1.18]);
   const lettersX = useTransform(scrollYProgress, [0, 0.52, 1], ['0%', '0%', '-22%']);
   const lettersFade = useTransform(scrollYProgress, [0, 0.52, 0.66, 1], [1, 1, 0.08, 0.08]);
+  // The section's number arrives as the letters give way to the track.
+  const labelOpacity = useTransform(scrollYProgress, [0, 0.48, 0.56, 1], [0, 0, 1, 1]);
 
   // ── Phase C: the track ───────────────────────────────────────────────────
   /*
@@ -107,12 +124,33 @@ export function WorkPortal() {
   */
   const trackX = useMotionValue(0);
   const travel = useRef({ start: 0, end: 0 });
+  const labelRef = useRef<HTMLParagraphElement>(null);
 
   const measure = useCallback(() => {
     const el = trackRef.current;
     if (!el) return;
     const vw = window.innerWidth;
     travel.current = { start: vw, end: -Math.max(el.scrollWidth - vw, 0) };
+
+    /*
+      The cards climb and drop a tenth of the screen from the middle, but the
+      highest has to stay clear of the section's number under the header. On
+      a short laptop screen, 1366 by 657, a tenth took the top of the third
+      card 17px over the "03". So the climb is fitted to the band between the
+      number and the bottom of the panel: the track first moves down within
+      that band, and only a band too short for the whole climb flattens it.
+      A card taller than the band stays centred, as before.
+    */
+    const label = labelRef.current;
+    if (!label || !el.children.length) return;
+    const height = el.clientHeight;
+    const card = Math.max(...Array.from(el.children, (li) => (li as HTMLElement).offsetHeight));
+    const top = label.offsetTop + label.offsetHeight + RISE_GAP;
+    const room = height - RISE_GAP - top - card;
+    const rise = room > 0 ? Math.min(height * RISE_SHARE, room / 2) : 0;
+    const drop = room > 0 ? Math.max(0, top + rise - (height - card) / 2) : 0;
+    el.style.setProperty('--rise', `${Math.round(rise)}px`);
+    el.style.setProperty('--drop', `${Math.round(drop)}px`);
   }, []);
 
   const apply = useCallback(
@@ -133,7 +171,14 @@ export function WorkPortal() {
       measure();
       apply(scrollYProgress.get());
     });
-    if (trackRef.current) observer.observe(trackRef.current);
+    const track = trackRef.current;
+    if (track) {
+      observer.observe(track);
+      // Each card as well: a caption that wraps differently once its font has
+      // loaded changes the card's height, and the climb is fitted to it.
+      for (const card of Array.from(track.children)) observer.observe(card);
+    }
+    if (labelRef.current) observer.observe(labelRef.current);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
@@ -142,6 +187,63 @@ export function WorkPortal() {
   }, [apply, measure, reduced, scrollYProgress]);
 
   useMotionValueEvent(scrollYProgress, 'change', apply);
+
+  /*
+    Keyboard focus has to bring a card into view, and the browser cannot do that
+    by itself here: the cards are placed by the scroll position, not by layout,
+    so the only way to reach one is to scroll the page to where the track has
+    carried it to the middle of the screen. This inverts `apply`: find the
+    track offset that centres the card, then the progress that produces it.
+
+    Only for focus the reader can see, which means the keyboard. A mouse or a
+    finger focuses the card it is pressing, and moving the page under the
+    pointer between press and release would land the click somewhere else.
+
+    And only when focus has just moved to the card. A card keeps focus while
+    the reader scrolls on past the carousel, and when the window or the tab
+    comes back to the front, the browser focuses that card again, with no
+    element it came from. Revealing it then pulled the page back up to the
+    carousel. Focus that arrives from nowhere still counts when Tab sent it:
+    after a click on an empty part of the page, the next Tab starts there.
+  */
+  const tabbing = useRef(false);
+
+  useEffect(() => {
+    if (reduced) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') tabbing.current = event.type === 'keydown';
+    };
+    const onBlur = () => {
+      tabbing.current = false;
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('keyup', onKey, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onKey, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [reduced]);
+
+  const revealCard = useCallback((event: FocusEvent<HTMLAnchorElement>) => {
+    const host = hostRef.current;
+    const card = event.currentTarget.closest('li');
+    if (!host || !card || !event.currentTarget.matches(':focus-visible')) return;
+    if (!event.relatedTarget && !tabbing.current) return;
+
+    const { start, end } = travel.current;
+    if (start === end) return;
+    const panel = host.getBoundingClientRect();
+    const offset = panel.width / 2 - (card.offsetLeft + card.offsetWidth / 2);
+    const p = Math.min(Math.max((offset - start) / (end - start), 0), 1);
+    const progress = 0.52 + 0.48 * p;
+
+    window.scrollTo({
+      top: panel.top + window.scrollY + progress * (host.offsetHeight - window.innerHeight),
+      behavior: 'instant',
+    });
+  }, []);
 
   /*
     Reduced motion gets the same content as an ordinary grid. The whole point of
@@ -156,10 +258,22 @@ export function WorkPortal() {
           <h2 className="mt-4 font-heading text-4xl font-extrabold tracking-tight sm:text-5xl">
             {t.title}
           </h2>
-          <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/*
+            One column stated outright on a phone. Left implicit, the column is
+            as wide as the widest thing in it that cannot wrap, and a card's
+            caption once made it 405px on a 390px screen, which zoomed the
+            whole page out.
+          */}
+          <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project, index) => (
               <li key={project.slug}>
-                <ProjectCard project={project} index={index} playing={false} />
+                <ProjectCard
+                  project={project}
+                  index={index}
+                  load={load}
+                  playing={false}
+                  animated={false}
+                />
               </li>
             ))}
           </ul>
@@ -175,9 +289,26 @@ export function WorkPortal() {
       className="relative scroll-mt-24"
       // Four screens of scroll: roughly one per phase, plus one for the track.
       style={{ height: '420vh' }}
-      aria-label={t.title}
+      aria-labelledby={headingId}
     >
-      <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#05070a]">
+      {/*
+        The giant letters are the section's title to the eye, but they are
+        decoration to everything else. Without a real heading the projects were
+        missing from the page's outline, and heading navigation went straight
+        from Skills to the next section.
+      */}
+      <h2 id={headingId} className="sr-only">
+        {t.title}
+      </h2>
+
+      {/*
+        Clipped rather than hidden. An `overflow: hidden` box is still a scroll
+        container, so focusing a card off to the side made the browser scroll
+        the panel itself sideways to show it, which shoved the whole scene out
+        of register and left it there for the rest of the visit. `clip` cuts the
+        overflow off the same way and gives focus nothing to scroll.
+      */}
+      <div className="sticky top-0 h-screen w-full overflow-clip bg-[#05070a]">
         {/* ── The lime field, with its grid ── */}
         <motion.div
           aria-hidden
@@ -238,14 +369,40 @@ export function WorkPortal() {
                   travel diagonally and gives the giant letters behind somewhere
                   to show through between cards. Three steps then reset, so the
                   rise repeats instead of walking off the top of the viewport.
+                  The step and the track's offset are set by `measure`; until
+                  then the step is a tenth of the screen.
                 */
-                style={{ transform: `translateY(${RISE[index % RISE.length]})` }}
+                style={{
+                  transform: `translateY(calc(var(--drop, 0px) + var(--rise, 10vh) * ${RISE[index % RISE.length]}))`,
+                }}
               >
-                <ProjectCard project={project} index={index} playing={inView} />
+                <ProjectCard
+                  project={project}
+                  index={index}
+                  load={load}
+                  playing={inView}
+                  animated
+                  onFocus={revealCard}
+                />
               </li>
             ))}
           </motion.ul>
         </motion.div>
+
+        {/*
+          The number every other section prints above its title, so the page
+          counts 01, 02, 03, 04 rather than skipping one. Set under the header,
+          on the content column's edge, and only once the panel has gone dark:
+          over the lime field it would be grey on green.
+        */}
+        <motion.p
+          ref={labelRef}
+          aria-hidden
+          style={{ opacity: labelOpacity }}
+          className="pointer-events-none absolute inset-x-0 top-20 md:top-24"
+        >
+          <span className="wrap eyebrow block">{t.eyebrow('03')}</span>
+        </motion.p>
 
         {/* Progress rail, so the pinned section reads as finite */}
         <motion.div
@@ -338,25 +495,51 @@ function Copy({
  * Reels are silent, looping, and all run together while the section is on
  * screen. The first screenshot is the poster, so the card is never blank while
  * the file loads and the fallback is a real frame rather than a grey box.
+ *
+ * The screenshots are wider than the card, and each has its product's name at
+ * the top left. Where the poster is the card's only picture, with reduced
+ * motion or when the reel fails, the crop keeps that corner: a centred crop
+ * cut the Singink logo to "nk". Where the reel runs, the poster is cut the way
+ * the reel is. scripts/build-previews.mjs cuts each reel's frames to the
+ * card's shape from the middle of its screenshots, so a poster kept at the
+ * left shifted sideways, 70px on a desktop card, the moment its reel took
+ * over. The two have to agree: if the reels are ever cut from the left, the
+ * poster goes with them.
  */
 function ProjectPreview({
   src,
   poster,
   alt,
+  load,
   playing,
+  animated,
 }: {
   src: string;
   poster?: string;
   alt: string;
+  /** Whether the section is near enough for the reel and its poster to load. */
+  load: boolean;
   playing: boolean;
+  /** Whether the reel runs here at all; with reduced motion it never does. */
+  animated: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
 
+  /*
+    A video's poster bypasses next/image, so it is asked for at the size the
+    card needs: the card is at most 30rem wide, and this returns the optimiser's
+    URL for twice that, about 1080px of WebP rather than the 1909px JPEG
+    capture, a fifth of the bytes or less.
+  */
+  const still = poster
+    ? getImageProps({ src: poster, alt: '', width: 480, height: 300 }).props.src
+    : undefined;
+
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    if (playing) {
+    if (playing && load) {
       /*
         A rejected play() is normal — a browser can refuse before any user
         gesture, and a muted video is usually but not always exempt. The poster
@@ -366,7 +549,7 @@ function ProjectPreview({
     } else {
       video.pause();
     }
-  }, [playing]);
+  }, [load, playing]);
 
   if (failed && poster) {
     return (
@@ -375,23 +558,31 @@ function ProjectPreview({
         alt={alt}
         fill
         sizes="(max-width: 768px) 78vw, 30rem"
-        className="object-cover object-top"
+        className="object-cover object-top-left"
       />
     );
   }
 
+  /*
+    No source and no poster until the section is near, and then no preloading
+    either: play() fetches what it needs, and a reel that never plays (reduced
+    motion shows the poster alone) never downloads.
+  */
   return (
     <video
       ref={ref}
-      src={src}
-      poster={poster}
+      src={load ? src : undefined}
+      poster={load ? still : undefined}
       muted
       loop
       playsInline
-      preload="metadata"
+      preload="none"
       aria-label={alt}
       onError={() => setFailed(true)}
-      className="absolute inset-0 size-full object-cover object-top"
+      className={cn(
+        'absolute inset-0 size-full object-cover',
+        animated ? 'object-top' : 'object-top-left',
+      )}
     />
   );
 }
@@ -399,11 +590,17 @@ function ProjectPreview({
 function ProjectCard({
   project,
   index,
+  load,
   playing,
+  animated,
+  onFocus,
 }: {
   project: Project;
   index: number;
+  load: boolean;
   playing: boolean;
+  animated: boolean;
+  onFocus?: (event: FocusEvent<HTMLAnchorElement>) => void;
 }) {
   const t = useT(sectionsDict).work;
   const { projects } = useT(projectsContent);
@@ -412,6 +609,7 @@ function ProjectCard({
   return (
     <Link
       href={`/work/${project.slug}`}
+      onFocus={onFocus}
       /*
         A black matte around the media, not a coloured outline. The frame's job
         is to separate a bright preview from a near-black page — which black does
@@ -427,7 +625,9 @@ function ProjectCard({
             src={project.preview}
             poster={shot?.src}
             alt={t.previewAlt(projectName(project))}
+            load={load}
             playing={playing}
+            animated={animated}
           />
         ) : shot ? (
           <Image
@@ -435,7 +635,7 @@ function ProjectCard({
             alt={projectName(project)}
             fill
             sizes="(max-width: 768px) 78vw, 30rem"
-            className="object-cover object-top transition-transform duration-[1.2s] ease-out group-hover:scale-[1.05]"
+            className="origin-top-left object-cover object-top-left transition-transform duration-[1.2s] ease-out group-hover:scale-[1.05]"
           />
         ) : (
           /*

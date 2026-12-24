@@ -29,10 +29,11 @@ interface ScrollStoryProps {
  * owns the middle of the viewport decides which screenshot the sticky panel
  * shows. No scroll listener, no scroll-jacking, no library.
  *
- * On small screens and for reduced-motion visitors it degrades to a plain
- * stacked list of screenshot-then-text, which reads perfectly well — the
- * "weak static frame" failure mode is a real one, so the un-animated version is
- * the version this was designed around.
+ * Below the large breakpoint there is no column beside the text for a panel to
+ * pin in, so each beat carries its own screenshot instead, and reduced-motion
+ * visitors get that same stacked list of screenshot-then-text at every width.
+ * It reads perfectly well — the "weak static frame" failure mode is a real
+ * one, so the un-animated version is the version this was designed around.
  */
 export function ScrollStory({ screenshots, beats }: ScrollStoryProps) {
   const reduced = useStillness();
@@ -98,21 +99,37 @@ export function ScrollStory({ screenshots, beats }: ScrollStoryProps) {
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr] lg:gap-14">
       {/* Narrative column — each beat is a tall block that claims the panel. */}
-      <div className="order-2 lg:order-1">
+      <div>
         {beats.map((beat, index) => (
           <div
             key={beat.heading}
             ref={(node) => {
               beatRefs.current[index] = node;
             }}
-            className="flex min-h-[60svh] flex-col justify-center py-10 lg:min-h-[70svh]"
+            className="flex flex-col justify-center py-7 lg:min-h-[70svh] lg:py-10"
           >
-            <motion.div
-              animate={{
-                opacity: active === index ? 1 : 0.32,
-                filter: active === index ? 'blur(0px)' : 'blur(1.5px)',
-              }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            {/*
+              The beat's own screenshot, below lg. The pinned panel used to sit
+              above the first beat there and change its picture far above the
+              text that was talking about it, so a phone never saw screens two
+              to six. The tall, mostly empty blocks that give the panel time to
+              change go with it.
+            */}
+            <div className="mb-6 lg:hidden">
+              <BrowserFrame shot={screenshots[beat.shot] ?? screenshots[0]} />
+            </div>
+
+            {/*
+              Only beside the panel does the beat being read stand out from the
+              rest. In a stacked list the next beat comes into the middle of the
+              screen while this one is still being read, and dimming it then
+              would fade the text out from under the reader.
+            */}
+            <div
+              className={cn(
+                'transition-[opacity,filter] duration-[450ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+                active !== index && 'lg:opacity-[0.32] lg:blur-[1.5px]',
+              )}
             >
               <div className="flex items-center gap-3">
                 <span
@@ -130,14 +147,14 @@ export function ScrollStory({ screenshots, beats }: ScrollStoryProps) {
               <p className="mt-4 max-w-md text-base leading-relaxed text-muted-foreground">
                 {beat.body}
               </p>
-            </motion.div>
+            </div>
           </div>
         ))}
       </div>
 
-      {/* Sticky visual — swaps as the narrative advances. */}
-      <div className="order-1 lg:order-2">
-        <div className="lg:sticky lg:top-28">
+      {/* Sticky visual — swaps as the narrative advances. Large screens only. */}
+      <div className="hidden lg:block">
+        <div className="sticky top-28">
           <BrowserFrame shot={activeShot} animated />
 
           <div className="mt-4 flex items-center justify-between gap-4">

@@ -1,18 +1,33 @@
 import type { Metadata } from 'next';
 import { Link } from '@/i18n/Link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, Lightbulb } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Lightbulb, Trophy } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { CodeBlock } from '@/components/work/CodeBlock';
+import { FeatureIcon } from '@/components/work/FeatureIcon';
+import { MetricValue } from '@/components/work/MetricValue';
 import { ProjectGallery } from '@/components/work/ProjectGallery';
 import { ScrollStory } from '@/components/work/ScrollStory';
 import { projectsContent } from '@/content/localized/projects';
-import { projects as everyProject } from '@/content/projects';
-import { localizePath, ogLocale } from '@/i18n/config';
+import { projects as everyProject, featureIcons } from '@/content/projects';
+import { localizePath, ogLocale, type Locale } from '@/i18n/config';
 import { workDict } from '@/i18n/dictionaries/work';
 import { getLocale, localizedAlternates, notFoundMetadata } from '@/i18n/server';
 import { absoluteUrl } from '@/lib/site';
 import { nameGap, projectName } from '@/lib/project-name';
+import { cn } from '@/lib/utils';
+
+/*
+  The title's smallest size is lower in Tamil, whose project names are made of
+  the longest words on the site. இணையமின்றியும் is 399px wide at 2.25rem, so on
+  a 360px phone three titles ran off the screen, CertAIn's by 59px, and on a
+  320px one five of the six did. Down to 1.5rem the title follows the screen's
+  width instead: 25px on a 360px phone, where that word is 279px. From about
+  515px wide it is the same size as in the other languages.
+*/
+const TITLE_SIZE: Partial<Record<Locale, string>> = {
+  ta: 'text-[clamp(1.5rem,7vw,4.5rem)]',
+};
 
 /*
   Every slug is known at build time, so each page is prerendered. An unknown
@@ -96,7 +111,8 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
             </span>
             {project.award ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-lime/50 bg-lime/15 px-2.5 py-0.5 font-mono text-[0.6rem] uppercase tracking-widest text-lime">
-                🥇 {project.award}
+                <Trophy className="size-3" />
+                {project.award}
               </span>
             ) : null}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 font-mono text-[0.6rem] uppercase tracking-widest text-success">
@@ -105,7 +121,12 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
             </span>
           </div>
 
-          <h1 className="mt-4 font-heading text-[clamp(2.25rem,7vw,4.5rem)] font-extrabold leading-[1.02] tracking-[-0.03em]">
+          <h1
+            className={cn(
+              'mt-4 font-heading font-extrabold leading-[1.02] tracking-[-0.03em]',
+              TITLE_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.5rem)]',
+            )}
+          >
             {project.title}
             {nameGap(project.title, project.titleAccent)}
             <span className="text-lime">{project.titleAccent}</span>
@@ -135,8 +156,7 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
             {project.metrics.map((metric) => (
               <li key={metric.label}>
                 <p className="font-heading text-3xl font-extrabold text-lime sm:text-4xl">
-                  {metric.value}
-                  {metric.suffix ?? ''}
+                  <MetricValue metric={metric} unitClassName="text-[0.5em]" />
                 </p>
                 <p className="mt-1 font-mono text-[0.62rem] uppercase tracking-wider text-muted-foreground">
                   {metric.label}
@@ -151,14 +171,20 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
           <Reveal>
             <h2 className="eyebrow mb-4">{t.caseStudy.whatItDoes}</h2>
             <ul className="grid gap-2 sm:grid-cols-2">
-              {project.features.map((feature) => (
-                <li
-                  key={feature}
-                  className="rounded-xl border border-hairline bg-white/[0.02] px-4 py-3 text-sm"
-                >
-                  {feature}
-                </li>
-              ))}
+              {project.features.map((feature, index) => {
+                const icon = featureIcons[project.slug]?.[index];
+                return (
+                  <li
+                    key={feature}
+                    className="flex items-start gap-3 rounded-xl border border-hairline bg-white/[0.02] px-4 py-3 text-sm"
+                  >
+                    {icon ? (
+                      <FeatureIcon name={icon} className="mt-0.5 size-4 shrink-0 text-lime" />
+                    ) : null}
+                    <span>{feature}</span>
+                  </li>
+                );
+              })}
             </ul>
           </Reveal>
 

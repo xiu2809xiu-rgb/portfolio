@@ -8,6 +8,12 @@ export interface PostFrontmatter {
   description: string;
   /** ISO date, e.g. "2026-07-14". */
   date: string;
+  /**
+   * ISO date of the last revision worth telling a reader about, set by hand in
+   * the frontmatter as `updated:`. Absent until a post has one: a guess would
+   * tell search engines something the post's history might contradict.
+   */
+  updated?: string;
   tags: string[];
   draft?: boolean;
 }
@@ -80,6 +86,7 @@ function parse(slug: string, raw: string, language: Locale): Post {
     title: typeof frontmatter.title === 'string' ? frontmatter.title : slug,
     description: typeof frontmatter.description === 'string' ? frontmatter.description : '',
     date: toIsoDate(frontmatter.date),
+    updated: frontmatter.updated ? toIsoDate(frontmatter.updated) : undefined,
     tags: Array.isArray(frontmatter.tags) ? frontmatter.tags.map(String) : [],
     draft: frontmatter.draft === true,
     content,
@@ -131,6 +138,7 @@ export async function getPosts(locale: Locale = defaultLocale): Promise<PostSumm
         title: post.title,
         description: post.description,
         date: post.date,
+        updated: post.updated,
         tags: post.tags,
         draft: post.draft,
         readingMinutes: post.readingMinutes,
