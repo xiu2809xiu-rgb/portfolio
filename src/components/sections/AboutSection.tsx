@@ -22,7 +22,7 @@ const PixelReveal = dynamic(() => import('@/components/react-bits/pixel-reveal')
   is handed over already joined — with a space after an English full stop, and
   with nothing after a Chinese one, which carries its own space.
 */
-const SENTENCE_GAP: Record<Locale, string> = { en: ' ', zh: '' };
+const SENTENCE_GAP: Record<Locale, string> = { en: ' ', zh: '', ms: ' ', ta: ' ' };
 
 export function AboutSection() {
   const locale = useLocale();

@@ -15,12 +15,15 @@ const ParticleText = dynamic(() => import('@/components/react-bits/particle-text
   What follows the brand font in the canvas font string. A canvas never sees the
   stylesheet, so on the Chinese site its Chinese faces have to be named here as
   well — left to the system's own fallback, Windows can draw a Han character in
-  its Japanese form. Both callers pass the name, which stays Latin in either
-  language, but the component draws whatever it is handed.
+  its Japanese form — and on the Tamil site its Tamil ones. Both callers pass
+  the name, which stays Latin in every language, but the component draws
+  whatever it is handed.
 */
 const FONT_TAIL: Record<Locale, string> = {
   en: 'ui-sans-serif, sans-serif',
   zh: '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif',
+  ms: 'ui-sans-serif, sans-serif',
+  ta: '"Noto Sans Tamil", "Tamil Sangam MN", "Nirmala UI", "Latha", sans-serif',
 };
 
 interface BrandParticleTextProps {

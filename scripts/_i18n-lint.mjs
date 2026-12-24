@@ -1,18 +1,25 @@
 /**
- * Typography lint for the Chinese copy.
+ * Typography lint for the translated copy: Chinese, Malay and Tamil.
  *
- * Checks the things a careful Chinese editor checks by eye and a compiler
- * cannot: a space between Chinese and Latin or digits, full-width punctuation,
- * curly quotes, doubled dashes and ellipses, and stray Traditional characters.
- * None of these change meaning, and all of them are what makes a page read as
- * "translated by software" when they are wrong.
+ * Checks the things a careful editor checks by eye and a compiler cannot. For
+ * Chinese: a space between Chinese and Latin or digits, full-width
+ * punctuation, curly quotes, doubled dashes and ellipses, and stray Traditional
+ * characters. For Malay and Tamil: spaces before punctuation, straight quotes
+ * and apostrophes, three dots for an ellipsis, doubled spaces — and, for Malay,
+ * Indonesian words where Malay has its own (bisa, silakan, unduh, menit…),
+ * the slip that most often makes Malay read as machine-made. None of these
+ * change meaning, and all of them are what makes a page read as "translated by
+ * software" when they are wrong.
  *
  * It reads source rather than rendered pages, so a problem is reported at the
  * line that has to change:
  *
- *   src/i18n/dictionaries/*.ts(x)   every string literal and JSX text with Chinese in it
- *   src/content/zh/*.ts             the same
- *   src/content/blog/zh/*.mdx       prose, with code and link targets removed
+ *   src/i18n/dictionaries/*.ts(x)        every string literal and JSX text with Chinese in it
+ *   src/content/zh/*.ts                  the same
+ *   src/content/blog/zh/*.mdx            prose, with code and link targets removed
+ *   src/i18n/dictionaries/{ms,ta}/*      every string literal and JSX text
+ *   src/content/{ms,ta}/*.ts             the same
+ *   src/content/blog/{ms,ta}/*.mdx       prose, as above
  *
  *   node scripts/_i18n-lint.mjs            exit code 1 if anything is found
  */
@@ -44,11 +51,44 @@ const RULES = [
   ['Traditional character', re(`[${TRADITIONAL}]`)],
 ];
 
+/* Malay and Tamil share their punctuation with English, and these rules. */
+const LATIN_PUNCTUATION_RULES = [
+  ['space before punctuation', /\S +[,;:!?](?=\s|$)|[\p{L}\p{M}] +\.(?=\s|$)/u],
+  ['three dots instead of …', /\.\.\./],
+  ['straight double quote (use “ ”)', /"/],
+  ["straight apostrophe (use ’)", /[\p{L}\p{M}]'[\p{L}\p{M}]/u],
+  ['doubled space', /\S {2,}\S/],
+];
+
+/*
+  Words Indonesian uses where Malay has its own. Both are read across the
+  region, but on a Singapore site written in Malay, each of these reads as a
+  translation done by a machine — or by someone from elsewhere.
+*/
+const INDONESIAN =
+  'bisa|silakan|unduh|mengunduh|unggah|mengunggah|tautan|tampilan|layar|tombol|surel|berhasil|' +
+  'coba|mencoba|mulai|memulai|menit|detik|mobil|kecepatan|proyek|desain|kualitas|fitur|kode|' +
+  'karena|otomatis|gratis|kantor|biaya|jadwal|tanggal|magang|peramban|aktivitas|universitas|' +
+  'kreativitas|prioritas|sepeda|ponsel|kalian|nggak|enggak|banget';
+
+const LANGUAGE_RULES = {
+  ms: [
+    ...LATIN_PUNCTUATION_RULES,
+    ['Indonesian rather than Malay', new RegExp(`(?<![\\p{L}])(?:${INDONESIAN})(?![\\p{L}])`, 'iu')],
+  ],
+  ta: LATIN_PUNCTUATION_RULES,
+};
+
 const problems = [];
 
+/** The language a file is written in, from the folder it sits in. */
+const languageOf = (file) => (/\/(ms|ta)\//.exec(file)?.[1] ?? 'zh');
+
 function check(file, line, text) {
-  if (!hasChinese(text)) return;
-  for (const [name, pattern] of RULES) {
+  const language = languageOf(file);
+  if (language === 'zh' && !hasChinese(text)) return;
+  if (language !== 'zh' && !/[\p{L}]{2}/u.test(text)) return;
+  for (const [name, pattern] of language === 'zh' ? RULES : LANGUAGE_RULES[language]) {
     const match = pattern.exec(text);
     if (!match) continue;
     const from = Math.max(0, match.index - 14);
@@ -101,8 +141,15 @@ const list = (dir, pattern) =>
         .map((name) => path.posix.join(dir, name))
     : [];
 
-const sources = [...list('src/i18n/dictionaries', /\.tsx?$/), ...list('src/content/zh', /\.ts$/)];
-const posts = list('src/content/blog/zh', /\.mdx$/);
+const sources = [
+  ...list('src/i18n/dictionaries', /\.tsx?$/),
+  ...list('src/content/zh', /\.ts$/),
+  ...['ms', 'ta'].flatMap((language) => [
+    ...list(`src/i18n/dictionaries/${language}`, /\.tsx?$/),
+    ...list(`src/content/${language}`, /\.ts$/),
+  ]),
+];
+const posts = ['zh', 'ms', 'ta'].flatMap((language) => list(`src/content/blog/${language}`, /\.mdx$/));
 
 sources.forEach(lintTypeScript);
 posts.forEach(lintMdx);

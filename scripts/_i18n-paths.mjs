@@ -1,4 +1,4 @@
-/* Path rules for the two languages. Pure functions, so tested without a browser. */
+/* Path rules for the four languages. Pure functions, so tested without a browser. */
 import { localizePath, stripLocale } from '../src/i18n/config.ts';
 
 const cases = [
@@ -30,6 +30,16 @@ const cases = [
   [() => stripLocale('/en/work/smartrecap'), '/work/smartrecap'],
   [() => stripLocale('/zhang'), '/zhang'],
   [() => stripLocale('/english'), '/english'],
+  [() => localizePath('ms', '/'), '/ms'],
+  [() => localizePath('ta', '/work/smartrecap#demo'), '/ta/work/smartrecap#demo'],
+  [() => localizePath('ms', '/zh/work'), '/ms/work'],
+  [() => localizePath('en', '/ta/work'), '/work'],
+  [() => localizePath('ta', '/#about'), '/ta#about'],
+  [() => localizePath('ms', '/docs/Resume_Richie_Koh.pdf'), '/docs/Resume_Richie_Koh.pdf'],
+  [() => stripLocale('/ms'), '/'],
+  [() => stripLocale('/ta/blog'), '/blog'],
+  [() => stripLocale('/tags'), '/tags'],
+  [() => stripLocale('/msft'), '/msft'],
   [() => stripLocale('/'), '/'],
   [() => stripLocale('/work'), '/work'],
 ];

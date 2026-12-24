@@ -6,13 +6,16 @@ export const dynamic = 'force-static';
 // Rebuild the feed at most hourly; posts are files, so this only changes on deploy.
 export const revalidate = 3600;
 
-/** One feed per language: `/blog/rss.xml` and `/zh/blog/rss.xml`. */
+/** One feed per language: `/blog/rss.xml`, `/zh/blog/rss.xml`, `/ms/…` and `/ta/…`. */
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));
 }
 
-/** RSS wants an RFC 1766 tag; `zh-cn` is the one feed readers recognise. */
-const feedLanguage = { en: 'en-sg', zh: 'zh-cn' } as const;
+/**
+ * RSS wants an RFC 1766 tag. `zh-cn` is the Chinese one feed readers
+ * recognise; Malay and Tamil take Singapore, like English.
+ */
+const feedLanguage = { en: 'en-sg', zh: 'zh-cn', ms: 'ms-sg', ta: 'ta-sg' } as const;
 
 const escapeXml = (value: string) =>
   value

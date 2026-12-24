@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
-import { chineseDate, defaultLocale, intlLocale, type Locale } from '@/i18n/config';
+import { calendarDate, defaultLocale, type Locale } from '@/i18n/config';
 
 export interface PostFrontmatter {
   title: string;
@@ -35,6 +35,7 @@ export type PostSummary = Omit<Post, 'content'>;
 
     src/content/blog/my-post.mdx        ← the post
     src/content/blog/zh/my-post.mdx     ← its Chinese version, if there is one
+    src/content/blog/ms/my-post.mdx     ← Malay, and ta/ for Tamil, the same way
 
   Slugs are shared, so `/blog/my-post` and `/zh/blog/my-post` are always the
   same article.
@@ -157,19 +158,16 @@ export async function getAllTags(locale: Locale = defaultLocale): Promise<string
   return [...new Set(posts.flatMap((post) => post.tags))].sort();
 }
 
+/**
+ * A post's date as the page prints it: `14 July 2026`, `2026 年 7 月 14 日`,
+ * `14 Julai 2026`, `14 ஜூலை 2026`. Written out by `calendarDate` rather than
+ * `Intl`, so the server and every browser print the same characters.
+ */
 export const formatPostDate = (iso: string, locale: Locale = defaultLocale): string => {
   const date = new Date(iso);
-  if (locale === 'zh') {
-    return chineseDate({
-      year: date.getUTCFullYear(),
-      month: date.getUTCMonth() + 1,
-      day: date.getUTCDate(),
-    });
-  }
-  return date.toLocaleDateString(intlLocale[locale], {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
+  return calendarDate(locale, {
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
   });
 };

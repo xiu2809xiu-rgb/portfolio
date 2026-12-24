@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { AvatarClipId } from '@/components/three/avatarClips';
 import type { Locale } from '../config';
+import { ms } from './ms/home';
+import { ta } from './ta/home';
 
 /**
  * Strings for the top half of the home page: the hero and the avatar beside it,
@@ -89,6 +91,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type HomeStrings = typeof en;
+
 const zh: typeof en = {
   hero: {
     headline: ['全栈开发者，', '也做 UX 设计'],
@@ -141,4 +146,4 @@ const zh: typeof en = {
   },
 };
 
-export const homeDict: Record<Locale, typeof en> = { en, zh };
+export const homeDict: Record<Locale, HomeStrings> = { en, zh, ms, ta };

@@ -1,4 +1,6 @@
 import type { Locale } from '../config';
+import { ms } from './ms/pitch';
+import { ta } from './ta/pitch';
 
 /**
  * Strings for /pitch that are not the pitches themselves. The fifty lines, the
@@ -35,6 +37,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type PitchStrings = typeof en;
+
 const zh: typeof en = {
   meta: {
     title: '毛遂自荐',
@@ -59,4 +64,4 @@ const zh: typeof en = {
   },
 };
 
-export const pitchDict: Record<Locale, typeof en> = { en, zh };
+export const pitchDict: Record<Locale, PitchStrings> = { en, zh, ms, ta };

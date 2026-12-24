@@ -134,15 +134,20 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
   // Loaded on the server so the palette has its corpus before it ever opens.
   const posts = await getPosts(locale);
   /*
-    The same entries in the other language, as extra words to match on. Someone
+    The same entries in the other languages, as extra words to match on. Someone
     reading the Chinese site may well remember a post by its English title, and
     the other way round; this lets either find it without showing both.
   */
-  const otherLocale = locale === 'en' ? 'zh' : 'en';
-  const otherProjects = projectsContent[otherLocale].projects;
-  const otherPosts = await getPosts(otherLocale);
-  const twinOf = <T extends { slug: string }>(list: readonly T[], slug: string) =>
-    list.find((entry) => entry.slug === slug);
+  const otherLocales = locales.filter((each) => each !== locale);
+  const otherProjects = otherLocales.map((each) => projectsContent[each].projects);
+  const otherPosts = await Promise.all(otherLocales.map((each) => getPosts(each)));
+  const twinsOf = <T extends { slug: string }>(lists: readonly (readonly T[])[], slug: string) =>
+    lists.flatMap((list) => list.filter((entry) => entry.slug === slug));
+  /** Each distinct wording once, and never the one already shown. */
+  const distinct = (shown: string, words: readonly string[]) => {
+    const unique = [...new Set(words)].filter((word) => word !== shown);
+    return unique.length ? unique : undefined;
+  };
 
   /** JSON-LD so search engines can read the person, not just the page. */
   const personSchema = {
@@ -205,25 +210,29 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
           commandPalette={
             <CommandPalette
               projects={projects.map((project) => {
-                const twin = twinOf(otherProjects, project.slug);
+                const title = `${project.title} ${project.titleAccent}`;
                 return {
                   slug: project.slug,
-                  title: `${project.title} ${project.titleAccent}`,
+                  title,
                   subtitle: project.term ?? project.role,
-                  keywords: twin
-                    ? [`${twin.title} ${twin.titleAccent}`, twin.term ?? twin.role]
-                    : undefined,
+                  keywords: distinct(
+                    title,
+                    twinsOf(otherProjects, project.slug).flatMap((twin) => [
+                      `${twin.title} ${twin.titleAccent}`,
+                      twin.term ?? twin.role,
+                    ]),
+                  ),
                 };
               })}
-              posts={posts.map((post) => {
-                const twin = twinOf(otherPosts, post.slug);
-                return {
-                  slug: post.slug,
-                  title: post.title,
-                  subtitle: t.minutes(post.readingMinutes),
-                  keywords: twin && twin.title !== post.title ? [twin.title] : undefined,
-                };
-              })}
+              posts={posts.map((post) => ({
+                slug: post.slug,
+                title: post.title,
+                subtitle: t.minutes(post.readingMinutes),
+                keywords: distinct(
+                  post.title,
+                  twinsOf(otherPosts, post.slug).map((twin) => twin.title),
+                ),
+              }))}
             />
           }
         />

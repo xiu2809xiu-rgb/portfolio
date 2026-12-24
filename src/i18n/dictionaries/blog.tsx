@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Locale } from '../config';
+import { ms } from './ms/blog';
+import { ta } from './ta/blog';
 
 /**
  * Strings for the blog index and the post page.
@@ -46,6 +48,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type BlogStrings = typeof en;
+
 const zh: typeof en = {
   meta: {
     title: '博客',
@@ -74,4 +79,4 @@ const zh: typeof en = {
   },
 };
 
-export const blogDict: Record<Locale, typeof en> = { en, zh };
+export const blogDict: Record<Locale, BlogStrings> = { en, zh, ms, ta };

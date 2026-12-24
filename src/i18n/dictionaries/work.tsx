@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Locale } from '../config';
+import { ms } from './ms/work';
+import { ta } from './ta/work';
 
 /**
  * Strings for the work index, the case-study pages and the screenshot gallery.
@@ -56,6 +58,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type WorkStrings = typeof en;
+
 const zh: typeof en = {
   meta: {
     title: '作品',
@@ -97,4 +102,4 @@ const zh: typeof en = {
   },
 };
 
-export const workDict: Record<Locale, typeof en> = { en, zh };
+export const workDict: Record<Locale, WorkStrings> = { en, zh, ms, ta };

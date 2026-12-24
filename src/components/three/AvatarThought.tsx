@@ -10,12 +10,13 @@ import { useT } from '@/i18n/LocaleProvider';
 
 /*
   The site's sans stack, spelled out because the bubble is styled inline. On the
-  Chinese site `--font-lead` and `--font-cjk` name its Chinese faces; on the
-  English one they are unset and fall back to fonts already in the list.
+  Chinese and Tamil sites `--font-lead` and `--font-script` name that script's
+  faces; on the English and Malay ones they are unset and fall back to fonts
+  already in the list.
 */
 const BUBBLE_FONT =
   'var(--font-lead, var(--font-outfit)), var(--font-outfit), ' +
-  'var(--font-cjk, ui-sans-serif), ui-sans-serif, system-ui, sans-serif';
+  'var(--font-script, ui-sans-serif), ui-sans-serif, system-ui, sans-serif';
 
 interface AvatarThoughtProps {
   /** The rig's head bone. The bubble is parented to it. */

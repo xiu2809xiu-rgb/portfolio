@@ -53,6 +53,13 @@ interface HeroSetting {
 
   Its accent is colour alone. Chinese has no italic, and a Song face dropped into
   a sans sentence reads as a font that failed to load rather than as emphasis.
+
+  Malay is set like English: the same alphabet, words of much the same length.
+
+  Tamil runs smaller still, with the most leading of the four. Its words are
+  long — one word often carries what English spreads over three — and its vowel
+  signs reach well above and below the letters, so at 0.95 one line's marks
+  collide with the next. Like Chinese it has no italic, so its accent is colour.
 */
 const SETTING: Record<Locale, HeroSetting> = {
   en: {
@@ -61,6 +68,14 @@ const SETTING: Record<Locale, HeroSetting> = {
   },
   zh: {
     headline: 'text-[clamp(2.25rem,7.5vw,4.25rem)] leading-[1.15]',
+    accent: 'not-italic text-foreground',
+  },
+  ms: {
+    headline: 'text-[clamp(2.5rem,9vw,5.5rem)] leading-[0.95] tracking-[-0.03em]',
+    accent: 'font-serif text-foreground',
+  },
+  ta: {
+    headline: 'text-[clamp(1.875rem,7vw,3.75rem)] leading-[1.3]',
     accent: 'not-italic text-foreground',
   },
 };

@@ -7,7 +7,17 @@ import { profileContent } from '@/content/localized/profile';
 import { commonDict } from '@/i18n/dictionaries/common';
 import { sectionsDict } from '@/i18n/dictionaries/sections';
 import { useLocale, useT } from '@/i18n/LocaleProvider';
+import type { Locale } from '@/i18n/config';
 import { LanyardBadge } from './LanyardBadge';
+
+/*
+  The light serif italic is a Latin flourish. Chinese and Tamil have no italic,
+  and neither script is in the serif, so there the accent is carried by the
+  colour alone, as in the hero. It is also kept in one piece: Chinese may break
+  between any two characters, and left to itself the heading wrapped as
+  一起做点了不起的 / 东西, stranding the noun.
+*/
+const UPRIGHT_ACCENT: ReadonlySet<Locale> = new Set(['zh', 'ta']);
 
 /**
  * Closing call to action, with the draggable ID badge alongside it.
@@ -22,15 +32,9 @@ export function ContactSection() {
   const t = useT(sectionsDict).contact;
   const { bookSession } = useT(commonDict).header;
   const { profile } = useT(profileContent);
-  /*
-    The light serif italic is a Latin flourish. Chinese has no italic and its
-    serif is a different design altogether, so there the accent is carried by
-    the colour alone, as in the hero. It is also kept in one piece: Chinese may
-    break between any two characters, and left to itself the heading wrapped
-    as 一起做点了不起的 / 东西, stranding the noun.
-  */
-  const accent =
-    locale === 'zh' ? 'inline-block text-lime' : 'font-serif font-light italic text-lime';
+  const accent = UPRIGHT_ACCENT.has(locale)
+    ? 'inline-block text-lime'
+    : 'font-serif font-light italic text-lime';
 
   return (
     <section id="contact" className="relative scroll-mt-24 overflow-hidden py-24 md:py-32">

@@ -1,4 +1,6 @@
 import type { Locale } from '../config';
+import { ms } from './ms/chrome';
+import { ta } from './ta/chrome';
 
 /**
  * Strings for the chrome that is on every page but is neither header nor
@@ -92,6 +94,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type ChromeStrings = typeof en;
+
 const zh: typeof en = {
   primitives: {
     close: '关闭',
@@ -161,4 +166,4 @@ const zh: typeof en = {
   },
 };
 
-export const chromeDict: Record<Locale, typeof en> = { en, zh };
+export const chromeDict: Record<Locale, ChromeStrings> = { en, zh, ms, ta };

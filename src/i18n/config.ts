@@ -2,9 +2,13 @@
  * Locales, and the one rule about URLs.
  *
  * English is the default and lives at the URLs it has always had: `/work`,
- * `/blog/…`. Chinese lives under `/zh`. Nothing that was ever linked, printed on
- * a résumé or cached by a search engine moves, and Chinese is something a reader
- * chooses rather than something the site decides for them.
+ * `/blog/…`. Every other language lives under its own prefix — `/zh`, `/ms`,
+ * `/ta`. Nothing that was ever linked, printed on a résumé or cached by a search
+ * engine moves, and a language is something a reader chooses rather than
+ * something the site decides for them.
+ *
+ * These are four of Singapore's languages: English, Chinese, Malay and Tamil.
+ * Chinese came first (2026-11); Malay and Tamil followed (2026-12).
  *
  * Internally every page sits under `app/[lang]`. `next.config.ts` rewrites an
  * unprefixed path to `/en/…`, so the English tree is reached without the prefix
@@ -14,7 +18,7 @@
  * deliberately imports nothing itself.
  */
 
-export const locales = ['en', 'zh'] as const;
+export const locales = ['en', 'zh', 'ms', 'ta'] as const;
 export type Locale = (typeof locales)[number];
 
 export const defaultLocale: Locale = 'en';
@@ -28,15 +32,29 @@ export const isLocale = (value: unknown): value is Locale =>
  * `zh-Hans`, not bare `zh`: the script subtag is what tells a browser to pick
  * Simplified glyph shapes. Without it, a machine whose first CJK font is
  * Japanese will render shared Han characters with Japanese forms, which reads
- * as subtly wrong to anyone who knows the difference.
+ * as subtly wrong to anyone who knows the difference. Malay and Tamil each have
+ * one script, so the bare language is the whole answer.
  */
-export const htmlLang: Record<Locale, string> = { en: 'en', zh: 'zh-Hans' };
+export const htmlLang: Record<Locale, string> = { en: 'en', zh: 'zh-Hans', ms: 'ms', ta: 'ta' };
 
-/** Open Graph wants language_TERRITORY and has no entry for Singapore Chinese. */
-export const ogLocale: Record<Locale, string> = { en: 'en_SG', zh: 'zh_CN' };
+/**
+ * Open Graph wants language_TERRITORY, and its list has no Singapore entry for
+ * Chinese, Malay or Tamil. Each takes the territory the list does have.
+ */
+export const ogLocale: Record<Locale, string> = {
+  en: 'en_SG',
+  zh: 'zh_CN',
+  ms: 'ms_MY',
+  ta: 'ta_IN',
+};
 
-/** For `Intl` and `toLocaleDateString`. Singapore conventions in both. */
-export const intlLocale: Record<Locale, string> = { en: 'en-SG', zh: 'zh-SG' };
+/** For `Intl` and `toLocaleDateString`. Singapore conventions in every language. */
+export const intlLocale: Record<Locale, string> = {
+  en: 'en-SG',
+  zh: 'zh-SG',
+  ms: 'ms-SG',
+  ta: 'ta-SG',
+};
 
 /**
  * A Chinese calendar date as this site writes it: `2026 年 11 月 20 日`.
@@ -61,10 +79,69 @@ export function chineseDate(parts: { year?: number; month: number; day?: number 
     .join(' ');
 }
 
-/** Each language named in itself — the only honest label for a switcher. */
-export const localeLabel: Record<Locale, string> = { en: 'English', zh: '中文' };
+/**
+ * Month names, January first, for the languages that write a date as
+ * day, month, year: `20 November 2026`, `20 Disember 2026`, `20 டிசம்பர் 2026`.
+ *
+ * Hand-written for the same reason as `chineseDate`: what `Intl` prints for
+ * `ms-SG` or `ta-SG` depends on the locale data of whichever engine runs it, and
+ * a server and a browser that disagree are a hydration mismatch. The Malay
+ * names are the standard ones (Mac, Ogos); the Tamil ones are the Gregorian
+ * months as the Singapore Tamil press writes them.
+ */
+const MONTHS: Record<Exclude<Locale, 'zh'>, readonly string[]> = {
+  en: [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ],
+  ms: [
+    'Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun',
+    'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember',
+  ],
+  ta: [
+    'ஜனவரி', 'பிப்ரவரி', 'மார்ச்', 'ஏப்ரல்', 'மே', 'ஜூன்',
+    'ஜூலை', 'ஆகஸ்ட்', 'செப்டம்பர்', 'அக்டோபர்', 'நவம்பர்', 'டிசம்பர்',
+  ],
+};
 
-/** Picks one side of a `{ en, zh }` pair. */
+/**
+ * A calendar date in the given language, the way this site writes it.
+ *
+ * `{ year, month, day }` with `month` counted from 1. Leave out the day for a
+ * month and year (`November 2026`), or the year for a day and month.
+ */
+export function calendarDate(
+  locale: Locale,
+  parts: { year?: number; month: number; day?: number },
+): string {
+  if (locale === 'zh') return chineseDate(parts);
+  return [parts.day, MONTHS[locale][parts.month - 1], parts.year]
+    .filter((part) => part !== undefined)
+    .join(' ');
+}
+
+/** Each language named in itself — the only honest label for a switcher. */
+export const localeLabel: Record<Locale, string> = {
+  en: 'English',
+  zh: '中文',
+  ms: 'Bahasa Melayu',
+  ta: 'தமிழ்',
+};
+
+/**
+ * The same, short enough for a button in the header. `BM` is how Malay is
+ * abbreviated in Singapore and Malaysia; Chinese and Tamil are already short
+ * written in their own script, and an abbreviation in Latin letters would be
+ * one more thing a reader of that language has to decode.
+ */
+export const localeShortLabel: Record<Locale, string> = {
+  en: 'EN',
+  zh: '中文',
+  ms: 'BM',
+  ta: 'தமிழ்',
+};
+
+/** Picks one language's side of a `{ en, zh, ms, ta }` dictionary. */
 export const pick = <T>(dictionary: Record<Locale, T>, locale: Locale): T => dictionary[locale];
 
 /*

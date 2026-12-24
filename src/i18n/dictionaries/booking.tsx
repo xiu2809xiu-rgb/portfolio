@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type { DateTime } from 'luxon';
 import type { ApiError, ApiIssue, BookingStep, SlotState } from '@/components/booking/types';
 import { chineseDate, intlLocale, type Locale } from '../config';
+import { ms } from './ms/booking';
+import { ta } from './ta/booking';
 
 /**
  * Strings for /book: the page around the flow, the three steps, and every
@@ -235,6 +237,9 @@ const en = {
     zoneFull: (zone: string) => zone.replace('_', ' '),
   },
 };
+
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type BookingStrings = typeof en;
 
 const ZH = intlLocale.zh;
 
@@ -476,4 +481,4 @@ const zh: typeof en = {
   },
 };
 
-export const bookingDict: Record<Locale, typeof en> = { en, zh };
+export const bookingDict: Record<Locale, BookingStrings> = { en, zh, ms, ta };

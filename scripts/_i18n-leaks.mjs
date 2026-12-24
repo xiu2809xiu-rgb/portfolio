@@ -1,23 +1,29 @@
 /**
- * Finds English that was left behind on the Chinese site.
+ * Finds English that was left behind on the Chinese, Malay or Tamil site.
  *
- * Type-checking proves every dictionary key exists in both languages. It cannot
+ * Type-checking proves every dictionary key exists in every language. It cannot
  * see a string that never made it into a dictionary at all — a label still
  * hard-coded in a component renders in English on /zh and nothing complains.
- * This walks every Chinese page in a real browser and lists the text a reader
- * would see that contains no Chinese.
+ * This walks every page of one language in a real browser and lists the text a
+ * reader would see that is not in that language:
  *
- * Plenty of Latin text is correct on a Chinese page: names, technologies, code,
+ *   zh, ta   text with no Chinese (or no Tamil) in it at all;
+ *   ms       Malay is written in the same letters as English, so instead:
+ *            text with an English function word (the, and, your…) and no Malay
+ *            one, and single words that are English interface labels.
+ *
+ * Plenty of Latin text is correct on these pages: names, technologies, code,
  * key caps. Those are filtered by what they are (inside <code>/<pre>, a known
  * proper noun, no real words) and what is left is printed for a person to
  * judge. It reports; it does not fail the build.
  *
- *   node scripts/_i18n-leaks.mjs <base-url> <out.txt>
+ *   node scripts/_i18n-leaks.mjs <base-url> <out.txt> [zh|ms|ta]
  */
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
 
-const [, , BASE = 'http://localhost:3100', OUT = 'leaks.txt'] = process.argv;
+const [, , BASE = 'http://localhost:3100', OUT = 'leaks.txt', LANG = 'zh'] = process.argv;
+if (!['zh', 'ms', 'ta'].includes(LANG)) throw new Error(`unknown language ${LANG}`);
 
 const WORK = [
   'smartrecap',
@@ -45,16 +51,29 @@ const PAGES = [
   '/this-page-does-not-exist',
 ];
 
-/** Runs in the page. Returns every piece of reader-facing text with no Chinese in it. */
-function collect() {
-  const HAN = /[㐀-鿿]/;
+/** Runs in the page. Returns every piece of reader-facing text that is not in `language`. */
+function collect(language) {
+  const OWN = { zh: /[㐀-鿿]/, ta: /[\u0B80-\u0BFF]/, ms: null }[language];
   const WORDS = /[A-Za-z]{3,}/g;
+  /* For Malay, which shares the alphabet: what gives English away. */
+  const ENGLISH =
+    /\b(?:the|and|of|your|you|with|this|that|is|are|for|from|what|how|was|were|has|have|will|can|it's|i'm|don't|not|my|our|into|about|than|then|when|which|while)\b/i;
+  const MALAY =
+    /\b(?:dan|yang|di|ke|dari|untuk|dengan|ini|itu|saya|anda|tidak|ada|akan|pada|dalam|atau|juga|kepada|oleh|sebagai|boleh|lebih|semua|setiap|tentang|kerana|supaya|jika|bila|sudah|belum|masih|sahaja|hanya)\b/i;
+  const ENGLISH_LABEL =
+    /^(?:close|open|menu|back|next|previous|skip|scroll|home|work|writing|blog|book|drive|contact|about|download|resume|résumé|read|view|more|less|play|pause|stop|start|reset|loading|search|share|copy|copied|done|send|submit|cancel|retry|sound|music|on|off|language)$/i;
   const SKIP = 'script,style,noscript,svg,canvas,code,pre,kbd,samp,[data-no-translate]';
   const found = new Map();
+  const leaked = (clean) => {
+    if ((clean.match(WORDS) ?? []).length === 0) return false;
+    if (OWN) return !OWN.test(clean);
+    const words = clean.split(/\s+/);
+    if (words.length === 1) return ENGLISH_LABEL.test(clean.replace(/[.:!?…]+$/, ''));
+    return ENGLISH.test(clean) && !MALAY.test(clean);
+  };
   const note = (kind, text, element) => {
     const clean = text.replace(/\s+/g, ' ').trim();
-    if (!clean || HAN.test(clean)) return;
-    if ((clean.match(WORDS) ?? []).length === 0) return;
+    if (!clean || !leaked(clean)) return;
     const where = element?.closest('[id]')?.id ?? element?.tagName?.toLowerCase() ?? '';
     const key = `${kind}|${clean}`;
     if (!found.has(key)) found.set(key, { kind, text: clean, where });
@@ -92,7 +111,7 @@ let total = 0;
 
 async function scan(context, route, label) {
   const page = await context.newPage();
-  await page.goto(`${BASE}/zh${route}`, { waitUntil: 'networkidle', timeout: 120000 }).catch(() => {});
+  await page.goto(`${BASE}/${LANG}${route}`, { waitUntil: 'networkidle', timeout: 120000 }).catch(() => {});
   /* Walk the page so anything that mounts on scroll has mounted. */
   await page.evaluate(async () => {
     const step = window.innerHeight * 0.8;
@@ -103,10 +122,10 @@ async function scan(context, route, label) {
     window.scrollTo(0, 0);
   });
   await page.waitForTimeout(1000);
-  const result = await page.evaluate(collect);
+  const result = await page.evaluate(collect, LANG);
   await page.close();
 
-  lines.push(`== /zh${route}${label}   lang=${result.lang}   (${result.items.length})`);
+  lines.push(`== /${LANG}${route}${label}   lang=${result.lang}   (${result.items.length})`);
   lines.push(`   title: ${result.title}`);
   lines.push(`   description: ${result.description}`);
   for (const item of result.items) {
@@ -129,4 +148,4 @@ await moving.close();
 
 await browser.close();
 writeFileSync(OUT, lines.join('\n'), 'utf8');
-console.log(`\n${total} Latin-only text items across ${PAGES.length + 2} page views -> ${OUT}`);
+console.log(`\n${total} text items not in ${LANG} across ${PAGES.length + 2} page views -> ${OUT}`);

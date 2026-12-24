@@ -4,6 +4,7 @@ import { profileContent } from '@/content/localized/profile';
 import type { Locale } from '@/i18n/config';
 import { commonDict } from '@/i18n/dictionaries/common';
 import { Link } from '@/i18n/Link';
+import { LanguageLinks } from './LanguageLinks';
 
 /**
  * Takes the locale as a prop rather than reading it itself. The footer is
@@ -34,7 +35,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-10 sm:grid-cols-4">
             <nav aria-label={t.footer.navAria}>
               <h2 className="eyebrow mb-4">{t.footer.site}</h2>
               <ul className="space-y-2.5">
@@ -77,8 +78,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             </div>
 
             {/*
-              Deliberately last and deliberately quiet. Neither of these is part
-              of the portfolio; they are what you find if you go looking.
+              Deliberately quiet. Neither of these is part of the portfolio;
+              they are what you find if you go looking.
             */}
             <div>
               <h2 className="eyebrow mb-4">{t.footer.detours}</h2>
@@ -95,6 +96,11 @@ export function SiteFooter({ locale }: { locale: Locale }) {
                 ))}
               </ul>
             </div>
+
+            <nav aria-label={t.footer.languages}>
+              <h2 className="eyebrow mb-4">{t.footer.languages}</h2>
+              <LanguageLinks />
+            </nav>
           </div>
         </div>
 

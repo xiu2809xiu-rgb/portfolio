@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { QualityId } from '@/components/drive/quality';
 import type { Locale } from '../config';
+import { ms } from './ms/drive';
+import { ta } from './ta/drive';
 
 /**
  * Strings for the drivable world at /drive: the start card, the HUD laid over
@@ -140,6 +142,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type DriveStrings = typeof en;
+
 const zh: typeof en = {
   meta: {
     title: '兜风',
@@ -239,4 +244,4 @@ const zh: typeof en = {
   },
 };
 
-export const driveDict: Record<Locale, typeof en> = { en, zh };
+export const driveDict: Record<Locale, DriveStrings> = { en, zh, ms, ta };

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { lang } from 'next/root-params';
 import type { Metadata } from 'next';
-import { defaultLocale, htmlLang, isLocale, localizePath, type Locale } from './config';
+import { defaultLocale, htmlLang, isLocale, locales, localizePath, type Locale } from './config';
 import { commonDict } from './dictionaries/common';
 
 /**
@@ -33,7 +33,7 @@ export async function getLocaleOrDefault(): Promise<Locale> {
   return isLocale(value) ? value : defaultLocale;
 }
 
-/** The current language's side of a `{ en, zh }` pair. */
+/** The current language's side of a `{ en, zh, ms, ta }` dictionary. */
 export async function getT<T>(dictionary: Record<Locale, T>): Promise<T> {
   return dictionary[await getLocale()];
 }
@@ -60,15 +60,15 @@ export function notFoundMetadata(locale: Locale): Metadata {
  * Canonical URL and hreflang alternates for a page.
  *
  * `path` is the unprefixed path (`/work/smartrecap`). Each language's page is
- * canonical for itself and names the other as an alternate; `x-default` points
- * at English, which is what a reader with neither preference should get.
+ * canonical for itself and names every language, itself included, as an
+ * alternate; `x-default` points at English, which is what a reader with no
+ * matching preference should get.
  */
 export function localizedAlternates(locale: Locale, path: string): NonNullable<Metadata['alternates']> {
   return {
     canonical: localizePath(locale, path),
     languages: {
-      [htmlLang.en]: localizePath('en', path),
-      [htmlLang.zh]: localizePath('zh', path),
+      ...Object.fromEntries(locales.map((each) => [htmlLang[each], localizePath(each, path)])),
       'x-default': localizePath(defaultLocale, path),
     },
   };

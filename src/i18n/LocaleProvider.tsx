@@ -22,7 +22,7 @@ export function LocaleProvider({ locale, children }: { locale: Locale; children:
 export const useLocale = (): Locale => useContext(LocaleContext);
 
 /**
- * Picks the current language's side of a `{ en, zh }` pair.
+ * Picks the current language's side of a `{ en, zh, ms, ta }` dictionary.
  *
  * Dictionaries are plain modules imported by whichever component needs them,
  * rather than one object handed down from the layout. That keeps each page's

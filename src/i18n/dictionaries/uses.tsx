@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Locale } from '../config';
+import { ms } from './ms/uses';
+import { ta } from './ta/uses';
 
 /**
  * Strings for /uses that are not the list itself. The tools and the notes on
@@ -18,6 +20,9 @@ const en = {
   ),
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type UsesStrings = typeof en;
+
 const zh: typeof en = {
   meta: {
     title: '工具',
@@ -27,4 +32,4 @@ const zh: typeof en = {
   heading: (accent) => <>我{accent('真正在用')}的工具</>,
 };
 
-export const usesDict: Record<Locale, typeof en> = { en, zh };
+export const usesDict: Record<Locale, UsesStrings> = { en, zh, ms, ta };

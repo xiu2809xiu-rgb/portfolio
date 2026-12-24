@@ -18,21 +18,22 @@
   --color-foreground: var(--foreground);
 
   /*
-    Each stack has two hooks, `--font-lead` and `--font-cjk*`, that are only
-    defined on the Chinese site (see "Chinese typography" below). Undefined, they
-    fall back to a font that is already in the stack, so on the English site
-    these resolve to exactly the lists they have always been.
+    Each stack has two hooks, `--font-lead` and `--font-script*`, that are only
+    defined on the Chinese and Tamil sites (see "Chinese typography" and "Tamil
+    typography" below). Undefined, they fall back to a font that is already in
+    the stack, so on the English and Malay sites these resolve to exactly the
+    lists they have always been.
   */
   --font-sans:
-    var(--font-lead, var(--font-outfit)), var(--font-outfit), var(--font-cjk, ui-sans-serif),
+    var(--font-lead, var(--font-outfit)), var(--font-outfit), var(--font-script, ui-sans-serif),
     ui-sans-serif, system-ui, sans-serif;
   --font-mono:
-    var(--font-space-mono), var(--font-cjk, ui-monospace), ui-monospace, SFMono-Regular, monospace;
+    var(--font-space-mono), var(--font-script, ui-monospace), ui-monospace, SFMono-Regular, monospace;
   --font-heading:
-    var(--font-lead, var(--font-outfit)), var(--font-outfit), var(--font-cjk, ui-sans-serif),
+    var(--font-lead, var(--font-outfit)), var(--font-outfit), var(--font-script, ui-sans-serif),
     ui-sans-serif, system-ui, sans-serif;
   --font-serif:
-    var(--font-lead, var(--font-crimson)), var(--font-crimson), var(--font-cjk-serif, Georgia),
+    var(--font-lead, var(--font-crimson)), var(--font-crimson), var(--font-script-serif, Georgia),
     Georgia, serif;
 
   /* Brand ramp, exposed to Tailwind as text-lime / bg-aqua / border-ember etc. */
@@ -208,10 +209,10 @@
 
   html:lang(zh-Hans) {
     --font-lead: 'CJK Punctuation';
-    --font-cjk:
+    --font-script:
       'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC',
       'Source Han Sans SC', 'WenQuanYi Micro Hei';
-    --font-cjk-serif:
+    --font-script-serif:
       'Songti SC', 'Noto Serif SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'STSong', 'SimSun';
 
     --tracking-tighter: 0em;
@@ -225,6 +226,43 @@
       line reads as a mistake in Chinese, and with no spaces between words it
       happens far more often than a lone word does in English.
     */
+    text-wrap: pretty;
+  }
+
+  /* ── Tamil typography ─────────────────────────────────────────────────────
+     As with Chinese, the webfonts have no Tamil in them, so Tamil is set in the
+     reader's own system face and costs nothing to download: Noto Sans Tamil on
+     Android and Linux, Tamil Sangam MN on Apple devices, Nirmala UI on
+     Windows. Latin words on a Tamil page stay in the site's own fonts, which
+     come first in every stack. What changes, and why:
+
+     · Leading opens up. Tamil vowel signs reach well above and below the
+       letters, and at the leading Latin headings use, one line's marks touch
+       the next. The named leadings are raised here; the few headings with a
+       hand-set leading under 1.2 are raised below, unlayered.
+     · Negative tracking is reset, as for Chinese: it pulls a consonant into the
+       vowel sign beside it. The wide tracking on the small mono labels is
+       halved, because spaced-out Tamil reads as separate syllables rather than
+       as one word set wide.
+     · Tamil has no italic, so a slanted one is never synthesised.
+  */
+  html:lang(ta) {
+    --font-script:
+      'Noto Sans Tamil', 'Tamil Sangam MN', 'Nirmala UI', 'Latha', 'Lohit Tamil', 'Mukta Malar';
+    --font-script-serif:
+      'Noto Serif Tamil', 'Noto Sans Tamil', 'Tamil Sangam MN', 'Nirmala UI', 'Latha';
+
+    --tracking-tighter: 0em;
+    --tracking-tight: 0em;
+    --tracking-wider: 0.025em;
+    --tracking-widest: 0.05em;
+
+    --leading-tight: 1.4;
+    --leading-snug: 1.5;
+    --leading-normal: 1.65;
+    --leading-relaxed: 1.8;
+
+    font-synthesis: weight small-caps;
     text-wrap: pretty;
   }
 
@@ -888,8 +926,19 @@
 }
 
 /* Arbitrary negative tracking (`tracking-[-0.03em]`) is written into the class
-   name rather than read from a variable, so it needs its own reset for Chinese.
-   Unlayered, so it wins over the utility it is correcting. */
-:lang(zh-Hans) [class*='tracking-[-'] {
+   name rather than read from a variable, so it needs its own reset for Chinese
+   and Tamil. Unlayered, so it wins over the utility it is correcting. */
+:lang(zh-Hans) [class*='tracking-[-'],
+:lang(ta) [class*='tracking-[-'] {
   letter-spacing: 0;
+}
+
+/* The same for leading: `leading-none` and hand-set values under 1.2 would let
+   Tamil vowel signs from one line touch the next (see "Tamil typography"). */
+:lang(ta) .leading-none,
+:lang(ta) [class*='leading-[0'],
+:lang(ta) [class*='leading-[1.0'],
+:lang(ta) [class*='leading-[1.1'],
+:lang(ta) [class*='leading-[1]'] {
+  line-height: 1.3;
 }

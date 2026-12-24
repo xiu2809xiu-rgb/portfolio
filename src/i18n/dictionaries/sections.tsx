@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Locale } from '../config';
+import { ms } from './ms/sections';
+import { ta } from './ta/sections';
 
 /**
  * Strings for the home page from Skills down to Contact, and for the
@@ -131,6 +133,9 @@ const en = {
   },
 };
 
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type SectionsStrings = typeof en;
+
 const zh: typeof en = {
   skills: {
     title: '技能',
@@ -229,4 +234,4 @@ const zh: typeof en = {
   },
 };
 
-export const sectionsDict: Record<Locale, typeof en> = { en, zh };
+export const sectionsDict: Record<Locale, SectionsStrings> = { en, zh, ms, ta };

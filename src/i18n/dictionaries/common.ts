@@ -1,4 +1,6 @@
 import type { Locale } from '../config';
+import { ms } from './ms/common';
+import { ta } from './ta/common';
 
 /**
  * Strings for the parts of the site that are on every page: the document head,
@@ -62,13 +64,14 @@ const en = {
   },
 
   /**
-   * The language switch. Its label names the language it leads to, in that
-   * language, so `en` here holds Chinese text and vice versa — someone who
-   * cannot read the current page has to be able to read the way out of it.
+   * The language menu in the header. The languages themselves are always named
+   * in their own script (`localeLabel` in i18n/config.ts), so a reader who
+   * cannot read the current page can still find theirs; these are only the
+   * screen-reader names of the button and the list.
    */
   languageSwitch: {
-    label: '中文',
-    aria: '切换到中文',
+    change: 'Change language',
+    menu: 'Languages',
   },
 
   footer: {
@@ -78,6 +81,8 @@ const en = {
     site: 'Site',
     elsewhere: 'Elsewhere',
     detours: 'Detours',
+    /** Heading over the list of the site's languages. */
+    languages: 'Language',
     builtWith: (year: number, name: string) =>
       `© ${year} ${name}. Built with Next.js, Three.js, and too much tea.`,
     available: 'Available for work',
@@ -91,6 +96,9 @@ const en = {
     backHome: 'Back home',
   },
 };
+
+/** The shape every language's strings take. Malay and Tamil live in ./ms and ./ta. */
+export type CommonStrings = typeof en;
 
 const zh: typeof en = {
   skipToContent: '跳到正文',
@@ -135,8 +143,8 @@ const zh: typeof en = {
   },
 
   languageSwitch: {
-    label: 'EN',
-    aria: 'Switch to English',
+    change: '切换语言',
+    menu: '语言',
   },
 
   footer: {
@@ -145,6 +153,7 @@ const zh: typeof en = {
     site: '站内',
     elsewhere: '其他平台',
     detours: '题外话',
+    languages: '语言',
     builtWith: (year, name) => `© ${year} ${name} · 用 Next.js、Three.js 搭建，外加一杯接一杯的茶。`,
     available: '欢迎工作邀约',
   },
@@ -158,4 +167,4 @@ const zh: typeof en = {
   },
 };
 
-export const commonDict: Record<Locale, typeof en> = { en, zh };
+export const commonDict: Record<Locale, CommonStrings> = { en, zh, ms, ta };
