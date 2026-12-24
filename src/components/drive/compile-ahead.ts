@@ -275,6 +275,33 @@ export function compileNow(
 }
 
 /**
+ * Compiles `object`'s materials as three's own passes draw it: on its own, as
+ * if it were the scene, so with no lights, fog or environment, into a target
+ * of the same kind as `into`. Returns the programs that holds; none is waited
+ * for. A shader drawn into a target off the screen is a different shader from
+ * the one drawn onto it (see passes), so the kind of target matters.
+ */
+export function compileAlone(
+  gl: THREE.WebGLRenderer,
+  object: THREE.Object3D,
+  camera: THREE.Camera,
+  into: THREE.WebGLRenderTarget,
+): Program[] {
+  const previous = gl.getRenderTarget();
+  const programs = new Set<Program>();
+  try {
+    gl.setRenderTarget(into);
+    for (const material of gl.compile(object, camera)) {
+      const prepared = gl.properties.get(material) as Prepared;
+      prepared.programs?.forEach((program) => programs.add(program));
+    }
+  } finally {
+    gl.setRenderTarget(previous);
+  }
+  return [...programs];
+}
+
+/**
  * Runs `compile` with what `object` hangs from shown, and hides again what
  * was hidden; nothing is drawn in between.
  *

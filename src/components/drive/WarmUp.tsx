@@ -14,6 +14,7 @@ import {
   type Compiling,
   type Program,
 } from './compile-ahead';
+import { reflectionOf } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 
 /*
@@ -43,7 +44,11 @@ const FIRST_LIMIT_MS = 8000;
  * If the car's model has arrived by then and its own shaders are still
  * compiling (CarBody), the world waits for those too, within the same limit,
  * so that it is first shown with the car and not the box standing in for it.
- * A model still on its way is not waited for.
+ * A model still on its way is not waited for. It waits for the car's
+ * reflection too: the filter that paints it compiles its shader meanwhile,
+ * and the map is bound to the car's materials before anything is painted
+ * into it (sky-reflection.ts), so shown before, the car would reflect nothing
+ * for a moment.
  *
  * Then the group is shown here, still under the loading screen, and `onReady`
  * waits for a frame to have drawn it. That first frame is the slowest of the
@@ -97,7 +102,8 @@ export function HoldUntilCompiled({
     if (!group) return;
     if (state.step === 'car') {
       const car = scene.getObjectByName('car-body');
-      if (car?.userData.compiling === true && performance.now() < state.until) return;
+      const waiting = car?.userData.compiling === true || reflectionOf(gl) === 'compiling';
+      if (waiting && performance.now() < state.until) return;
       /* This frame draws it. */
       group.visible = true;
       state.step = 'drawing';
