@@ -16,9 +16,10 @@ interface SectionHeadingProps {
  * hairline treatment stay identical everywhere.
  *
  * The title may break inside a word when a single word is wider than the line.
- * That only happens with the text enlarged: at 200% on a phone, "Achievements"
- * alone was 485px wide, and a heading that cannot wrap widens the whole page,
- * so the browser zooms out and undoes the larger text the reader asked for.
+ * That only happens with the text enlarged: at 200% on a 390px phone the
+ * one-word "Achievements" ran out to 485px, and a heading that cannot wrap
+ * widens the whole page, so the browser zooms out and undoes the larger text
+ * the reader asked for.
  */
 export function SectionHeading({
   index,
