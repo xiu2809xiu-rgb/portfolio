@@ -5,6 +5,7 @@ import {
   isValidElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,7 +52,11 @@ export interface ScrollStackProps {
   depth?: number;
   /** Maximum card width in pixels */
   cardWidth?: number;
-  /** Card height as a fraction of the viewport */
+  /**
+   * Card height as a fraction of the viewport. Every card grows past it when
+   * one card's content needs more room, and the stack becomes a plain list when
+   * even that cannot fit on the screen.
+   */
   cardHeight?: number;
   /** Corner radius of the cards in pixels */
   borderRadius?: number;
@@ -114,6 +119,13 @@ const DEFAULT_ITEMS: ScrollStackItem[] = [
 
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
+
+/**
+ * Pixels by which the cards must fit inside the limit again before a list
+ * turns back into a stack. Without it, a card within a pixel or two of the
+ * limit could flip the layout back and forth as fonts load.
+ */
+const SLACK = 24;
 
 const glide = (t: number) => t * t * (3 - 2 * t);
 
@@ -281,6 +293,8 @@ export const ScrollStack = ({
   const count = cards.length;
 
   const rootRef = useRef<HTMLElement | null>(null);
+  const deckRef = useRef<HTMLDivElement | null>(null);
+  const screenRef = useRef<HTMLSpanElement | null>(null);
   const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
   const railRef = useRef<HTMLSpanElement | null>(null);
   const shown = useRef(0);
@@ -292,6 +306,7 @@ export const ScrollStack = ({
 
   const [lead, setLead] = useState(0);
   const [calm, setCalm] = useState(false);
+  const [fits, setFits] = useState(true);
 
   useEffect(() => {
     report.current = onIndexChange;
@@ -317,6 +332,56 @@ export const ScrollStack = ({
     }),
     [peek, scaleStep, blur, dim, borderRadius, calm, cardHeight],
   );
+
+  /*
+    All cards share one height: the cardHeight share of the screen, or more when
+    a card's content needs it (a longer language, a larger text setting). The
+    front card then has to fit between what the page keeps fixed over the top
+    of the screen, which it declares as its scroll-padding-top, and the edges of
+    the cards peeking out behind it, with the same clearance below. When it
+    cannot, the stack gives way to a plain list of the same cards: a card cut
+    off inside a pinned panel has no way to show the rest of itself.
+
+    Measured before paint, and again whenever the cards or the screen change
+    size. In a list each card is measured at its own height, at the same width
+    the stack gives it, so both layouts reach the same verdict.
+  */
+  useLayoutEffect(() => {
+    const deck = deckRef.current;
+    const probe = screenRef.current;
+    if (!deck || !probe) return;
+    const doc = deck.ownerDocument;
+    const view = doc.defaultView;
+    if (!view) return;
+
+    const check = () => {
+      const screen = probe.offsetHeight;
+      if (screen <= 0) return;
+      const tallest = fits
+        ? deck.offsetHeight
+        : Math.max(0, ...slotRefs.current.slice(0, count).map((slot) => slot?.offsetHeight ?? 0));
+      const card = Math.max(tallest, clamp(cardHeight, 0.2, 0.95) * screen);
+      const behind = Math.min(Math.max(1, Math.round(depth)), Math.max(0, count - 1));
+      /* How far the furthest card behind rises above the front one. */
+      const lift =
+        variant === "stack"
+          ? behind * Math.max(0, recipe.peek - (card * recipe.scaleStep) / 2)
+          : behind * recipe.peek;
+      const cover = parseFloat(view.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
+      const room = screen - 2 * (cover + lift);
+      if (fits && card > room) setFits(false);
+      else if (!fits && card < room - SLACK) setFits(true);
+    };
+
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(deck);
+    view.addEventListener("resize", check);
+    return () => {
+      watch.disconnect();
+      view.removeEventListener("resize", check);
+    };
+  }, [fits, count, cardHeight, depth, variant, recipe.peek, recipe.scaleStep]);
 
   const paint = useCallback(
     (progress: number) => {
@@ -365,7 +430,7 @@ export const ScrollStack = ({
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
+    if (!root || !fits) return;
     const doc = root.ownerDocument;
     const view = doc.defaultView;
     if (!view) return;
@@ -418,10 +483,51 @@ export const ScrollStack = ({
       view.removeEventListener("resize", wake);
       watch.disconnect();
     };
-  }, [measure, paint, smooth, calm]);
+  }, [measure, paint, smooth, calm, fits]);
 
   const reach = Math.max(0.2, scrollLength);
   const runway = 100 + Math.max(0, count - 1) * reach * 100;
+  const width = `${Math.max(200, cardWidth)}px`;
+
+  const face = (card: ReactNode | ScrollStackItem, index: number) =>
+    custom.length > 0 ? (
+      (card as ReactNode)
+    ) : (
+      <Face item={card as ScrollStackItem} index={index} total={count} radius={recipe.radius} />
+    );
+
+  /*
+    100vh in pixels, for the fit check. Steadier than innerHeight, which on a
+    phone changes as the address bar comes and goes, and the same unit the
+    cards' own height is given in.
+  */
+  const probe = (
+    <span
+      ref={screenRef}
+      aria-hidden
+      className="pointer-events-none invisible absolute left-0 top-0 h-screen w-px"
+    />
+  );
+
+  if (!fits) {
+    return (
+      <section ref={rootRef} className={cn("relative w-full px-4 sm:px-8", className)}>
+        {probe}
+        <div ref={deckRef} className="mx-auto flex w-full flex-col gap-6" style={{ maxWidth: width }}>
+          {cards.map((card, index) => (
+            <div
+              key={index}
+              ref={(node) => {
+                slotRefs.current[index] = node;
+              }}
+            >
+              {face(card, index)}
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -430,15 +536,22 @@ export const ScrollStack = ({
       className={cn("relative w-full", className)}
       style={{ height: `${runway}vh` }}
     >
+      {probe}
       <div
         className="sticky top-0 flex h-screen w-full items-center justify-center overflow-hidden px-4 sm:px-8"
         style={{ perspective: `${Math.max(200, perspective)}px` }}
       >
+        {/*
+          The cards share one grid cell rather than being positioned over one
+          another, so the cell, and with it every card, is as tall as the
+          tallest card's content, and never shorter than cardHeight.
+        */}
         <div
-          className="relative w-full"
+          ref={deckRef}
+          className="grid w-full"
           style={{
-            maxWidth: `${Math.max(200, cardWidth)}px`,
-            height: `${clamp(cardHeight, 0.2, 0.95) * 100}vh`,
+            maxWidth: width,
+            gridTemplateRows: `minmax(${clamp(cardHeight, 0.2, 0.95) * 100}vh, auto)`,
           }}
         >
           {cards.map((card, index) => (
@@ -447,7 +560,7 @@ export const ScrollStack = ({
               ref={(node) => {
                 slotRefs.current[index] = node;
               }}
-              className="absolute inset-0 [backface-visibility:hidden] [transform-style:preserve-3d] [will-change:transform,opacity]"
+              className="[grid-area:1/1] [backface-visibility:hidden] [transform-style:preserve-3d] [will-change:transform,opacity]"
               /*
                 Only the front card shows until the first paint() places the
                 rest. The stack can be rendered on the server, and there every
@@ -456,16 +569,7 @@ export const ScrollStack = ({
               */
               style={{ zIndex: index, visibility: index === 0 ? undefined : "hidden" }}
             >
-              {custom.length > 0 ? (
-                (card as ReactNode)
-              ) : (
-                <Face
-                  item={card as ScrollStackItem}
-                  index={index}
-                  total={count}
-                  radius={recipe.radius}
-                />
-              )}
+              {face(card, index)}
             </div>
           ))}
         </div>
