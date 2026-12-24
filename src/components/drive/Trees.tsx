@@ -115,9 +115,9 @@ const BLOB_BANDS = [30, 60, 90, 120, 150].map((degrees) => (degrees * Math.PI) /
 /**
  * A ball of eight sides with bands at these angles down from its top, each
  * point where three's SphereGeometry(1, 8, n) puts a point on the same band,
- * and its triangles made the same way. With every sixth of a turn as bands it
- * is that sphere; with some of them left out, its points are some of the
- * sphere's own.
+ * and its triangles made the same way. With a band every 30 degrees it is
+ * SphereGeometry(1, 8, 6), the blob the trees have always had; with some of
+ * them left out, its points are some of that sphere's own.
  */
 function ball(bands: readonly number[]): THREE.BufferGeometry {
   const rows = [0, ...bands, Math.PI];
@@ -751,8 +751,8 @@ function sideOf(planes: readonly THREE.Plane[], spheres: ArrayLike<number>, at: 
  * Tiles first: a tile wholly out of view is skipped and one wholly in it taken
  * whole, so only the trees of tiles across the edge of the view are tested one
  * by one. The instances are written again only when the trees in view change,
- * and the frame then sends them to the GPU again: at most about twenty
- * kilobytes for one kind of tree.
+ * and the frame then sends them to the GPU again: at most about ten kilobytes
+ * for one kind of tree.
  *
  * It has to cull for the camera as the frame will draw from it, so it runs
  * after the camera has been moved for the frame, and R3F runs frame callbacks
