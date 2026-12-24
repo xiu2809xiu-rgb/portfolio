@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { Vehicle } from '@/content/drive-vehicles';
 import type { CarHandle } from './car-handle';
+import { Gearbox } from './engine-audio';
 import { clockLabel, type DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 import { COCKPIT_VIEW, VIEWS } from './views';
@@ -190,6 +191,9 @@ export function Cockpit({
     return { ctx, texture };
   }, []);
 
+  /* The rev counter reads the gears the engine note is changing through, so the needle falls back at each change as the note does. */
+  const gearbox = useMemo(() => new Gearbox(vehicle.id), [vehicle.id]);
+
   const bonnetGeometry = useMemo(() => createBonnetGeometry(), []);
   const bonnetColour = useMemo(
     () => new THREE.Color(vehicle.paint).lerp(new THREE.Color('#11171c'), 0.45),
@@ -218,7 +222,8 @@ export function Cockpit({
 
     const kph = Math.abs(handle.current?.speedKph ?? 0);
     const speed = Math.round(kph);
-    const revs = Math.min(kph / 88, 1) * 0.8 + Math.abs(input.current.throttle) * 0.2;
+    const pedal = handle.current?.braking ? 0 : Math.abs(input.current.throttle);
+    const revs = gearbox.revs(kph) * 0.8 + pedal * 0.2;
     const revStep = Math.round(revs * 20);
     const time = clock?.current ? clockLabel(clock.current.t) : '';
     display.current.elapsed += delta;

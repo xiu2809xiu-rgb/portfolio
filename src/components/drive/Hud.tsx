@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@/i18n/Link';
-import { Navigation } from 'lucide-react';
+import { Navigation2 } from 'lucide-react';
 import type { District } from '@/content/drive-world';
 import { driveWorldContent } from '@/content/localized/drive-world';
 import { driveDict } from '@/i18n/dictionaries/drive';
@@ -49,6 +49,12 @@ const CLOCK_DIGITS =
 
 /** What the one-line clock leaves out: how long a day is, and whether it is held. */
 const SMALL_HIDDEN = '[@media(max-width:767px),(max-height:500px)]:hidden';
+
+/** The time slider's step: about seven minutes of the day, which the clock runs through in 1.2 s. */
+const SLIDER_STEP = 0.005;
+
+/** What gives way on a touch screen 340px tall or less: a small phone on its side, or a larger one at a large page zoom. */
+const SHORT_HIDDEN = '[@media(max-height:340px)]:hidden';
 
 /*
   On a small screen, and anywhere the pointer is a finger, the scrubber's line
@@ -109,6 +115,7 @@ export function Hud({
   const speedRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const clockTextRef = useRef<HTMLSpanElement>(null);
+  const rangeRef = useRef<HTMLInputElement>(null);
   const needleRef = useRef<HTMLSpanElement>(null);
   const distanceRef = useRef<HTMLSpanElement>(null);
   const [showKeys, setShowKeys] = useState(true);
@@ -123,6 +130,33 @@ export function Hud({
   const [done, setDone] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
   const seenVersion = useRef(-1);
+
+  /*
+    Letting go of the slider hands the time back to the clock, wherever the
+    finger or the mouse is lifted. A drag carries on past the slider's ends,
+    and lifted out there, the slider heard nothing of it: the clock stayed
+    held, and the panel said so, until something else took the focus.
+  */
+  const lifted = useRef<(() => void) | null>(null);
+  const letTimeRun = () => {
+    lifted.current?.();
+    if (clockRef.current) clockRef.current.scrub = null;
+    setScrubbing(false);
+  };
+  const holdUntilLifted = (pointerId: number) => {
+    lifted.current?.();
+    const lift = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) letTimeRun();
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+    lifted.current = () => {
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
+      lifted.current = null;
+    };
+  };
+  useEffect(() => () => lifted.current?.(), []);
 
   /*
     The zone state is written by the scene, which works from the English list —
@@ -152,8 +186,21 @@ export function Hud({
       const kph = handle.current?.speedKph ?? 0;
       if (speedRef.current) speedRef.current.textContent = String(Math.round(kph));
       if (barRef.current) barRef.current.style.transform = `scaleX(${Math.min(kph / 90, 1)})`;
-      if (clockTextRef.current && clockRef.current) {
-        clockTextRef.current.textContent = clockLabel(clockRef.current.t);
+      const clock = clockRef.current;
+      if (clock) {
+        if (clockTextRef.current) clockTextRef.current.textContent = clockLabel(clock.t);
+        /*
+          The thumb follows the running clock, a step at a time, so the
+          slider always shows the time it is. Left where it was last put, it
+          sat at the morning while the clock ran on into the night, and
+          taking hold of it threw the clock back to wherever it had been
+          left. Not while it is being held: then the thumb is the clock.
+        */
+        const range = rangeRef.current;
+        if (range && clock.scrub === null && Math.abs(Number(range.value) - clock.t) >= SLIDER_STEP) {
+          range.value = String(clock.t);
+          range.setAttribute('aria-valuetext', clockLabel(clock.t));
+        }
       }
 
       const zoneState = zoneRef.current;
@@ -248,15 +295,27 @@ export function Hud({
         space left, so it sits exactly where it always has.
       */}
       <div className={NEXT_COLUMN}>
-        <div className={NEXT_PANEL}>
+        {/*
+          On a touch screen 340px tall or less, the chapter at a gate takes
+          this panel's place: one under the other, the two reached down over
+          the steering and the car. The next stop comes back as the car
+          leaves the gate.
+        */}
+        <div className={cn(NEXT_PANEL, touch && here && SHORT_HIDDEN)}>
           {next ? (
             <>
+              {/*
+                An arrow that points straight up when unrotated, so the
+                heading turns it with no correction. Lucide's `Navigation`
+                points up and to the right, and with it every bearing read
+                45 degrees clockwise of the chapter it named.
+              */}
               <span
                 ref={needleRef}
                 className={NEEDLE}
                 style={{ transform: 'rotate(0rad)' }}
               >
-                <Navigation className="size-4 fill-current" />
+                <Navigation2 className="size-4 fill-current" />
               </span>
               <span className="min-w-0">
                 <span className="block font-mono text-[0.55rem] uppercase tracking-[0.22em] text-white/45">
@@ -309,27 +368,39 @@ export function Hud({
           A scrubber, not a toggle. Time runs on its own; dragging this holds it
           somewhere while you look, and letting go hands it back to the clock —
           which is the difference between choosing a moment and freezing one.
+
+          A press holds the time on show. The thumb is already there, and a
+          press that does not move it sends no change, so the press itself
+          holds the clock; one on the track moves the thumb, and the change
+          that follows holds the time there instead. A key that moves it holds
+          it until the slider loses focus.
         */}
         <input
+          ref={rangeRef}
           type="range"
           min={0}
           max={1}
-          step={0.005}
-          /* The constant, not the live ref — reading a ref during render is
-             exactly the thing the compiler is right to complain about. */
+          step={SLIDER_STEP}
+          /* The constants, not the live ref — reading a ref during render is
+             exactly the thing the compiler is right to complain about. The
+             tick puts the thumb where the clock is on its first frame. */
           defaultValue={START_AT}
+          aria-valuetext={clockLabel(START_AT)}
           aria-label={t.hud.timeOfDay}
-          onPointerDown={() => setScrubbing(true)}
+          onPointerDown={(event) => {
+            const clock = clockRef.current;
+            if (!clock) return;
+            clock.scrub = clock.t;
+            setScrubbing(true);
+            holdUntilLifted(event.pointerId);
+          }}
           onChange={(event) => {
-            if (clockRef.current) clockRef.current.scrub = Number(event.target.value);
+            const value = Number(event.target.value);
+            if (clockRef.current) clockRef.current.scrub = value;
+            event.target.setAttribute('aria-valuetext', clockLabel(value));
+            setScrubbing(true);
           }}
-          onPointerUp={() => {
-            setScrubbing(false);
-            if (clockRef.current) clockRef.current.scrub = null;
-          }}
-          onBlur={() => {
-            if (clockRef.current) clockRef.current.scrub = null;
-          }}
+          onBlur={letTimeRun}
           className={CLOCK_RANGE}
         />
         <p className={cn('mt-1 font-mono text-[0.55rem] uppercase tracking-[0.18em] text-white/35', SMALL_HIDDEN)}>
@@ -403,6 +474,13 @@ export function Hud({
  * the kicker is set a little tighter instead, so that on the smallest phone
  * every one fits in two lines.
  *
+ * On the shortest screens, 340px tall or less, it takes the next stop's place
+ * at the top and keeps to the name and Open: the kicker goes, as the blurb
+ * already has. Under the next stop, it reached down over the steering and the
+ * car. Below 300px across, the blurb goes from a phone held upright too:
+ * there it reached over the round buttons and the car. What goes is on the
+ * chapter's own page.
+ *
  * Open answers a tap from a second finger too, with a thumb still on the
  * steering or a pedal: see useFingerTap. A long press keeps the link's own
  * menu, which the rest of the drive turns off, so a chapter can be opened in
@@ -421,10 +499,10 @@ function TouchChapter({ here }: { here: District }) {
       )}
     >
       <div className="min-w-0">
-        <p className="line-clamp-2 font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime [@media(max-height:500px)]:tracking-[0.15em]">
+        <p className={cn('line-clamp-2 font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime [@media(max-height:500px)]:tracking-[0.15em]', SHORT_HIDDEN)}>
           {here.kicker}
         </p>
-        <h2 className="mt-1 line-clamp-2 font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base">
+        <h2 className="mt-1 line-clamp-2 font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base [@media(max-height:340px)]:mt-0">
           {here.name}
         </h2>
       </div>
@@ -435,7 +513,7 @@ function TouchChapter({ here }: { here: District }) {
       >
         {t.hud.openTouch}
       </Link>
-      <p className="col-span-2 mt-2 text-[0.8rem] leading-snug text-white/70 [@media(max-height:500px)]:hidden">
+      <p className="col-span-2 mt-2 text-[0.8rem] leading-snug text-white/70 max-[300px]:hidden [@media(max-height:500px)]:hidden">
         {here.blurb}
       </p>
     </div>

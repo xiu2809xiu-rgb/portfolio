@@ -1,9 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { CarHandle } from '@/components/drive/Car';
-import { makeZoneState, type ZoneState } from '@/components/drive/Zones';
-import { makeClock, type DayNight } from '@/components/drive/useDayNight';
+import { makeCarHandle, type CarHandle, type CarPose } from '@/components/drive/car-handle';
+import {
+  loadDrive,
+  makeZoneState,
+  resumeZone,
+  saveDrive,
+  type ZoneState,
+} from '@/components/drive/Zones';
+import { daylightAt, elevationAt, makeClock, type DayNight } from '@/components/drive/useDayNight';
 import { EngineAudio } from '@/components/drive/engine-audio';
 import { Hud } from '@/components/drive/Hud';
 import { isDownloadFailure, SceneBoundary } from '@/components/drive/SceneBoundary';
@@ -77,7 +83,37 @@ const ScenePrefetch = dynamic(
   { ssr: false },
 );
 
+/*
+  …and before it, the three libraries the scene is built on, one at a time.
+  Loaded together, all of the scene's code was run in a single task as its
+  last file arrived: 0.4 s on a slow phone, during which a tap on the start
+  card did nothing. Each step runs one library and yields before the next, so
+  the work is the same but no part of it holds the page for long; the scene's
+  own import then finds them already run. Through next/dynamic like the rest,
+  so they stay out of the server's build, and a step that fails only moves on.
+*/
+const PrefetchThree = dynamic(() => import('three').then(() => Loaded, () => Loaded), { ssr: false });
+const PrefetchFiber = dynamic(() => import('@react-three/fiber').then(() => Loaded, () => Loaded), {
+  ssr: false,
+});
+const PrefetchRapier = dynamic(() => import('@react-three/rapier').then(() => Loaded, () => Loaded), {
+  ssr: false,
+});
+
 function Nothing() {
+  return null;
+}
+
+/** Draws nothing; once loaded, waits for a quiet moment and moves the prefetch on. */
+function Loaded({ then }: { then: () => void }) {
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(then, { timeout: 500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(then, 50);
+    return () => window.clearTimeout(id);
+  }, [then]);
   return null;
 }
 
@@ -154,13 +190,49 @@ function useZoomedIn(): boolean {
   return useSyncExternalStore(subscribeToZoom, zoomedIn, () => false);
 }
 
+/*
+  What the page speaks from, left out when everything behind the drive is
+  made inert: Next's announcer, which names the page just arrived at a moment
+  after the drive has made the rest inert, and the toasts. They take no
+  focus, and a screen reader hears nothing from an inert one: arriving at the
+  drive went unannounced.
+*/
+const LIVE_REGIONS = 'next-route-announcer, [aria-live]';
+
+/* ── The drive kept for the tab ──────────────────────────────────────────── */
+
+/*
+  Read as the page is drawn, and written only as a drive is left, so nothing
+  ever needs to announce a change. The server has none, so the page it sends
+  has the defaults and the kept choices follow in the same commit, as
+  useZoomedIn's answer does.
+*/
+const keptUnchanging = () => () => {};
+const keptBody = () => loadDrive()?.vehicle ?? null;
+const keptSound = () => loadDrive()?.sound ?? null;
+const keptNothing = () => null;
+
+/** Where a car was left: where it last stood, or where it was still to be built. A copy, as the car writes its pose in place. */
+function whereLeft(car: CarHandle): CarPose | null {
+  const pose = car.pose ?? car.resumeAt;
+  return pose ? { ...pose } : null;
+}
+
 export function DriveClient() {
   const t = useT(driveDict);
   const reduced = useStillness();
   const zoomed = useZoomedIn();
   const [started, setStarted] = useState(false);
-  const [vehicleId, setVehicleId] = useState<string>(DEFAULT_VEHICLE);
-  const [soundOn, setSoundOn] = useState(true);
+  /*
+    The car and the sound as picked on the start card, or, until something
+    is picked, as they were for the drive this tab last left.
+  */
+  const [pickedVehicle, setVehicleId] = useState<string | null>(null);
+  const [pickedSound, setSoundOn] = useState<boolean | null>(null);
+  const keptVehicle = useSyncExternalStore(keptUnchanging, keptBody, keptNothing);
+  const keptSoundOn = useSyncExternalStore(keptUnchanging, keptSound, keptNothing);
+  const vehicleId = pickedVehicle ?? (keptVehicle ? vehicleById(keptVehicle).id : DEFAULT_VEHICLE);
+  const soundOn = pickedSound ?? keptSoundOn ?? true;
   const qualityId = useQuality();
   /*
     The tier the scene on screen was built with, fixed when it is built: at
@@ -177,7 +249,17 @@ export function DriveClient() {
   /* Bumped to build a fresh Canvas — and with it a fresh GL context. */
   const [sceneKey, setSceneKey] = useState(0);
   const hostRef = useRef<HTMLDivElement>(null);
-  const handle = useRef<CarHandle>({ body: null, speedKph: 0, grounded: 0 });
+  const handle = useRef<CarHandle>(makeCarHandle());
+  /*
+    The handle the scene on screen was built with, in a ref of its own; the
+    one above follows the newest car, for the HUD, the sound and what is
+    kept. A scene being replaced runs on until React takes it down: after a
+    context lost out of sight, for a frame or more once the new handle is
+    made. While both scenes read the one ref, the old car took the place
+    the new car was to be built at for its own, and the new car began back
+    at the start. Null until the first Start.
+  */
+  const [sceneHandle, setSceneHandle] = useState<React.RefObject<CarHandle> | null>(null);
   /*
     The clock and the current district live in refs shared with the scene. They
     change continuously, and putting either in React state would re-render this
@@ -191,11 +273,14 @@ export function DriveClient() {
 
   const rebuild = useCallback((tier: QualityId) => {
     /*
-      Clear the shared handle before the new scene mounts. It outlives the
-      rebuild, so it would otherwise still point at a rigid body Rapier has
-      already freed — and the first reader to touch it traps in wasm.
+      A new handle for the new scene, before it mounts, in the page's ref
+      and in one of the scene's own. The page's ref outlives the rebuild;
+      left as it was, it would still point at a rigid body Rapier has
+      already freed — and the first reader to touch it traps in wasm. The
+      new car is built where the old one stood, or where it was going to be.
     */
-    handle.current = { body: null, speedKph: 0, grounded: 0 };
+    handle.current = makeCarHandle(whereLeft(handle.current));
+    setSceneHandle({ current: handle.current });
     if (zoneRef.current) zoneRef.current.active = null;
     setSceneQuality(tier);
     setLost(false);
@@ -289,6 +374,28 @@ export function DriveClient() {
   }, [started]);
 
   /*
+    Nothing behind the drive can take focus while it is on the page. It covers
+    the whole page, the site's header and footer included, but to the keyboard
+    they were still there: from the start card, the first six presses of Tab
+    went to links under it, and once driving, Tab went on from the time slider
+    to the footer's, with the focus nowhere to be seen. Everything in the body
+    but the drive is made inert while it is here, and given back as it goes.
+    What was inert already is left as it was, and so are the live regions
+    (see LIVE_REGIONS).
+  */
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const behind = Array.from(document.body.children).filter(
+      (child) => !child.contains(host) && !child.hasAttribute('inert') && !child.matches(LIVE_REGIONS),
+    );
+    for (const element of behind) element.setAttribute('inert', '');
+    return () => {
+      for (const element of behind) element.removeAttribute('inert');
+    };
+  }, [reduced]);
+
+  /*
     An AudioContext created outside a user gesture starts suspended, so it is
     built here — in the handler for a button that says "Start engine", which is
     about as clear a piece of consent as this could ask for. Sound is on by
@@ -296,11 +403,26 @@ export function DriveClient() {
     any point afterwards.
   */
   const start = useCallback(() => {
-    const engine = new EngineAudio(vehicleById(vehicleId).engine);
+    /*
+      A drive this tab left before is taken up where it was: the chapters
+      found, the time of day and the car's place. Start is still pressed for
+      it, as sound may only begin from a press, and the scene loads anyway.
+    */
+    const kept = loadDrive();
+    if (kept) {
+      resumeZone(zoneRef.current, kept.visited);
+      const clock = clockRef.current;
+      clock.t = kept.t;
+      clock.elevation = elevationAt(kept.t);
+      clock.daylight = daylightAt(clock.elevation);
+      handle.current.resumeAt = kept.car;
+    }
+    const engine = new EngineAudio(vehicleById(vehicleId), { car: handle, zone: zoneRef });
     engine.start();
     engine.setMuted(!soundOn);
     audioRef.current = engine;
     setAudio(engine);
+    setSceneHandle({ current: handle.current });
     setSceneQuality(qualityId);
     /* A key of its own for each drive's scene, so it starts unshown. A drive
        ended by Reduce Motion kept the key it had, already marked shown, and
@@ -339,8 +461,8 @@ export function DriveClient() {
       audioRef.current?.dispose();
       audioRef.current = null;
       setAudio(null);
-      /* As for a rebuild: the next scene must not find this one's car. */
-      handle.current = { body: null, speedKph: 0, grounded: 0 };
+      /* As for a rebuild: the next scene must not find this one's car, but is built where it was. */
+      handle.current = makeCarHandle(whereLeft(handle.current));
       if (zoneRef.current) zoneRef.current.active = null;
       setLost(false);
       setStarted(false);
@@ -383,11 +505,38 @@ export function DriveClient() {
   }, [started]);
 
   const toggleSound = useCallback(() => {
-    setSoundOn((on) => {
-      audio?.setMuted(on);
-      return !on;
-    });
-  }, [audio]);
+    audio?.setMuted(soundOn);
+    setSoundOn(!soundOn);
+  }, [audio, soundOn]);
+
+  /*
+    The drive is kept for the tab as it is left (see zone-state.ts): as the
+    page goes, as it is put out of sight, which on a phone may be the last
+    word it gets, and as the drive leaves the page within the site. The car's
+    place comes from the last physics step, which the handle keeps after the
+    car itself has gone.
+  */
+  useEffect(() => {
+    if (!started) return;
+    const keep = () =>
+      saveDrive({
+        visited: [...zoneRef.current.visited],
+        t: clockRef.current.t,
+        car: whereLeft(handle.current),
+        vehicle: vehicleId,
+        sound: soundOn,
+      });
+    const keepIfHidden = () => {
+      if (document.visibilityState === 'hidden') keep();
+    };
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', keepIfHidden);
+    return () => {
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', keepIfHidden);
+      keep();
+    };
+  }, [started, vehicleId, soundOn]);
 
   /* The way back and mute answer a finger even while another is on a control. */
   const backTap = useFingerTap<HTMLAnchorElement>();
@@ -398,32 +547,35 @@ export function DriveClient() {
     to build it. The scene no longer comes with the card, and without this
     Start would first have to download over a megabyte: Rapier, three, React
     Three Fiber. It waits for an idle moment, so it never competes with the
-    card becoming usable, and then mounts ScenePrefetch, which loads exactly
-    the files Start will.
+    card becoming usable, then runs three, React Three Fiber and Rapier one at
+    a time, and then mounts ScenePrefetch, which loads exactly the files Start
+    will.
 
     Not for reduced-motion visitors, who only see the notice, nor when the
     browser asks to save data. Pages that prefetch this route from the header
     never run it: it starts only once this page is open.
   */
-  const [prefetch, setPrefetch] = useState(false);
+  const [prefetchStep, setPrefetchStep] = useState(0);
+  const nextPrefetchStep = useCallback(() => setPrefetchStep((step) => step + 1), []);
   useEffect(() => {
-    if (reduced || started || prefetch) return;
+    if (reduced || started || prefetchStep > 0) return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (connection?.saveData) return;
-    const warm = () => setPrefetch(true);
     if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm, { timeout: 2000 });
+      const id = window.requestIdleCallback(nextPrefetchStep, { timeout: 2000 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(warm, 1000);
+    const id = window.setTimeout(nextPrefetchStep, 1000);
     return () => window.clearTimeout(id);
-  }, [reduced, started, prefetch]);
+  }, [reduced, started, prefetchStep, nextPrefetchStep]);
 
   if (reduced) return <ReducedMotionNotice />;
 
   return (
     <div
       ref={hostRef}
+      /* Marks a surface that takes the whole screen, for the site's own styles to make way for. */
+      data-immersive
       /*
         Above the site header (z-50) and the footer, which follows <main> in the
         DOM and would otherwise paint over a canvas that has no stacking context
@@ -473,17 +625,19 @@ export function DriveClient() {
               )
             }
           >
-            <DriveScene
-              handle={handle}
-              clockRef={clockRef}
-              zoneRef={zoneRef}
-              vehicleId={vehicleId}
-              audio={audio}
-              qualityId={sceneQuality}
-              onContextLost={handleContextLost}
-              onTierUnsupported={handleTierUnsupported}
-              onShown={handleShown}
-            />
+            {sceneHandle ? (
+              <DriveScene
+                handle={sceneHandle}
+                clockRef={clockRef}
+                zoneRef={zoneRef}
+                vehicleId={vehicleId}
+                audio={audio}
+                qualityId={sceneQuality}
+                onContextLost={handleContextLost}
+                onTierUnsupported={handleTierUnsupported}
+                onShown={handleShown}
+              />
+            ) : null}
             {/* Over the canvas while the world's shaders compile: the same
                 loading state as while the scene downloads, so it reads as
                 one wait. The way back and the mute button stay above it. */}
@@ -507,7 +661,7 @@ export function DriveClient() {
           vehicleId={vehicleId}
           onPickVehicle={setVehicleId}
           soundOn={soundOn}
-          onToggleSound={() => setSoundOn((on) => !on)}
+          onToggleSound={() => setSoundOn(!soundOn)}
           qualityId={qualityId}
           onPickQuality={setQuality}
         />
@@ -551,8 +705,15 @@ export function DriveClient() {
         </button>
       ) : null}
 
-      {/* Draws nothing; see the prefetch above. */}
-      {prefetch && !started ? <ScenePrefetch /> : null}
+      {/* Draw nothing; see the prefetch above. */}
+      {started ? null : (
+        <>
+          {prefetchStep === 1 ? <PrefetchThree then={nextPrefetchStep} /> : null}
+          {prefetchStep === 2 ? <PrefetchFiber then={nextPrefetchStep} /> : null}
+          {prefetchStep === 3 ? <PrefetchRapier then={nextPrefetchStep} /> : null}
+          {prefetchStep >= 4 ? <ScenePrefetch /> : null}
+        </>
+      )}
     </div>
   );
 }
@@ -656,7 +817,8 @@ function StartCard({
           <p className="mt-1 text-center text-xs leading-relaxed text-lime/80">
             {chosen.character}
           </p>
-          <p className="mt-2 text-center font-mono text-[0.55rem] uppercase tracking-[0.16em] text-muted-foreground/70">
+          {/* The full muted grey: at 70% this small line measured 3.7:1 on the card, under the 4.5:1 text needs. */}
+          <p className="mt-2 text-center font-mono text-[0.55rem] uppercase tracking-[0.16em] text-muted-foreground">
             {t.startCard.eachDiffers}
           </p>
         </fieldset>
