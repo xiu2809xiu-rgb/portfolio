@@ -9,11 +9,24 @@ import { ProjectGallery } from '@/components/work/ProjectGallery';
 import { ScrollStory } from '@/components/work/ScrollStory';
 import { projectsContent } from '@/content/localized/projects';
 import { projects as everyProject, featureIcons } from '@/content/projects';
-import { localizePath, ogLocale } from '@/i18n/config';
+import { localizePath, ogLocale, type Locale } from '@/i18n/config';
 import { workDict } from '@/i18n/dictionaries/work';
 import { getLocale, localizedAlternates, notFoundMetadata } from '@/i18n/server';
 import { absoluteUrl } from '@/lib/site';
 import { nameGap, projectName } from '@/lib/project-name';
+import { cn } from '@/lib/utils';
+
+/*
+  The title's smallest size is lower in Tamil, whose project names are made of
+  the longest words on the site. இணையமின்றியும் is 399px wide at 2.25rem, so on
+  a 360px phone three titles ran off the screen, CertAIn's by 59px, and on a
+  320px one five of the six did. Down to 1.5rem the title follows the screen's
+  width instead: 25px on a 360px phone, where that word is 279px. From about
+  515px wide it is the same size as in the other languages.
+*/
+const TITLE_SIZE: Partial<Record<Locale, string>> = {
+  ta: 'text-[clamp(1.5rem,7vw,4.5rem)]',
+};
 
 /*
   Every slug is known at build time, so each page is prerendered. An unknown
@@ -107,7 +120,12 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
             </span>
           </div>
 
-          <h1 className="mt-4 font-heading text-[clamp(2.25rem,7vw,4.5rem)] font-extrabold leading-[1.02] tracking-[-0.03em]">
+          <h1
+            className={cn(
+              'mt-4 font-heading font-extrabold leading-[1.02] tracking-[-0.03em]',
+              TITLE_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.5rem)]',
+            )}
+          >
             {project.title}
             {nameGap(project.title, project.titleAccent)}
             <span className="text-lime">{project.titleAccent}</span>

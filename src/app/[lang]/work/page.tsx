@@ -4,10 +4,28 @@ import { Link } from '@/i18n/Link';
 import { ArrowUpRight, Trophy } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { projectsContent } from '@/content/localized/projects';
+import type { Locale } from '@/i18n/config';
 import { workDict } from '@/i18n/dictionaries/work';
 import { getLocale, pageMetadata } from '@/i18n/server';
 import { nameGap, projectName } from '@/lib/project-name';
 import { cn } from '@/lib/utils';
+
+/*
+  Tamil names its projects in the longest words on the site, so two settings
+  here are Tamil's alone.
+
+  · The heading's smallest size is 1.5rem rather than 2.25rem, and below about
+    515px it follows the screen's width. Its gradient phrase ran 19px off a
+    320px screen.
+  · A card's title is a size smaller on a phone. இணையமின்றியும் is 266px at
+    1.5rem, and beside the arrow a 360px phone leaves its title 236px.
+*/
+const HEADING_SIZE: Partial<Record<Locale, string>> = {
+  ta: 'text-[clamp(1.5rem,7vw,4.5rem)]',
+};
+const CARD_TITLE_SIZE: Partial<Record<Locale, string>> = {
+  ta: 'text-xl sm:text-3xl',
+};
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
@@ -25,7 +43,12 @@ export default async function WorkPage() {
     <div className="wrap pb-24 pt-32 md:pt-40">
       <header className="max-w-3xl">
         <p className="eyebrow">~/richie/work</p>
-        <h1 className="mt-4 font-heading text-[clamp(2.25rem,7vw,4.5rem)] font-extrabold leading-[1.02] tracking-[-0.03em]">
+        <h1
+          className={cn(
+            'mt-4 font-heading font-extrabold leading-[1.02] tracking-[-0.03em]',
+            HEADING_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.5rem)]',
+          )}
+        >
           {t.index.heading((words) => (
             <span className="text-gradient-lime">{words}</span>
           ))}
@@ -38,9 +61,14 @@ export default async function WorkPage() {
       <ul className="mt-16 space-y-6">
         {projects.map((project, index) => (
           <Reveal as="li" key={project.slug} delay={index * 0.08}>
+            {/*
+              One column stated outright below lg. Left implicit, it is as wide
+              as the longest word in the card, and in Tamil that made it wider
+              than the card itself, which cut the text off at the right edge.
+            */}
             <Link
               href={`/work/${project.slug}`}
-              className="group glass glass-hover grid overflow-hidden rounded-3xl lg:grid-cols-[1.1fr_1fr]"
+              className="group glass glass-hover grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-3xl lg:grid-cols-[1.1fr_1fr]"
             >
               <div
                 className={cn(
@@ -119,8 +147,14 @@ export default async function WorkPage() {
                   </span>
                 </div>
 
-                <h2 className="mt-3 flex items-start gap-2 font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">
-                  <span>
+                <h2
+                  className={cn(
+                    'mt-3 flex items-start gap-2 font-heading font-extrabold tracking-tight',
+                    CARD_TITLE_SIZE[locale] ?? 'text-2xl sm:text-3xl',
+                  )}
+                >
+                  {/* A word too long for the narrowest phones breaks rather than run out of the card. */}
+                  <span className="wrap-anywhere">
                     {project.title}
                     {nameGap(project.title, project.titleAccent)}
                     <span className="text-lime">{project.titleAccent}</span>
