@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent } from 'react';
-import Image from 'next/image';
+import Image, { getImageProps } from 'next/image';
 import { Link } from '@/i18n/Link';
 import { ArrowUpRight } from 'lucide-react';
 import {
@@ -59,6 +59,16 @@ export function WorkPortal() {
     bottom of the page is a battery cost with nothing on screen to justify it.
   */
   const inView = useInView(hostRef, { margin: '30% 0px 30% 0px' });
+
+  /*
+    The section sits several screens below the fold, and most visits never reach
+    it, so nothing of the reels loads until it is within a screen of the
+    viewport. Before that, the three posters and the start of three videos were
+    fetched on every visit to the home page. Once fetched they stay, so
+    scrolling away and back does not load them twice.
+  */
+  const nearby = useInView(hostRef, { once: true, margin: '100% 0px 100% 0px' });
+  const load = nearby || inView;
 
   const { scrollYProgress } = useScroll({
     target: hostRef,
@@ -191,7 +201,7 @@ export function WorkPortal() {
           <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project, index) => (
               <li key={project.slug}>
-                <ProjectCard project={project} index={index} playing={false} />
+                <ProjectCard project={project} index={index} load={load} playing={false} />
               </li>
             ))}
           </ul>
@@ -293,6 +303,7 @@ export function WorkPortal() {
                 <ProjectCard
                   project={project}
                   index={index}
+                  load={load}
                   playing={inView}
                   onFocus={revealCard}
                 />
@@ -416,20 +427,33 @@ function ProjectPreview({
   src,
   poster,
   alt,
+  load,
   playing,
 }: {
   src: string;
   poster?: string;
   alt: string;
+  /** Whether the section is near enough for the reel and its poster to load. */
+  load: boolean;
   playing: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
 
+  /*
+    A video's poster bypasses next/image, so it is asked for at the size the
+    card needs: the card is at most 30rem wide, and this returns the optimiser's
+    URL for twice that, about 1080px of WebP rather than the 1909px JPEG
+    capture, a fifth of the bytes or less.
+  */
+  const still = poster
+    ? getImageProps({ src: poster, alt: '', width: 480, height: 300 }).props.src
+    : undefined;
+
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    if (playing) {
+    if (playing && load) {
       /*
         A rejected play() is normal — a browser can refuse before any user
         gesture, and a muted video is usually but not always exempt. The poster
@@ -439,7 +463,7 @@ function ProjectPreview({
     } else {
       video.pause();
     }
-  }, [playing]);
+  }, [load, playing]);
 
   if (failed && poster) {
     return (
@@ -453,15 +477,20 @@ function ProjectPreview({
     );
   }
 
+  /*
+    No source and no poster until the section is near, and then no preloading
+    either: play() fetches what it needs, and a reel that never plays (reduced
+    motion shows the poster alone) never downloads.
+  */
   return (
     <video
       ref={ref}
-      src={src}
-      poster={poster}
+      src={load ? src : undefined}
+      poster={load ? still : undefined}
       muted
       loop
       playsInline
-      preload="metadata"
+      preload="none"
       aria-label={alt}
       onError={() => setFailed(true)}
       className="absolute inset-0 size-full object-cover object-top-left"
@@ -472,11 +501,13 @@ function ProjectPreview({
 function ProjectCard({
   project,
   index,
+  load,
   playing,
   onFocus,
 }: {
   project: Project;
   index: number;
+  load: boolean;
   playing: boolean;
   onFocus?: (event: FocusEvent<HTMLAnchorElement>) => void;
 }) {
@@ -503,6 +534,7 @@ function ProjectCard({
             src={project.preview}
             poster={shot?.src}
             alt={t.previewAlt(projectName(project))}
+            load={load}
             playing={playing}
           />
         ) : shot ? (
