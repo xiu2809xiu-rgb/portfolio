@@ -1,17 +1,13 @@
 import type { Metadata } from 'next';
 import { pitchDict } from '@/i18n/dictionaries/pitch';
-import { getLocale, localizedAlternates } from '@/i18n/server';
+import { getLocale, pageMetadata } from '@/i18n/server';
 import { PitchClient } from './PitchClient';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const t = pitchDict[locale].meta;
 
-  return {
-    title: t.title,
-    description: t.description,
-    alternates: localizedAlternates(locale, '/pitch'),
-  };
+  return pageMetadata(locale, '/pitch', t);
 }
 
 /**

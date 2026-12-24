@@ -19,6 +19,7 @@ import { sectionsDict } from '@/i18n/dictionaries/sections';
 import { useT } from '@/i18n/LocaleProvider';
 import { useStillness } from '@/lib/use-stillness';
 import { cn } from '@/lib/utils';
+import { projectName } from '@/lib/project-name';
 
 /**
  * Scroll-driven work reveal, in three phases inside one pinned viewport.
@@ -425,13 +426,13 @@ function ProjectCard({
           <ProjectPreview
             src={project.preview}
             poster={shot?.src}
-            alt={t.previewAlt(`${project.title} ${project.titleAccent}`)}
+            alt={t.previewAlt(projectName(project))}
             playing={playing}
           />
         ) : shot ? (
           <Image
             src={shot.src}
-            alt={`${project.title} ${project.titleAccent}`}
+            alt={projectName(project)}
             fill
             sizes="(max-width: 768px) 78vw, 30rem"
             className="object-cover object-top transition-transform duration-[1.2s] ease-out group-hover:scale-[1.05]"
@@ -477,7 +478,7 @@ function ProjectCard({
             {project.index ?? String(index + 1).padStart(2, '0')}
           </span>
           <span className="truncate text-foreground/85">
-            {project.title} {project.titleAccent}
+            {projectName(project)}
           </span>
         </p>
         {/*

@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og';
 import { getProject, projects } from '@/content/projects';
 import { OG_SIZE, OgCard } from '@/lib/og';
+import { projectName } from '@/lib/project-name';
 
 export const runtime = 'nodejs';
 export const size = OG_SIZE;
@@ -27,7 +28,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
     (
       <OgCard
         eyebrow={detail ? `Case study · ${detail}` : 'Case study'}
-        title={`${project.title} ${project.titleAccent}`}
+        title={projectName(project)}
         description={project.summary}
         meta={project.stack.slice(0, 4).join('  ·  ')}
       />

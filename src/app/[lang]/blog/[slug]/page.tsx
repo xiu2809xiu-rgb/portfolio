@@ -8,7 +8,7 @@ import { htmlLang, localizePath, ogLocale } from '@/i18n/config';
 import { blogDict } from '@/i18n/dictionaries/blog';
 import { commonDict } from '@/i18n/dictionaries/common';
 import { getLocale, localizedAlternates, notFoundMetadata } from '@/i18n/server';
-import { formatPostDate, getPost, getPosts } from '@/lib/blog';
+import { formatPostDate, getPost, getPostLocales, getPosts } from '@/lib/blog';
 import { absoluteUrl } from '@/lib/site';
 
 /*
@@ -37,9 +37,10 @@ export async function generateMetadata({
   const path = `/blog/${post.slug}`;
   /*
     A post that has not been translated yet is the English article at a second
-    address. Its canonical is the English URL, and it claims no Chinese
-    alternate — announcing the English text as the Chinese version would tell
-    search engines there is a translation when there is not.
+    address. Its canonical is the English URL, and it claims no alternate in the
+    page's language — announcing the English text as, say, the Malay version
+    would tell search engines there is a translation when there is not. For the
+    same reason a translated post names only the languages it exists in.
   */
   const translated = post.language === locale;
 
@@ -47,7 +48,7 @@ export async function generateMetadata({
     title: post.title,
     description: post.description,
     alternates: translated
-      ? localizedAlternates(locale, path)
+      ? localizedAlternates(locale, path, await getPostLocales(post.slug))
       : { canonical: localizePath(post.language, path) },
     openGraph: {
       type: 'article',

@@ -5,17 +5,14 @@ import { ArrowUpRight } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { projectsContent } from '@/content/localized/projects';
 import { workDict } from '@/i18n/dictionaries/work';
-import { getLocale, localizedAlternates } from '@/i18n/server';
+import { getLocale, pageMetadata } from '@/i18n/server';
+import { nameGap, projectName } from '@/lib/project-name';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const t = workDict[locale].meta;
 
-  return {
-    title: t.title,
-    description: t.description,
-    alternates: localizedAlternates(locale, '/work'),
-  };
+  return pageMetadata(locale, '/work', t);
 }
 
 export default async function WorkPage() {
@@ -49,7 +46,7 @@ export default async function WorkPage() {
                   <>
                     <Image
                       src={project.screenshots[0].src}
-                      alt={`${project.title} ${project.titleAccent}`}
+                      alt={projectName(project)}
                       fill
                       sizes="(max-width: 1024px) 100vw, 55vw"
                       className="object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.04]"
@@ -89,7 +86,9 @@ export default async function WorkPage() {
 
                 <h2 className="mt-3 flex items-start gap-2 font-heading text-2xl font-extrabold tracking-tight sm:text-3xl">
                   <span>
-                    {project.title} <span className="text-lime">{project.titleAccent}</span>
+                    {project.title}
+                    {nameGap(project.title, project.titleAccent)}
+                    <span className="text-lime">{project.titleAccent}</span>
                   </span>
                   <ArrowUpRight className="mt-1.5 size-5 shrink-0 text-muted-foreground transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-lime" />
                 </h2>

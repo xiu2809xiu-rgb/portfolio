@@ -63,7 +63,7 @@ const zh: typeof en = {
     empty: '还没有文章，过段时间再来看看。',
   },
 
-  readingTime: (minutes) => `${minutes} 分钟阅读`,
+  readingTime: (minutes) => `阅读约 ${minutes} 分钟`,
   draft: '草稿',
 
   untranslated: {

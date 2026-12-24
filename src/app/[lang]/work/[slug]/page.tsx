@@ -12,6 +12,7 @@ import { localizePath, ogLocale } from '@/i18n/config';
 import { workDict } from '@/i18n/dictionaries/work';
 import { getLocale, localizedAlternates, notFoundMetadata } from '@/i18n/server';
 import { absoluteUrl } from '@/lib/site';
+import { nameGap, projectName } from '@/lib/project-name';
 
 /*
   Every slug is known at build time, so each page is prerendered. An unknown
@@ -35,7 +36,7 @@ export async function generateMetadata({
   const project = projectsContent[locale].getProject(slug);
   if (!project) return notFoundMetadata(locale);
 
-  const title = `${project.title} ${project.titleAccent}`;
+  const title = projectName(project);
   const path = `/work/${project.slug}`;
 
   return {
@@ -105,7 +106,9 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
           </div>
 
           <h1 className="mt-4 font-heading text-[clamp(2.25rem,7vw,4.5rem)] font-extrabold leading-[1.02] tracking-[-0.03em]">
-            {project.title} <span className="text-lime">{project.titleAccent}</span>
+            {project.title}
+            {nameGap(project.title, project.titleAccent)}
+            <span className="text-lime">{project.titleAccent}</span>
           </h1>
 
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
@@ -256,7 +259,7 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
               <div className="aspect-video overflow-hidden rounded-2xl border border-hairline bg-black">
                 <iframe
                   src={project.video}
-                  title={t.caseStudy.demoTitle(`${project.title} ${project.titleAccent}`)}
+                  title={t.caseStudy.demoTitle(projectName(project))}
                   allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                   loading="lazy"
@@ -315,7 +318,7 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
               href={`/work/${otherProject.slug}`}
               className="group ml-auto inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-muted-foreground transition-colors hover:text-foreground"
             >
-              {t.caseStudy.next(`${otherProject.title} ${otherProject.titleAccent}`)}
+              {t.caseStudy.next(projectName(otherProject))}
               <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           ) : null}

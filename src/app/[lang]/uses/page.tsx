@@ -2,17 +2,13 @@ import type { Metadata } from 'next';
 import { Reveal } from '@/components/common/Reveal';
 import { usesContent } from '@/content/localized/uses';
 import { usesDict } from '@/i18n/dictionaries/uses';
-import { getLocale, localizedAlternates } from '@/i18n/server';
+import { getLocale, pageMetadata } from '@/i18n/server';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const t = usesDict[locale].meta;
 
-  return {
-    title: t.title,
-    description: t.description,
-    alternates: localizedAlternates(locale, '/uses'),
-  };
+  return pageMetadata(locale, '/uses', t);
 }
 
 export default async function UsesPage() {

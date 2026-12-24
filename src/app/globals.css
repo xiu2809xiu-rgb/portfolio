@@ -933,6 +933,21 @@
   letter-spacing: 0;
 }
 
+/* Emphasis without italics. Chinese marks it the way its own typography does,
+   with 着重号 — a dot under each character — and Tamil with weight. Left to the
+   browser, `em` in either does nothing at all: there is no italic to switch to
+   and a slanted one is never synthesised (see the typography blocks above). */
+:lang(zh-Hans) em {
+  font-style: normal;
+  text-emphasis: filled dot;
+  text-emphasis-position: under right;
+}
+
+:lang(ta) em {
+  font-style: normal;
+  font-weight: 600;
+}
+
 /* The same for leading: `leading-none` and hand-set values under 1.2 would let
    Tamil vowel signs from one line touch the next (see "Tamil typography"). */
 :lang(ta) .leading-none,

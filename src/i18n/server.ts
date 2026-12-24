@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { lang } from 'next/root-params';
 import type { Metadata } from 'next';
-import { defaultLocale, htmlLang, isLocale, locales, localizePath, type Locale } from './config';
+import { getSiteConfig } from '@/lib/site';
+import { defaultLocale, htmlLang, isLocale, locales, localizePath, ogLocale, type Locale } from './config';
 import { commonDict } from './dictionaries/common';
 
 /**
@@ -63,13 +64,60 @@ export function notFoundMetadata(locale: Locale): Metadata {
  * canonical for itself and names every language, itself included, as an
  * alternate; `x-default` points at English, which is what a reader with no
  * matching preference should get.
+ *
+ * `available` narrows that to the languages the page is really written in —
+ * a blog post without a Malay translation has no Malay version to announce.
  */
-export function localizedAlternates(locale: Locale, path: string): NonNullable<Metadata['alternates']> {
+export function localizedAlternates(
+  locale: Locale,
+  path: string,
+  available: readonly Locale[] = locales,
+): NonNullable<Metadata['alternates']> {
   return {
     canonical: localizePath(locale, path),
     languages: {
-      ...Object.fromEntries(locales.map((each) => [htmlLang[each], localizePath(each, path)])),
+      ...Object.fromEntries(available.map((each) => [htmlLang[each], localizePath(each, path)])),
       'x-default': localizePath(defaultLocale, path),
+    },
+  };
+}
+
+/**
+ * The head of a top-level page: its title and description, its address in
+ * every language, and a share card that says the same.
+ *
+ * The share card is the part that is easy to forget. A page that sets no
+ * `openGraph` inherits the layout's whole object, so /work shared on a chat
+ * app arrived as the home page: the home page's title, description and URL.
+ * The image is named here as well, because the generated card is a file in the
+ * `[lang]` segment and a file only applies to its own segment. Twitter's tags
+ * are left to Next, which fills each from this card (see the layout).
+ */
+export function pageMetadata(
+  locale: Locale,
+  path: string,
+  { title, description }: { title: string; description: string },
+): Metadata {
+  const site = getSiteConfig(locale);
+  return {
+    title,
+    description,
+    alternates: localizedAlternates(locale, path),
+    openGraph: {
+      type: 'website',
+      title,
+      description,
+      url: localizePath(locale, path),
+      siteName: site.shortName,
+      locale: ogLocale[locale],
+      images: [
+        {
+          url: localizePath(locale, '/opengraph-image'),
+          width: 1200,
+          height: 630,
+          alt: site.name,
+        },
+      ],
     },
   };
 }

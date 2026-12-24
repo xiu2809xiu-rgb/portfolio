@@ -174,7 +174,7 @@ const zh: typeof en = {
       blurb: '软阴影，阴影分辨率减半。默认就是这一档。',
     },
     safe: {
-      name: '稳妥',
+      name: '流畅',
       blurb: '不做后期处理，只用硬阴影。适合笔记本和老显卡。',
     },
   },
@@ -216,7 +216,7 @@ const zh: typeof en = {
     /* The form Chinese readers know the unit by, and what the cockpit dial says. */
     speedUnit: 'km/h',
     dayLength: (minutes) => `${minutes} 分钟一昼夜`,
-    timeOfDay: '一天中的时刻',
+    timeOfDay: '昼夜时间',
     clockHolding: '时间定格',
     clockRunning: '时间流动',
     open: '按 E 打开',

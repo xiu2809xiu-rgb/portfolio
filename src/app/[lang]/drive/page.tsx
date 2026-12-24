@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { driveDict } from '@/i18n/dictionaries/drive';
-import { getLocale, localizedAlternates } from '@/i18n/server';
+import { getLocale, pageMetadata } from '@/i18n/server';
 import { DriveClient } from './DriveClient';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -8,9 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = driveDict[locale].meta;
 
   return {
-    title: t.title,
-    description: t.description,
-    alternates: localizedAlternates(locale, '/drive'),
+    ...pageMetadata(locale, '/drive', t),
     /*
       Not indexable while the vehicle physics is unfinished. The route works and is
       linked from nowhere, but a search engine finding a half-built toy on a

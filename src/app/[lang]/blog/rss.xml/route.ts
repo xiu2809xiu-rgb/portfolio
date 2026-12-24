@@ -1,4 +1,5 @@
 import { isLocale, locales, localizePath } from '@/i18n/config';
+import { blogDict } from '@/i18n/dictionaries/blog';
 import { getPosts } from '@/lib/blog';
 import { absoluteUrl, getSiteConfig } from '@/lib/site';
 
@@ -62,7 +63,7 @@ export async function GET(_request: Request, { params }: RouteContext<'/[lang]/b
   <channel>
     <title>${escapeXml(site.rssTitle)}</title>
     <link>${url('/blog')}</link>
-    <description>${escapeXml(site.description)}</description>
+    <description>${escapeXml(blogDict[lang].meta.description)}</description>
     <language>${feedLanguage[lang]}</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     <atom:link href="${url('/blog/rss.xml')}" rel="self" type="application/rss+xml"/>

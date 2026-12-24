@@ -1,7 +1,7 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
-import { calendarDate, defaultLocale, type Locale } from '@/i18n/config';
+import { calendarDate, defaultLocale, locales, type Locale } from '@/i18n/config';
 
 export interface PostFrontmatter {
   title: string;
@@ -151,6 +151,31 @@ export async function getPost(slug: string, locale: Locale = defaultLocale): Pro
   } catch {
     return null;
   }
+}
+
+/**
+ * The languages a post is actually written in: English, plus every language
+ * with a translation file. Hreflang and the sitemap name only these — a
+ * language that would serve the English original at a second address is not a
+ * version of the post.
+ */
+export async function getPostLocales(slug: string): Promise<Locale[]> {
+  if (!/^[a-z0-9-]+$/i.test(slug)) return [];
+  const found = await Promise.all(
+    locales.map(async (locale) => {
+      const file =
+        locale === defaultLocale
+          ? path.join(POSTS_DIR, `${slug}.mdx`)
+          : path.join(POSTS_DIR, locale, `${slug}.mdx`);
+      try {
+        await access(file);
+        return locale;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return found.filter((locale): locale is Locale => locale !== null);
 }
 
 export async function getAllTags(locale: Locale = defaultLocale): Promise<string[]> {

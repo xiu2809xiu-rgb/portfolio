@@ -4,18 +4,14 @@ import { ArrowUpRight, Clock } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { htmlLang } from '@/i18n/config';
 import { blogDict } from '@/i18n/dictionaries/blog';
-import { getLocale, localizedAlternates } from '@/i18n/server';
+import { getLocale, pageMetadata } from '@/i18n/server';
 import { formatPostDate, getPosts } from '@/lib/blog';
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
   const t = blogDict[locale].meta;
 
-  return {
-    title: t.title,
-    description: t.description,
-    alternates: localizedAlternates(locale, '/blog'),
-  };
+  return pageMetadata(locale, '/blog', t);
 }
 
 export default async function BlogPage() {

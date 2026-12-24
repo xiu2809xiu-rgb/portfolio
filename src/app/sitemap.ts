@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { projects } from '@/content/projects';
-import { defaultLocale, htmlLang, locales, localizePath } from '@/i18n/config';
-import { getPosts } from '@/lib/blog';
+import { defaultLocale, htmlLang, locales, localizePath, type Locale } from '@/i18n/config';
+import { getPostLocales, getPosts } from '@/lib/blog';
 import { absoluteUrl } from '@/lib/site';
 
 type Entry = Omit<MetadataRoute.Sitemap[number], 'url' | 'alternates'>;
@@ -11,19 +11,23 @@ type Entry = Omit<MetadataRoute.Sitemap[number], 'url' | 'alternates'>;
  *
  * Search engines treat hreflang as a claim that has to be confirmed from both
  * sides: the English page must point at the Chinese one and the Chinese one
- * back, and each must also list itself. So every entry carries the full set
- * rather than only "the other one". `x-default` is English — what a reader with
- * neither preference should be sent to.
+ * back (and so on for every pair), and each must also list itself. So every
+ * entry carries the full set rather than only "the others". `x-default` is
+ * English — what a reader with no matching preference should be sent to.
  */
-function localized(path: string, entry: Entry): MetadataRoute.Sitemap {
+function localized(
+  path: string,
+  entry: Entry,
+  available: readonly Locale[] = locales,
+): MetadataRoute.Sitemap {
   const languages = {
     ...Object.fromEntries(
-      locales.map((locale) => [htmlLang[locale], absoluteUrl(localizePath(locale, path))]),
+      available.map((locale) => [htmlLang[locale], absoluteUrl(localizePath(locale, path))]),
     ),
     'x-default': absoluteUrl(localizePath(defaultLocale, path)),
   };
 
-  return locales.map((locale) => ({
+  return available.map((locale) => ({
     url: absoluteUrl(localizePath(locale, path)),
     ...entry,
     alternates: { languages },
@@ -34,7 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
 
   /*
-    Slugs and dates are the same in both languages, so the English lists are
+    Slugs and dates are the same in every language, so the English lists are
     enough to enumerate every URL. The owner-only booking approval pages are
     deliberately absent, and so are the two detours (/drive and /pitch).
   */
@@ -53,12 +57,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.7,
       }),
     ),
-    ...posts.flatMap((post) =>
-      localized(`/blog/${post.slug}`, {
-        lastModified: new Date(post.date),
-        changeFrequency: 'yearly',
-        priority: 0.6,
-      }),
-    ),
+    ...(
+      await Promise.all(
+        posts.map(async (post) =>
+          localized(
+            `/blog/${post.slug}`,
+            { lastModified: new Date(post.date), changeFrequency: 'yearly', priority: 0.6 },
+            /* Only the languages the post is written in; see getPostLocales. */
+            await getPostLocales(post.slug),
+          ),
+        ),
+      )
+    ).flat(),
   ];
 }

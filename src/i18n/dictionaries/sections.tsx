@@ -206,7 +206,7 @@ const zh: typeof en = {
     team: {
       name: 'Stay Grounded 队',
       cost: '赛题 1',
-      body: '题目：课堂回顾自动生成器。',
+      body: '赛题 1：课堂回顾自动生成器。',
     },
     serial: '闪卡 · 001/001',
     credit: (name) => `插画：${name}`,

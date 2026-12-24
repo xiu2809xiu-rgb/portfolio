@@ -20,6 +20,7 @@ import { LocaleProvider } from '@/i18n/LocaleProvider';
 import { getPosts } from '@/lib/blog';
 import { getSiteConfig, siteUrl } from '@/lib/site';
 import '../globals.css';
+import { projectName } from '@/lib/project-name';
 
 /* Self-hosted by next/font — no render-blocking request to Google at runtime. */
 const outfit = Outfit({
@@ -83,12 +84,13 @@ export async function generateMetadata({ params }: LayoutProps<'/[lang]'>): Prom
       description: site.description,
       images: [{ url: shareImage, width: 1200, height: 630, alt: site.name }],
     },
-    twitter: {
-      card: 'summary_large_image',
-      title: site.name,
-      description: site.description,
-      images: [shareImage],
-    },
+    /*
+      The card type only. Next fills Twitter's title, description and image from
+      the page's own Open Graph tags whenever these are left out — and only then:
+      spelled out here, they were inherited by every page, and a case study
+      shared on X arrived titled as the home page.
+    */
+    twitter: { card: 'summary_large_image' },
     robots: {
       index: true,
       follow: true,
@@ -210,7 +212,7 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
           commandPalette={
             <CommandPalette
               projects={projects.map((project) => {
-                const title = `${project.title} ${project.titleAccent}`;
+                const title = projectName(project);
                 return {
                   slug: project.slug,
                   title,
@@ -218,7 +220,7 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
                   keywords: distinct(
                     title,
                     twinsOf(otherProjects, project.slug).flatMap((twin) => [
-                      `${twin.title} ${twin.titleAccent}`,
+                      projectName(twin),
                       twin.term ?? twin.role,
                     ]),
                   ),
