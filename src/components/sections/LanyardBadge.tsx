@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { homeDict } from '@/i18n/dictionaries/home';
 import { useT } from '@/i18n/LocaleProvider';
 import { cn } from '@/lib/utils';
+import { hasWebGL } from './webgl';
 
 /**
  * Rapier ships a WebAssembly physics engine, so this is the heaviest component on
@@ -23,7 +24,9 @@ const BACK = '/img/lanyard/badge-back.png';
  * Only rendered for fine-pointer devices that have not asked for reduced motion.
  * On touch, dragging a physics object competes with scrolling — and the WASM
  * download is a real cost on mobile data — so those visitors get the same badge
- * as a still image instead. Same content either way, no dead space.
+ * as a still image instead. Same content either way, no dead space. A browser
+ * without WebGL gets the still image too: the canvas could draw nothing, and
+ * left the column empty beside the heading.
  */
 export function LanyardBadge({ className }: { className?: string }) {
   const t = useT(homeDict).badge;
@@ -36,7 +39,9 @@ export function LanyardBadge({ className }: { className?: string }) {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const wide = window.matchMedia('(min-width: 768px)');
 
-    const sync = () => setInteractive(pointer.matches && wide.matches && !motion.matches);
+    /* WebGL is asked about last: the other answers cost nothing, and a context does. */
+    const sync = () =>
+      setInteractive(pointer.matches && wide.matches && !motion.matches && hasWebGL());
     sync();
 
     for (const query of [pointer, motion, wide]) query.addEventListener('change', sync);
