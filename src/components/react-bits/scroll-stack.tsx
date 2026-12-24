@@ -36,7 +36,11 @@ export interface ScrollStackProps {
   children?: ReactNode;
   /** Which stacking animation to run */
   variant?: ScrollStackVariant;
-  /** Viewport heights of scrolling assigned to each card */
+  /**
+   * Viewport heights of scrolling assigned to each card. A
+   * `--scroll-stack-length` custom property on the stack overrides it, for a
+   * length that changes with the breakpoint.
+   */
   scrollLength?: number;
   /** Pixels a covered card slides up so its edge peeks out */
   peek?: number;
@@ -485,8 +489,13 @@ export const ScrollStack = ({
     };
   }, [measure, paint, smooth, calm, fits]);
 
+  /*
+    The runway is left to CSS, so a page can vary the scroll per card by
+    breakpoint and the server still renders the right height for every screen.
+    measure() works from the height that results.
+  */
   const reach = Math.max(0.2, scrollLength);
-  const runway = 100 + Math.max(0, count - 1) * reach * 100;
+  const runway = `calc(100vh + ${Math.max(0, count - 1)} * var(--scroll-stack-length, ${reach}) * 100vh)`;
   const width = `${Math.max(200, cardWidth)}px`;
 
   const face = (card: ReactNode | ScrollStackItem, index: number) =>
@@ -534,7 +543,7 @@ export const ScrollStack = ({
       ref={rootRef}
       aria-label={ariaLabel}
       className={cn("relative w-full", className)}
-      style={{ height: `${runway}vh` }}
+      style={{ height: runway }}
     >
       {probe}
       <div

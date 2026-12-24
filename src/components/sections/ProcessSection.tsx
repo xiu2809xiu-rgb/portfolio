@@ -32,7 +32,14 @@ export function ProcessSection() {
 
       <ScrollStack
         variant="stack"
+        /*
+          Three quarters of a screen of scrolling per step from md up, half a
+          screen on a phone. Three quarters made the five steps 4.3 screens
+          long there, the longest stretch of a 23-screen page, and a swipe on
+          a phone travels further than a wheel notch does.
+        */
         scrollLength={0.75}
+        className="[--scroll-stack-length:0.5] md:[--scroll-stack-length:0.75]"
         peek={26}
         scaleStep={0.045}
         blur={2}
