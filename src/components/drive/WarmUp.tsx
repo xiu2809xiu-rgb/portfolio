@@ -66,7 +66,8 @@ const FIRST_LIMIT_MS = 8000;
  * more: the sun's shadow pass is compiled with the world's (shadowsOf), and
  * the two shaders three blurs a soft shadow with compile in the first frame
  * with the sun's shadow, which in a drive started by day is the very first,
- * while the world is still held back.
+ * or for a scene built after dark, here before the world's compile
+ * (drawFirstShadow), in either case while the world is still held back.
  */
 export function HoldUntilCompiled({
   world,
@@ -133,7 +134,13 @@ export function HoldUntilCompiled({
     /* Shown for the compile itself, so that the lights inside it count. */
     const hidden = !group.visible;
     group.visible = true;
-    const lights = setOf(lightsOf(scene));
+    const { night, suns } = lightsOf(scene);
+    const lights = setOf({ night, suns });
+    try {
+      drawFirstShadow(gl, suns);
+    } catch {
+      /* Left to the first frame with the sun's shadow, as it always was. */
+    }
     try {
       const meshes = [...meshesUnder(scene), ...shadowsOf(scene, gl.shadowMap.type)];
       state.compiling = whenReady(compileNow(gl, scene, camera, meshes, onScreen), FIRST_LIMIT_MS);
@@ -154,6 +161,48 @@ export function HoldUntilCompiled({
   /* eslint-enable react-hooks/immutability */
 
   return null;
+}
+
+/**
+ * Has three draw a shadow pass once, on an empty scene of its own, if it has
+ * not drawn the sun's yet, so that what three does the first time it draws
+ * one is done here, under the loading screen, and not at dawn.
+ *
+ * The first time three draws a shadow pass of a kind other than the one it
+ * starts with, as the soft shadows of the tiers with VSM are, it marks every
+ * material in the scene for a new shader, and it compiles the two shaders
+ * that blur the shadow, waiting on the driver (three 0.185's
+ * WebGLShadowMap). A drive started by day does both in its first frame,
+ * while the world is held back. A scene built after dark, as one rebuilt
+ * after its context was lost in the evening, did both in the first frame
+ * with the sun's shadow, at dawn: there every unlit material compiled a
+ * shader for the morning's lights, as the warm-up compiles only the lit ones
+ * for lights other than the frames', and the blur's two compiled besides.
+ * Drawn on a scene of its own, the pass marks none of the world's materials,
+ * and its blur's shaders are the ones the sun's shadow then draws with:
+ * three keeps one pair, compiled once, while the blur takes as many samples,
+ * and the stand-in's shadow takes as many as the sun's.
+ */
+function drawFirstShadow(gl: THREE.WebGLRenderer, suns: readonly THREE.DirectionalLight[]) {
+  if (!gl.shadowMap.enabled || gl.shadowMap.type !== THREE.VSMShadowMap) return;
+  if (suns.length === 0 || suns.some((sun) => sun.shadow.map !== null)) return;
+  const light = new THREE.DirectionalLight();
+  light.castShadow = true;
+  light.shadow.mapSize.set(16, 16);
+  light.shadow.blurSamples = suns[0].shadow.blurSamples;
+  const nothing = new THREE.Scene();
+  nothing.add(light);
+  /* Drawn into a target of its own, so that nothing of it reaches the screen. */
+  const into = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const previous = gl.getRenderTarget();
+  try {
+    gl.setRenderTarget(into);
+    gl.render(nothing, new THREE.OrthographicCamera());
+  } finally {
+    gl.setRenderTarget(previous);
+    light.shadow.dispose();
+    into.dispose();
+  }
 }
 
 /**
