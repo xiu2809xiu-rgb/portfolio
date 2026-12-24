@@ -83,7 +83,37 @@ const ScenePrefetch = dynamic(
   { ssr: false },
 );
 
+/*
+  …and before it, the three libraries the scene is built on, one at a time.
+  Loaded together, all of the scene's code was run in a single task as its
+  last file arrived: 0.4 s on a slow phone, during which a tap on the start
+  card did nothing. Each step runs one library and yields before the next, so
+  the work is the same but no part of it holds the page for long; the scene's
+  own import then finds them already run. Through next/dynamic like the rest,
+  so they stay out of the server's build, and a step that fails only moves on.
+*/
+const PrefetchThree = dynamic(() => import('three').then(() => Loaded, () => Loaded), { ssr: false });
+const PrefetchFiber = dynamic(() => import('@react-three/fiber').then(() => Loaded, () => Loaded), {
+  ssr: false,
+});
+const PrefetchRapier = dynamic(() => import('@react-three/rapier').then(() => Loaded, () => Loaded), {
+  ssr: false,
+});
+
 function Nothing() {
+  return null;
+}
+
+/** Draws nothing; once loaded, waits for a quiet moment and moves the prefetch on. */
+function Loaded({ then }: { then: () => void }) {
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(then, { timeout: 500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(then, 50);
+    return () => window.clearTimeout(id);
+  }, [then]);
   return null;
 }
 
@@ -494,26 +524,27 @@ export function DriveClient() {
     to build it. The scene no longer comes with the card, and without this
     Start would first have to download over a megabyte: Rapier, three, React
     Three Fiber. It waits for an idle moment, so it never competes with the
-    card becoming usable, and then mounts ScenePrefetch, which loads exactly
-    the files Start will.
+    card becoming usable, then runs three, React Three Fiber and Rapier one at
+    a time, and then mounts ScenePrefetch, which loads exactly the files Start
+    will.
 
     Not for reduced-motion visitors, who only see the notice, nor when the
     browser asks to save data. Pages that prefetch this route from the header
     never run it: it starts only once this page is open.
   */
-  const [prefetch, setPrefetch] = useState(false);
+  const [prefetchStep, setPrefetchStep] = useState(0);
+  const nextPrefetchStep = useCallback(() => setPrefetchStep((step) => step + 1), []);
   useEffect(() => {
-    if (reduced || started || prefetch) return;
+    if (reduced || started || prefetchStep > 0) return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (connection?.saveData) return;
-    const warm = () => setPrefetch(true);
     if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(warm, { timeout: 2000 });
+      const id = window.requestIdleCallback(nextPrefetchStep, { timeout: 2000 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(warm, 1000);
+    const id = window.setTimeout(nextPrefetchStep, 1000);
     return () => window.clearTimeout(id);
-  }, [reduced, started, prefetch]);
+  }, [reduced, started, prefetchStep, nextPrefetchStep]);
 
   if (reduced) return <ReducedMotionNotice />;
 
@@ -649,8 +680,15 @@ export function DriveClient() {
         </button>
       ) : null}
 
-      {/* Draws nothing; see the prefetch above. */}
-      {prefetch && !started ? <ScenePrefetch /> : null}
+      {/* Draw nothing; see the prefetch above. */}
+      {started ? null : (
+        <>
+          {prefetchStep === 1 ? <PrefetchThree then={nextPrefetchStep} /> : null}
+          {prefetchStep === 2 ? <PrefetchFiber then={nextPrefetchStep} /> : null}
+          {prefetchStep === 3 ? <PrefetchRapier then={nextPrefetchStep} /> : null}
+          {prefetchStep >= 4 ? <ScenePrefetch /> : null}
+        </>
+      )}
     </div>
   );
 }
