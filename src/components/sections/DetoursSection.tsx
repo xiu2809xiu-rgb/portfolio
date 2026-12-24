@@ -82,7 +82,7 @@ export async function DetoursSection() {
                 <p className="mt-3 flex-1 text-sm leading-relaxed text-muted-foreground">
                   {detour.body}
                 </p>
-                <p className="mt-5 font-mono text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/70">
+                <p className="mt-5 font-mono text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground">
                   {detour.meta}
                 </p>
               </Link>

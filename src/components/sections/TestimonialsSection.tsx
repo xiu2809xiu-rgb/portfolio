@@ -28,7 +28,7 @@ export async function TestimonialsSection() {
                 {/* Someone else's words, read in a language they did not write
                     them in, should say so. Empty — and absent — in English. */}
                 {t.translationNote ? (
-                  <p className="mt-3 font-mono text-[0.6rem] text-muted-foreground/70">
+                  <p className="mt-3 font-mono text-[0.6rem] text-muted-foreground">
                     {t.translationNote}
                   </p>
                 ) : null}

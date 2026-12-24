@@ -49,7 +49,7 @@ export async function AchievementsSection() {
               <Reveal as="li" key={achievement.title} delay={index * 0.06}>
                 <article className="group border-t border-hairline py-5 transition-colors hover:border-lime/40">
                   <div className="flex items-baseline gap-4">
-                    <span className="font-mono text-[0.65rem] tabular-nums text-muted-foreground/60">
+                    <span className="font-mono text-[0.65rem] tabular-nums text-muted-foreground">
                       {String(index + 2).padStart(2, '0')}
                     </span>
                     <div className="min-w-0 flex-1">
