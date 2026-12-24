@@ -289,6 +289,27 @@ export function DriveClient() {
   }, [started]);
 
   /*
+    Nothing behind the drive can take focus while it is on the page. It covers
+    the whole page, the site's header and footer included, but to the keyboard
+    they were still there: from the start card, the first six presses of Tab
+    went to links under it, and once driving, Tab went on from the time slider
+    to the footer's, with the focus nowhere to be seen. Everything in the body
+    but the drive is made inert while it is here, and given back as it goes.
+    What was inert already is left as it was.
+  */
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const behind = Array.from(document.body.children).filter(
+      (child) => !child.contains(host) && !child.hasAttribute('inert'),
+    );
+    for (const element of behind) element.setAttribute('inert', '');
+    return () => {
+      for (const element of behind) element.removeAttribute('inert');
+    };
+  }, [reduced]);
+
+  /*
     An AudioContext created outside a user gesture starts suspended, so it is
     built here — in the handler for a button that says "Start engine", which is
     about as clear a piece of consent as this could ask for. Sound is on by
@@ -424,6 +445,8 @@ export function DriveClient() {
   return (
     <div
       ref={hostRef}
+      /* Marks a surface that takes the whole screen, for the site's own styles to make way for. */
+      data-immersive
       /*
         Above the site header (z-50) and the footer, which follows <main> in the
         DOM and would otherwise paint over a canvas that has no stacking context
