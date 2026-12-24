@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,6 +23,10 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
   const t = useT(workDict).gallery;
   const [active, setActive] = useState(0);
   const [lightbox, setLightbox] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+  /** Where a one-finger touch on the lightbox began, to tell a swipe from a tap. */
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const current = screenshots[active];
 
@@ -49,6 +53,18 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
     };
   }, [lightbox, step]);
 
+  /*
+    Focus goes into the dialog when it opens and back to the screenshot when it
+    closes, so a keyboard or screen-reader user is not left on a page that is
+    covered, and lands where they were afterwards.
+  */
+  useEffect(() => {
+    if (!lightbox) return;
+    closer.current?.focus({ preventScroll: true });
+    const back = opener.current;
+    return () => back?.focus({ preventScroll: true });
+  }, [lightbox]);
+
   return (
     <>
       <figure className="overflow-hidden rounded-2xl border border-hairline bg-[#0b0e13]">
@@ -65,7 +81,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
           means the whole UI is visible — a 16:10 frame with object-cover was
           silently cropping about a quarter of the width off the sides, which on
           a walkthrough hides the very thing being described. */}
-        <div className="group relative aspect-[1909/915] bg-black">
+        <div className="relative aspect-[1909/915] bg-black">
           <Image
             key={current.src}
             src={current.src}
@@ -75,13 +91,22 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
             className="object-contain"
             priority
           />
+          {/*
+            The whole screenshot opens the lightbox, not just the label in its
+            corner. The label appears on hover and on keyboard focus, and stays
+            on a screen with no hover at all: a phone has no way to reveal it,
+            and a tap on the picture used to do nothing.
+          */}
           <button
+            ref={opener}
             type="button"
             onClick={() => setLightbox(true)}
-            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-black/70 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-widest opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            className="group absolute inset-0 flex cursor-zoom-in items-end justify-end p-3"
           >
-            <Expand className="size-3" />
-            {t.expand}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-black/70 px-3 py-1.5 font-mono text-[0.62rem] uppercase tracking-widest opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
+              <Expand className="size-3" />
+              {t.expand}
+            </span>
           </button>
         </div>
 
@@ -137,11 +162,36 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
           onClick={(event) => {
             if (event.target === event.currentTarget) setLightbox(false);
           }}
+          /*
+            A sideways swipe steps through the screenshots, as it does in every
+            phone's photo viewer. One finger only, so a pinch to zoom is left
+            alone, and mostly sideways, so a vertical drag is not read as one.
+          */
+          onTouchStart={(event) => {
+            const finger = event.touches[0];
+            touchStart.current =
+              event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
+          }}
+          onTouchEnd={(event) => {
+            const start = touchStart.current;
+            touchStart.current = null;
+            const finger = event.changedTouches[0];
+            if (!start || !finger) return;
+            const dx = finger.clientX - start.x;
+            const dy = finger.clientY - start.y;
+            if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+          }}
         >
+          {/*
+            The three buttons sit above the picture. Previous comes before it in
+            the source, and the picture's positioned box painted over it, so on
+            a phone, where the two overlap, a tap on Previous hit the image.
+          */}
           <button
+            ref={closer}
             type="button"
             onClick={() => setLightbox(false)}
-            className="absolute right-5 top-5 grid size-10 place-items-center rounded-full border border-hairline transition-colors hover:border-lime/40"
+            className="absolute right-5 top-5 z-10 grid size-10 place-items-center rounded-full border border-hairline transition-colors hover:border-lime/40"
             aria-label={t.close}
           >
             <X className="size-4" />
@@ -150,7 +200,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
           <button
             type="button"
             onClick={() => step(-1)}
-            className="absolute left-3 grid size-11 place-items-center rounded-full border border-hairline transition-colors hover:border-lime/40 sm:left-8"
+            className="absolute left-3 z-10 grid size-11 place-items-center rounded-full border border-hairline bg-black/60 transition-colors hover:border-lime/40 sm:left-8"
             aria-label={t.previous}
           >
             <ChevronLeft className="size-5" />
@@ -169,7 +219,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
           <button
             type="button"
             onClick={() => step(1)}
-            className="absolute right-3 grid size-11 place-items-center rounded-full border border-hairline transition-colors hover:border-lime/40 sm:right-8"
+            className="absolute right-3 z-10 grid size-11 place-items-center rounded-full border border-hairline bg-black/60 transition-colors hover:border-lime/40 sm:right-8"
             aria-label={t.next}
           >
             <ChevronRight className="size-5" />
