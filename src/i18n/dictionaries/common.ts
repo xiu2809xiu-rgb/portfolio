@@ -32,8 +32,13 @@ const en = {
   site: {
     /** `<title>` on the home page, and the default share-card title. */
     name: (fullName: string, role: string) => `${fullName} — ${role}`,
+    /*
+      Search results show about the first 155 characters, so the sentences run
+      in order of what a recruiter is looking for: who, the internship, the
+      award, then what the site holds. Every language keeps this order.
+    */
     description:
-      'Full-stack developer and UX designer at Nanyang Polytechnic. First place at the NYP × AWS Hackathon 2026. Case studies, writing, and a calendar you can book directly. Seeking a 2027 software engineering internship in Singapore.',
+      'Full-stack developer and UX designer at Nanyang Polytechnic. Seeking a 2027 software engineering internship in Singapore. First place at the NYP × AWS Hackathon 2026. Case studies, writing, and a calendar you can book directly.',
     keywords: [
       'Richie Koh',
       'Koh Shan Shun',
@@ -112,7 +117,7 @@ const zh: typeof en = {
   site: {
     name: (fullName, role) => `${fullName} — ${role}`,
     description:
-      '南洋理工学院在读的全栈开发者，也做 UX 设计；2026 年 NYP × AWS 黑客松冠军。这里有项目案例、技术文章，还有一份可以直接预约的日历。正在寻找 2027 年在新加坡的软件工程实习机会。',
+      '南洋理工学院在读的全栈开发者，也做 UX 设计。正在寻找 2027 年在新加坡的软件工程实习机会。2026 年 NYP × AWS 黑客松冠军。这里有项目案例、技术文章，还有一份可以直接预约的日历。',
     keywords: [
       'Richie Koh',
       'Koh Shan Shun',
