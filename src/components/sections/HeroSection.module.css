@@ -19,7 +19,17 @@
   animation: hero-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
 }
 
-/* The headline, a line at a time: up from below, coming into focus. */
+/*
+  The headline, a line at a time: up from below as it fades in.
+
+  Opacity and transform only, which the compositor runs by itself. The lines
+  used to come into focus from a 10px blur as well, and a blur can only be
+  animated on the main thread: while the page's script was running, the
+  headline held its first frame, invisible, though the intro under it went on.
+  With the main thread blocked for 3 s after the first paint, the headline was
+  in none of the frames drawn during the block; without the blur, in all of
+  them.
+*/
 .line {
   animation: hero-line 0.8s linear both;
 }
@@ -60,17 +70,14 @@
   from {
     opacity: 0;
     transform: translateY(40px);
-    filter: blur(10px);
   }
   50% {
     opacity: 0.7;
     transform: translateY(-5px);
-    filter: blur(5px);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 
