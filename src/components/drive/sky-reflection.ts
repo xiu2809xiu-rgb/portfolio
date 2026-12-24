@@ -47,14 +47,14 @@ const STEPS_PER_DAY = 192;
 /** Not painted again sooner than this, however fast the clock is dragged. */
 const REPAINT_MS = 120;
 /**
- * However long the driver takes over the filter's shader, the first painting
+ * However long the driver takes over the filter's shaders, the first painting
  * is filtered by then, under the loading screen: the world is shown at the
  * latest two seconds later (HoldUntilCompiled).
  */
 const FILTER_LIMIT_MS = 6000;
 
 /**
- * Where the car's reflection is on a renderer: its filter's shader still
+ * Where the car's reflection is on a renderer: its filter's shaders still
  * compiling, so nothing painted yet; painted and ready; or unavailable, on a
  * GPU that cannot draw into the filter's targets at all.
  */
@@ -67,7 +67,7 @@ interface Sky {
    */
   readonly texture: THREE.Texture | null;
   readonly state: Reflection;
-  /** Paints and prefilters again if the clock has moved on a step; first, once the filter's shader is ready. */
+  /** Paints and prefilters again if the clock has moved on a step; first, once the filter's shaders are ready. */
   update(clock: DayNight | null | undefined): void;
   /**
    * How much brighter the sky is at the clock's time than as last painted, as
@@ -150,7 +150,7 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
   let paintedLight = lightOf(painted);
   let glided = { at: painted, light: paintedLight };
   /* Where the filter could not be set up ahead, the first painting is
-     filtered at once, as it always was, its shader compiled as it draws. */
+     filtered at once, as it always was, its shaders compiled as it draws. */
   const target = ahead ? ahead.target : paintAndFilter(painted);
   let filled = !ahead;
   let compiled = !ahead;
@@ -198,15 +198,19 @@ interface FilterWorkings {
   /** Makes a target for a map, and with the first, the filter's scratch target, its planes and its shaders; none is drawn into yet. */
   _allocateTargets?: () => unknown;
   _pingPongRenderTarget?: unknown;
-  /** The planes it draws on, one for each size of face. */
+  /** The planes it draws on, one for each size of face, the largest first. */
   _lodMeshes?: unknown[];
   /** The shader that blurs each size of face from the one before. */
   _ggxMaterial?: unknown;
+  /** The shader that lays a painting out on the cube's faces: made by compileEquirectangularShader, or by the first painting. */
+  _equirectMaterial?: unknown;
+  /** How compileEquirectangularShader compiles it: on an empty shape. */
+  _compileMaterial?: (material: unknown) => void;
 }
 
 /**
- * The filter's targets and its shader, made before the first painting rather
- * than by it: the target the map is filtered into, and its shader compiling.
+ * The filter's targets and its shaders, made before the first painting rather
+ * than by it: the target the map is filtered into, and its shaders compiling.
  * Null if three's filter does not work as this expects.
  *
  * three makes them as it first filters a map, and the shader that blurs it,
@@ -218,9 +222,11 @@ interface FilterWorkings {
  * first painting waits for it (see compile-ahead.ts); the map is bound to the
  * materials meanwhile, so they compile for it, and the world is held back
  * until it is painted (HoldUntilCompiled). The filter's other shader, which
- * lays the painting out on the cube's faces, is small, and still compiles at
- * the first painting, under the loading screen: three's own way to compile it
- * ahead compiles it for a shape the filter never draws it on.
+ * lays the painting out on the cube's faces, is made and compiled ahead with
+ * it (layoutOf). Small as it is, compiled at the first painting it waited for
+ * every shader the driver had been handed before it, the world's among them:
+ * mostly for a few milliseconds, but in two Starts on a busy machine for 9
+ * and 54 seconds.
  *
  * Where the GPU cannot draw into half floats (`eightBit`), both targets are
  * made 8-bit sRGB instead, which every WebGL 2 GPU can draw into. The painting
@@ -243,7 +249,7 @@ function filterAhead(
   const target = workings._allocateTargets();
   const scratch = workings._pingPongRenderTarget;
   const blur = workings._ggxMaterial;
-  const plane = workings._lodMeshes?.[1];
+  const [face, plane] = workings._lodMeshes ?? [];
   if (
     !(target instanceof THREE.WebGLRenderTarget) ||
     !(scratch instanceof THREE.WebGLRenderTarget) ||
@@ -262,14 +268,45 @@ function filterAhead(
       return null;
     }
   }
+  const layout = layoutOf(pmrem);
   try {
-    /* On one of the filter's planes, into its target, as it draws. */
-    const programs = compileAlone(gl, new THREE.Mesh(plane.geometry, blur), new THREE.OrthographicCamera(), target);
+    /* Each on the planes the filter draws it on, into its target, as it draws. */
+    const flat = new THREE.OrthographicCamera();
+    const programs = compileAlone(gl, new THREE.Mesh(plane.geometry, blur), flat, target);
+    if (layout && face instanceof THREE.Mesh) {
+      programs.push(...compileAlone(gl, new THREE.Mesh(face.geometry, layout), flat, target));
+    }
     return { target, compiling: whenReady(programs, FILTER_LIMIT_MS) };
   } catch {
-    /* The filter compiles it as it draws, then, as it always did. */
+    /* The filter compiles them as it draws, then, as it always did. */
     return { target, compiling: { ready: Promise.resolve(true), cancel: () => {} } };
   }
+}
+
+/**
+ * The filter's shader that lays the painting out on the cube's faces, made as
+ * three's compileEquirectangularShader makes it, but not compiled there. That
+ * compiles it on an empty shape, for whatever the renderer draws into at the
+ * time, and three keys a shader by both: by whether its shape has positions,
+ * which the filter's planes have, and by whether it draws to the screen,
+ * which the filter never does. So the shader it compiled was one the filter
+ * never draws with. Null if three's filter does not work as this expects; the
+ * first painting then makes and compiles it, as it always did.
+ */
+function layoutOf(pmrem: THREE.PMREMGenerator): THREE.ShaderMaterial | null {
+  const workings = pmrem as unknown as FilterWorkings;
+  if (typeof workings._compileMaterial !== 'function') return null;
+  const own = Object.getOwnPropertyDescriptor(workings, '_compileMaterial');
+  workings._compileMaterial = () => {};
+  try {
+    pmrem.compileEquirectangularShader();
+  } catch {
+    return null;
+  } finally {
+    if (own) Object.defineProperty(workings, '_compileMaterial', own);
+    else delete workings._compileMaterial;
+  }
+  return workings._equirectMaterial instanceof THREE.ShaderMaterial ? workings._equirectMaterial : null;
 }
 
 /** Whether the GPU can draw into a target: three gives it its storage as it is first bound. */

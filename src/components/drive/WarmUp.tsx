@@ -47,7 +47,7 @@ const FIRST_LIMIT_MS = 8000;
  * compiling (CarBody), the world waits for those too, within the same limit,
  * so that it is first shown with the car and not the box standing in for it.
  * A model still on its way is not waited for. It waits for the car's
- * reflection too: the filter that paints it compiles its shader meanwhile,
+ * reflection too: the filter that paints it compiles its shaders meanwhile,
  * and the map is bound to the car's materials before anything is painted
  * into it (sky-reflection.ts), so shown before, the car would reflect nothing
  * for a moment.
