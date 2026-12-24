@@ -21,14 +21,24 @@ import { LanyardBadge } from './LanyardBadge';
 const UPRIGHT_ACCENT: ReadonlySet<Locale> = new Set(['zh', 'ta']);
 
 /*
-  The heading's smallest size is lower in Tamil. Its last word, உருவாக்குவோம்,
-  is 362px wide at 2.25rem: wider than the column on a 360px or a 390px phone,
-  so it ran past the edge of the screen and was cut off there. At 1.75rem it is
-  281px. Above about 400px wide the 7vw middle term takes over, as in the other
-  languages.
+  The heading is smaller in Tamil. Its last word, உருவாக்குவோம், is about ten
+  times as wide as the font size, so at the sizes the other languages use it
+  is wider than the column it has to fit in.
+
+  On a phone, at 2.25rem it ran past the edge of the screen and was cut off.
+  1.625rem keeps it inside the column down to a 320px screen, where 1.75rem
+  still sent the full stop to a line of its own. Above about 370px wide the
+  7vw middle term takes over, as in the other languages.
+
+  From lg the heading shares the row with the badge, in the first of two
+  columns that split the page's content width, less the gap, 1.15 to 1. A
+  twentieth of that width keeps the word to about 94% of the column at any
+  window width and text size. At 4.25rem it was wider than the column at every
+  lg width, and either split in two or widened the column and squeezed the
+  badge.
 */
 const HEADING_SIZE: Partial<Record<Locale, string>> = {
-  ta: 'text-[clamp(1.75rem,7vw,4.25rem)]',
+  ta: 'text-[clamp(1.625rem,7vw,4.25rem)] lg:text-[calc((min(100vw,78rem)-8rem)/20)]',
 };
 
 /**
@@ -66,10 +76,16 @@ export function ContactSection() {
             <p className="eyebrow">{t.eyebrow('08')}</p>
             <h2
               /* The size goes first: tailwind-merge drops a line height that comes
-                 before a font size, since a font size can carry its own. */
+                 before a font size, since a font size can carry its own.
+                 break-word, not anywhere: either one splits a word too wide for
+                 a whole line, as one can be with the text enlarged on a phone,
+                 but anywhere also lets the heading count as narrower than its
+                 longest word, so from lg the grid kept its first column at its
+                 share of the row and split the Tamil heading's last word, at
+                 the default text size. */
               className={cn(
                 HEADING_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.25rem)]',
-                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em] [overflow-wrap:anywhere]',
+                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em] [overflow-wrap:break-word]',
               )}
             >
               {t.heading((words) => (
