@@ -7,6 +7,29 @@ import { useT } from '@/i18n/LocaleProvider';
 /** Nothing to subscribe to: the answer below never changes once it is known. */
 const noSubscription = () => () => {};
 
+/** The site's quick-out curve, the same one the route transition uses. */
+const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+
+/*
+  The curtain's motion, as keyframes of its own rather than the animation
+  utilities. Those animate everything they might be asked to (opacity, a
+  transform assembled from variables, and a blur), and Chrome cannot hand an
+  animation like that to the compositor: it runs it frame by frame on the
+  page's main thread, the thread that is busy evaluating scripts and
+  hydrating the page in exactly this second. On a slow phone the fade froze,
+  fully opaque, until the scripts were done with it.
+
+  Each keyframe here moves one thing the compositor can run by itself, opacity
+  or a plain transform, so the greeting keeps its timing however busy the page
+  is. The release is the exception: visibility is changed on the main thread,
+  but only once, when the curtain has already faded out of sight.
+*/
+const KEYFRAMES =
+  '@keyframes intro-lift{to{opacity:0}}' +
+  '@keyframes intro-release{to{visibility:hidden}}' +
+  '@keyframes intro-settle{from{transform:translateY(0.5rem)}}' +
+  '@keyframes intro-draw{from{transform:scaleX(0)}}';
+
 /**
  * Brief branded entry curtain: the home page's greeting, once per visit.
  *
@@ -20,10 +43,15 @@ const noSubscription = () => () => {};
  * Now nothing about it waits. The server's HTML draws the curtain and its
  * wordmark, visible in the first frame, and plain CSS animates from there: the
  * name settles into place, the line draws, and a second after the first paint
- * the curtain fades away, whether or not a single script has loaded. The page
- * underneath comes in the same HTML and is drawn at full opacity behind it, so
- * the curtain lifts onto the page rather than onto black. JavaScript only takes
- * the finished curtain out of the document.
+ * the curtain fades away, whether or not a single script has loaded and however
+ * busy the page is with the ones that have. JavaScript only takes the finished
+ * curtain out of the document.
+ *
+ * The page underneath comes in the same HTML and is drawn behind the curtain
+ * from the first paint (see template.tsx), so the curtain lifts onto the page
+ * rather than onto black. That relies on the hero drawing its words from the
+ * first paint as well: a hero whose entrance waits for the scripts is still
+ * coming in when the curtain lifts on a slow phone.
  *
  * Whether it shows at all is decided before first paint by `introGuardScript`
  * in `./intro-guard`: only on the home page, only the first page of a visit,
@@ -73,14 +101,15 @@ export function EntrySequence() {
     }
 
     /*
-      Showing: wait for the curtain's own fade to finish. It may well have
-      finished already — on a slow phone the scripts arrive after it — and then
-      the promise is settled and this removes it straight away. The timer is
-      for a browser without the animations API; it outlasts the fade.
+      Showing: wait for the curtain's own animations, the fade and the release
+      after it, to finish. They may well have finished already — on a slow
+      phone the scripts arrive after them — and then the promise is settled and
+      this removes it straight away. The timer is for a browser without the
+      animations API; it outlasts both.
     */
-    const lift = curtain.current?.getAnimations?.()[0];
-    if (lift) {
-      lift.finished.then(remove, remove);
+    const animations = curtain.current?.getAnimations?.() ?? [];
+    if (animations.length) {
+      Promise.all(animations.map((animation) => animation.finished)).then(remove, remove);
       return () => {
         cancelled = true;
       };
@@ -95,34 +124,45 @@ export function EntrySequence() {
   if (!present) return null;
 
   return (
-    <div
-      ref={curtain}
-      data-intro-curtain
-      aria-hidden="true"
-      /*
-        The fade: a second after the curtain first appears it fades out over
-        half a second and stays faded. pointer-events-none for its whole short
-        life, so a tap or a scroll in that second reaches the page beneath
-        instead of being swallowed.
-      */
-      className="pointer-events-none fixed inset-0 z-[300] grid place-items-center bg-[#05070a] animate-out fade-out fill-mode-forwards delay-1000 animation-duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-    >
-      {/*
-        The name and role are at full opacity in the very first frame — the
-        name only settles the last few pixels into place — so the first thing
-        painted is the greeting, not a black screen waiting for a fade.
-      */}
-      <div className="flex flex-col items-center">
-        <p className="font-heading text-2xl font-extrabold tracking-tight animate-in slide-in-from-bottom-2 animation-duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:text-3xl">
-          RICHIE<span className="text-lime">.</span>KOH
-        </p>
+    <>
+      <style>{KEYFRAMES}</style>
+      <div
+        ref={curtain}
+        data-intro-curtain
+        aria-hidden="true"
+        className="fixed inset-0 z-[300] grid place-items-center bg-[#05070a]"
+        /*
+          A second after it first appears the curtain fades out over half a
+          second, then stops being there at all. Until then it takes taps
+          itself. Tapping a greeting is how people hurry one along, and a tap
+          that fell through landed on whatever was hidden beneath it: the
+          hero's booking link, or the menu.
+        */
+        style={{ animation: `intro-lift 0.5s ${EASE} 1s forwards, intro-release 0s 1.5s forwards` }}
+      >
+        {/*
+          The name and role are at full opacity in the very first frame — the
+          name only settles the last few pixels into place — so the first thing
+          painted is the greeting, not a black screen waiting for a fade.
+        */}
+        <div className="flex flex-col items-center">
+          <p
+            className="font-heading text-2xl font-extrabold tracking-tight sm:text-3xl"
+            style={{ animation: `intro-settle 0.5s ${EASE}` }}
+          >
+            RICHIE<span className="text-lime">.</span>KOH
+          </p>
 
-        <div className="mt-5 h-px w-40 origin-left bg-gradient-to-r from-lime to-aqua animate-in zoom-in animation-duration-1100 ease-[cubic-bezier(0.16,1,0.3,1)]" />
+          <div
+            className="mt-5 h-px w-40 origin-left bg-gradient-to-r from-lime to-aqua"
+            style={{ animation: `intro-draw 1.1s ${EASE}` }}
+          />
 
-        <p className="mt-4 font-mono text-[0.62rem] uppercase tracking-[0.3em] text-muted-foreground">
-          {profile.role}
-        </p>
+          <p className="mt-4 font-mono text-[0.62rem] uppercase tracking-[0.3em] text-muted-foreground">
+            {profile.role}
+          </p>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
