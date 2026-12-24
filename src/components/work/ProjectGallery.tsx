@@ -25,6 +25,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
   const [lightbox, setLightbox] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   /** Where a one-finger touch on the lightbox began, to tell a swipe from a tap. */
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   /** Whether the reader has pinched into the lightbox to read a screenshot. */
@@ -40,10 +41,35 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
   useEffect(() => {
     if (!lightbox) return;
 
+    /*
+      Tab goes round the dialog's buttons and no further. Past the last one it
+      used to reach the links on the page behind, under an overlay that hides
+      them, so focus went where nobody could see it. A native modal <dialog>
+      would hold focus by itself, but it draws in the top layer, above the
+      site's own cursor, and with that cursor running the system pointer is
+      hidden: over the lightbox there would be no pointer at all.
+    */
+    const keepFocusInside = (event: KeyboardEvent) => {
+      const box = dialog.current;
+      const buttons = box?.querySelectorAll<HTMLButtonElement>('button');
+      if (!box || !buttons?.length) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const inside = box.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setLightbox(false);
       if (event.key === 'ArrowLeft') step(-1);
       if (event.key === 'ArrowRight') step(1);
+      if (event.key === 'Tab') keepFocusInside(event);
     };
 
     document.addEventListener('keydown', onKey);
@@ -183,6 +209,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
 
       {lightbox ? (
         <div
+          ref={dialog}
           role="dialog"
           aria-modal="true"
           aria-label={current.title}
