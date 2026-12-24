@@ -116,7 +116,10 @@ function Front() {
           disclaimer fell under 4.5:1 against the card, and at these sizes
           that makes them unreadable rather than secondary. */}
       <HoloLayer depth={DEPTH.type} className="absolute inset-0">
-        <div className={`${HEAD_BOX} flex items-start justify-between gap-2`}>
+        {/* Wraps only with the text enlarged: at 200% on a phone the title
+            fills the line, and a badge that could not wrap stood 449px out
+            from the left of a 390px screen, widening the page. */}
+        <div className={`${HEAD_BOX} flex flex-wrap items-start justify-between gap-2`}>
           <div>
             <p className="font-mono text-[0.52rem] font-bold uppercase tracking-[0.24em] text-lime">
               {t.placing}
