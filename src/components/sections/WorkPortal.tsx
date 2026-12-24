@@ -198,7 +198,13 @@ export function WorkPortal() {
           <h2 className="mt-4 font-heading text-4xl font-extrabold tracking-tight sm:text-5xl">
             {t.title}
           </h2>
-          <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/*
+            One column stated outright on a phone. Left implicit, the column is
+            as wide as the widest thing in it that cannot wrap, and a card's
+            caption once made it 405px on a 390px screen, which zoomed the
+            whole page out.
+          */}
+          <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project, index) => (
               <li key={project.slug}>
                 <ProjectCard project={project} index={index} load={load} playing={false} />
