@@ -50,6 +50,9 @@ const CLOCK_DIGITS =
 /** What the one-line clock leaves out: how long a day is, and whether it is held. */
 const SMALL_HIDDEN = '[@media(max-width:767px),(max-height:500px)]:hidden';
 
+/** The time slider's step: about seven minutes of the day, which the clock runs through in 1.2 s. */
+const SLIDER_STEP = 0.005;
+
 /*
   On a small screen, and anywhere the pointer is a finger, the scrubber's line
   is drawn in the middle of a 44px box, so a thumb has something to hit; the
@@ -109,6 +112,7 @@ export function Hud({
   const speedRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const clockTextRef = useRef<HTMLSpanElement>(null);
+  const rangeRef = useRef<HTMLInputElement>(null);
   const needleRef = useRef<HTMLSpanElement>(null);
   const distanceRef = useRef<HTMLSpanElement>(null);
   const [showKeys, setShowKeys] = useState(true);
@@ -123,6 +127,33 @@ export function Hud({
   const [done, setDone] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
   const seenVersion = useRef(-1);
+
+  /*
+    Letting go of the slider hands the time back to the clock, wherever the
+    finger or the mouse is lifted. A drag carries on past the slider's ends,
+    and lifted out there, the slider heard nothing of it: the clock stayed
+    held, and the panel said so, until something else took the focus.
+  */
+  const lifted = useRef<(() => void) | null>(null);
+  const letTimeRun = () => {
+    lifted.current?.();
+    if (clockRef.current) clockRef.current.scrub = null;
+    setScrubbing(false);
+  };
+  const holdUntilLifted = (pointerId: number) => {
+    lifted.current?.();
+    const lift = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) letTimeRun();
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+    lifted.current = () => {
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
+      lifted.current = null;
+    };
+  };
+  useEffect(() => () => lifted.current?.(), []);
 
   /*
     The zone state is written by the scene, which works from the English list —
@@ -152,8 +183,21 @@ export function Hud({
       const kph = handle.current?.speedKph ?? 0;
       if (speedRef.current) speedRef.current.textContent = String(Math.round(kph));
       if (barRef.current) barRef.current.style.transform = `scaleX(${Math.min(kph / 90, 1)})`;
-      if (clockTextRef.current && clockRef.current) {
-        clockTextRef.current.textContent = clockLabel(clockRef.current.t);
+      const clock = clockRef.current;
+      if (clock) {
+        if (clockTextRef.current) clockTextRef.current.textContent = clockLabel(clock.t);
+        /*
+          The thumb follows the running clock, a step at a time, so the
+          slider always shows the time it is. Left where it was last put, it
+          sat at the morning while the clock ran on into the night, and
+          taking hold of it threw the clock back to wherever it had been
+          left. Not while it is being held: then the thumb is the clock.
+        */
+        const range = rangeRef.current;
+        if (range && clock.scrub === null && Math.abs(Number(range.value) - clock.t) >= SLIDER_STEP) {
+          range.value = String(clock.t);
+          range.setAttribute('aria-valuetext', clockLabel(clock.t));
+        }
       }
 
       const zoneState = zoneRef.current;
@@ -315,27 +359,39 @@ export function Hud({
           A scrubber, not a toggle. Time runs on its own; dragging this holds it
           somewhere while you look, and letting go hands it back to the clock —
           which is the difference between choosing a moment and freezing one.
+
+          A press holds the time on show. The thumb is already there, and a
+          press that does not move it sends no change, so the press itself
+          holds the clock; one on the track moves the thumb, and the change
+          that follows holds the time there instead. A key that moves it holds
+          it until the slider loses focus.
         */}
         <input
+          ref={rangeRef}
           type="range"
           min={0}
           max={1}
-          step={0.005}
-          /* The constant, not the live ref — reading a ref during render is
-             exactly the thing the compiler is right to complain about. */
+          step={SLIDER_STEP}
+          /* The constants, not the live ref — reading a ref during render is
+             exactly the thing the compiler is right to complain about. The
+             tick puts the thumb where the clock is on its first frame. */
           defaultValue={START_AT}
+          aria-valuetext={clockLabel(START_AT)}
           aria-label={t.hud.timeOfDay}
-          onPointerDown={() => setScrubbing(true)}
+          onPointerDown={(event) => {
+            const clock = clockRef.current;
+            if (!clock) return;
+            clock.scrub = clock.t;
+            setScrubbing(true);
+            holdUntilLifted(event.pointerId);
+          }}
           onChange={(event) => {
-            if (clockRef.current) clockRef.current.scrub = Number(event.target.value);
+            const value = Number(event.target.value);
+            if (clockRef.current) clockRef.current.scrub = value;
+            event.target.setAttribute('aria-valuetext', clockLabel(value));
+            setScrubbing(true);
           }}
-          onPointerUp={() => {
-            setScrubbing(false);
-            if (clockRef.current) clockRef.current.scrub = null;
-          }}
-          onBlur={() => {
-            if (clockRef.current) clockRef.current.scrub = null;
-          }}
+          onBlur={letTimeRun}
           className={CLOCK_RANGE}
         />
         <p className={cn('mt-1 font-mono text-[0.55rem] uppercase tracking-[0.18em] text-white/35', SMALL_HIDDEN)}>
