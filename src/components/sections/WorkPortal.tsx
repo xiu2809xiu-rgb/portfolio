@@ -166,11 +166,39 @@ export function WorkPortal() {
     Only for focus the reader can see, which means the keyboard. A mouse or a
     finger focuses the card it is pressing, and moving the page under the
     pointer between press and release would land the click somewhere else.
+
+    And only when focus has just moved to the card. A card keeps focus while
+    the reader scrolls on past the carousel, and when the window or the tab
+    comes back to the front, the browser focuses that card again, with no
+    element it came from. Revealing it then pulled the page back up to the
+    carousel. Focus that arrives from nowhere still counts when Tab sent it:
+    after a click on an empty part of the page, the next Tab starts there.
   */
+  const tabbing = useRef(false);
+
+  useEffect(() => {
+    if (reduced) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') tabbing.current = event.type === 'keydown';
+    };
+    const onBlur = () => {
+      tabbing.current = false;
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('keyup', onKey, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onKey, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [reduced]);
+
   const revealCard = useCallback((event: FocusEvent<HTMLAnchorElement>) => {
     const host = hostRef.current;
     const card = event.currentTarget.closest('li');
     if (!host || !card || !event.currentTarget.matches(':focus-visible')) return;
+    if (!event.relatedTarget && !tabbing.current) return;
 
     const { start, end } = travel.current;
     if (start === end) return;
