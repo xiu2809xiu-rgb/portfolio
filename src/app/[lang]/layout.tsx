@@ -36,12 +36,22 @@ const spaceMono = Space_Mono({
   display: 'swap',
 });
 
+/*
+  Not preloaded. At 51 KB it is the heaviest of the four font files, and it sets
+  only a few italic accent words: the English and Malay hero and contact lines,
+  blog blockquotes and the pitch slider. Preloaded, every page in every language
+  fetched it at high priority in its first moments, competing with the page's
+  own CSS and scripts for a phone's bandwidth, on the many pages that never draw
+  a letter of it. Left alone, the browser asks for it only when a page has one
+  of those words to show, and `swap` keeps the fallback up until it lands.
+*/
 const crimson = Crimson_Pro({
   subsets: ['latin'],
   style: ['italic'],
   weight: ['300', '400'],
   variable: '--font-crimson',
   display: 'swap',
+  preload: false,
 });
 
 /*
@@ -191,9 +201,11 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
           Scroll reveals render their `initial` state as inline `opacity:0` during
           SSR, which JavaScript then animates away. Without JS that never happens
           and the page reads as empty — so force every hidden element visible.
+          The intro curtain goes too: without the guard script in <head> nothing
+          can tell a first visit to the home page from any other page.
         */}
         <noscript>
-          <style>{`[style*="opacity:0"],[style*="opacity: 0"]{opacity:1!important;transform:none!important;filter:none!important}`}</style>
+          <style>{`[style*="opacity:0"],[style*="opacity: 0"]{opacity:1!important;transform:none!important;filter:none!important}[data-intro-curtain]{display:none!important}`}</style>
         </noscript>
 
         <a
