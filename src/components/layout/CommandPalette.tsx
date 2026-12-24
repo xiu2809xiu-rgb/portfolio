@@ -1,90 +1,112 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ArrowUpRight, BookOpen, Braces, Briefcase, CalendarClock, Car, Check, Code2, Copy, Download, Home, Mail, Megaphone, Rss, Terminal, Wrench } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { Terminal } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-  CommandShortcut,
-} from '@/components/ui/command';
-import { navigationContent } from '@/content/localized/navigation';
-import { profileContent } from '@/content/localized/profile';
-import { locales } from '@/i18n/config';
 import { chromeDict } from '@/i18n/dictionaries/chrome';
-import { commonDict } from '@/i18n/dictionaries/common';
-import { useLocalizePath, useT } from '@/i18n/LocaleProvider';
-
-interface PaletteEntry {
-  slug: string;
-  title: string;
-  subtitle: string;
-  /** More to match on than the title — the same title in the other language, say. */
-  keywords?: string[];
-}
+import { useT } from '@/i18n/LocaleProvider';
+import type { CommandPaletteDialog, PaletteEntry } from './CommandPaletteDialog';
 
 interface CommandPaletteProps {
   projects: PaletteEntry[];
   posts: PaletteEntry[];
 }
 
-type SearchKey = keyof (typeof chromeDict)['en']['palette']['search'];
+type PaletteDialog = typeof CommandPaletteDialog;
 
-/**
- * What a fixed entry is matched against: the label it shows, and the words it
- * answers to in every language.
- *
- * Every language's list, on purpose, not only the current one's: a reader who
- * knows two of the site's languages types whichever word comes first, so `作品`
- * has to find Work on the English site, `work` has to find it on the Chinese
- * one, `kerja` on the Tamil one, and so on. cmdk uses `value` as the item's
- * identity and, once it is given, matches against it instead of the item's
- * text — so `value` stays the English list everywhere, and the visible label and
- * the other languages' lists ride along as keywords.
- */
-const searchTerms = (entry: SearchKey, label: string) => ({
-  value: chromeDict.en.palette.search[entry],
-  keywords: [
-    label,
-    ...locales
-      .filter((each) => each !== 'en')
-      .map((each) => chromeDict[each].palette.search[entry]),
-  ],
-});
+/*
+  The dialog and everything in it (cmdk, the dialog primitives, every entry)
+  is its own chunk, fetched the first time anyone reaches for the palette.
+  Pointing at or focusing the button starts the fetch early, so by the time it
+  is pressed the code is usually there already.
+
+  Fetched by hand rather than through next/dynamic, because the fetch can fail:
+  the connection drops, or a deploy has replaced the files the open page was
+  built from. next/dynamic throws that failure while rendering, and with no
+  error boundary above the header it replaced the whole page with Next's error
+  screen; React.lazy, underneath it, also keeps the failure, so the palette
+  could not load again until a reload. Here a failed fetch is forgotten, and
+  the next attempt starts afresh.
+*/
+let request: Promise<PaletteDialog> | null = null;
+function loadDialog() {
+  request ??= import('./CommandPaletteDialog').then(
+    (mod) => mod.CommandPaletteDialog,
+    (error: unknown) => {
+      request = null;
+      throw error;
+    },
+  );
+  return request;
+}
+
+/*
+  The shortcut is shown the way the reader's keyboard writes it. The server
+  cannot know which that is, so it renders Ctrl K, the more common of the two,
+  and an Apple device swaps in ⌘K once the page is running, without React
+  treating the difference as a hydration error.
+*/
+const noSubscription = () => () => {};
+const onApple = () => {
+  const platform =
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ??
+    navigator.platform;
+  return /mac|iphone|ipad|ipod/i.test(platform);
+};
 
 /**
  * ⌘K / Ctrl+K command palette.
  *
  * Data is passed in from a server component rather than fetched, so opening the
- * palette is instant and searching never hits the network — the whole corpus is
- * two case studies and a handful of posts.
+ * palette never waits on a request for content and searching never hits the
+ * network — the whole corpus is a handful of case studies and posts.
+ *
+ * Focus goes back where it was when the palette closes. The button is a plain
+ * button rather than a Radix trigger (the palette also opens from the
+ * keyboard), so Radix has nothing of its own to return focus to, and it used
+ * to drop to the top of the document.
+ *
+ * If the dialog's code cannot be fetched, the page stays as it is and a
+ * notice says so, and that a reload fetches it again: after a deploy, a
+ * reload is the only way to the new files.
  */
 export function CommandPalette({ projects, posts }: CommandPaletteProps) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const router = useRouter();
-  const localize = useLocalizePath();
+  // The dialog, once its code has arrived; nothing is mounted until then.
+  const [Dialog, setDialog] = useState<PaletteDialog | null>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
   const t = useT(chromeDict).palette;
-  const common = useT(commonDict);
-  const { primaryNav, asideNav } = useT(navigationContent);
-  const { profile } = useT(profileContent);
+  const apple = useSyncExternalStore(noSubscription, onApple, () => false);
+  const keys = apple ? '⌘K' : 'Ctrl K';
+  const hintId = useId();
 
-  // A page is called here what the navigation calls it, so the two cannot drift.
-  const pageLabel = (href: string) =>
-    [...primaryNav, ...asideNav].find((item) => item.href === href)?.label ?? href;
+  const show = useCallback(
+    (from: Element | null) => {
+      returnTo.current = from instanceof HTMLElement && from !== document.body ? from : null;
+      setOpen(true);
+      loadDialog().then(
+        (dialog) => setDialog(() => dialog),
+        () => {
+          // Nothing opened, so focus never moved and there is nothing to give back.
+          returnTo.current = null;
+          setOpen(false);
+          toast.error(t.unavailable, {
+            // Pressing again while it is still showing replaces it rather than stacking a second.
+            id: 'palette-unavailable',
+            description: t.unavailableDetail,
+          });
+        },
+      );
+    },
+    [t],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        setOpen((value) => !value);
+        if (open) setOpen(false);
+        else show(document.activeElement);
       }
       // `/` is the other convention people try, but not while they are typing.
       if (event.key === '/' && !open) {
@@ -95,197 +117,69 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
           target?.isContentEditable;
         if (!typing) {
           event.preventDefault();
-          setOpen(true);
+          show(document.activeElement);
         }
       }
     };
 
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, show]);
 
-  const run = useCallback((action: () => void) => {
-    setOpen(false);
-    // Let the dialog close before navigating, so the exit animation is not cut.
-    setTimeout(action, 80);
+  const onCloseAutoFocus = useCallback((event: Event) => {
+    const target = returnTo.current;
+    returnTo.current = null;
+    if (!target?.isConnected) return;
+    event.preventDefault();
+    target.focus();
   }, []);
 
-  const go = useCallback(
-    (href: string) => run(() => router.push(localize(href))),
-    [localize, router, run],
-  );
-
-  const openExternal = useCallback(
-    (href: string) => run(() => window.open(href, '_blank', 'noopener,noreferrer')),
-    [run],
-  );
-
-  const copyEmail = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(profile.email);
-      setCopied(true);
-      toast.success(t.emailCopied, { description: profile.email });
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error(t.copyFailed, {
-        description: t.copyFailedDetail,
-      });
-    }
-    setOpen(false);
-  }, [profile.email, t]);
+  // A failure here is left unsaid: if the visitor goes on to press the button,
+  // that press fetches again, and it is the one that reports.
+  const warmUp = () => {
+    loadDialog().catch(() => {});
+  };
 
   return (
     <>
-      {/* Discoverability: a palette nobody knows about is a palette nobody uses. */}
+      {/*
+        Discoverability: a palette nobody knows about is a palette nobody uses.
+        The tooltip carries the name and the shortcut, because the button shows
+        neither in full: in Malay and Tamil the header's row has no room for
+        the key hint, and the icon alone is all that is left. A screen reader
+        is given the shortcut alone as the description, so it does not read
+        the name out twice, and from a hidden copy: the visible hint is set in
+        capitals, and Chrome passes them on ("CTRL K").
+      */}
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={(event) => show(event.currentTarget)}
+        onPointerEnter={warmUp}
+        onFocus={warmUp}
         aria-label={t.open}
-        className="hidden items-center gap-2 rounded-full border border-hairline px-3 py-2 font-mono text-[0.65rem] uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground md:inline-flex"
+        aria-keyshortcuts={apple ? 'Meta+K' : 'Control+K'}
+        aria-describedby={hintId}
+        title={`${t.open} · ${keys}`}
+        className="hidden h-[2.125rem] items-center gap-2 rounded-full border border-hairline px-3 font-mono uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground md:inline-flex pointer-coarse:h-11"
       >
         <Terminal className="size-3.5" />
-        <span className="rounded border border-hairline px-1.5 py-0.5 text-[0.6rem]">⌘K</span>
+        <kbd className="rounded border border-hairline px-1.5 py-0.5 font-mono text-label tracking-normal">
+          {keys}
+        </kbd>
+        <span id={hintId} hidden>
+          {keys}
+        </span>
       </button>
 
-      <CommandDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t.title}
-        description={t.description}
-      >
-        {/*
-          This shadcn build of CommandDialog renders a Dialog and drops children
-          straight in, without the cmdk <Command> root the items need for their
-          shared store — hence the explicit wrapper.
-        */}
-        <Command>
-        <CommandInput placeholder={t.placeholder} />
-        <CommandList label={t.results}>
-          <CommandEmpty>{t.empty}</CommandEmpty>
-
-          <CommandGroup heading={t.groups.goTo}>
-            <CommandItem onSelect={() => go('/')} {...searchTerms('home', pageLabel('/'))}>
-              <Home /> {pageLabel('/')}
-            </CommandItem>
-            <CommandItem onSelect={() => go('/work')} {...searchTerms('work', pageLabel('/work'))}>
-              <Braces /> {pageLabel('/work')}
-            </CommandItem>
-            <CommandItem onSelect={() => go('/blog')} {...searchTerms('blog', pageLabel('/blog'))}>
-              <BookOpen /> {pageLabel('/blog')}
-            </CommandItem>
-            <CommandItem onSelect={() => go('/uses')} {...searchTerms('uses', pageLabel('/uses'))}>
-              <Wrench /> {pageLabel('/uses')}
-            </CommandItem>
-            <CommandItem onSelect={() => go('/book')} {...searchTerms('book', common.header.bookSession)}>
-              <CalendarClock /> {common.header.bookSession}
-              <CommandShortcut>↵</CommandShortcut>
-            </CommandItem>
-          </CommandGroup>
-
-          {/*
-            Its own group rather than mixed into "Go to". These are not pages of
-            the portfolio, and someone scanning the palette for the work should
-            not have to step over a driving game to find it.
-          */}
-          <CommandGroup heading={common.footer.detours}>
-            <CommandItem onSelect={() => go('/drive')} {...searchTerms('drive', pageLabel('/drive'))}>
-              <Car /> {pageLabel('/drive')}
-            </CommandItem>
-            <CommandItem onSelect={() => go('/pitch')} {...searchTerms('pitch', pageLabel('/pitch'))}>
-              <Megaphone /> {pageLabel('/pitch')}
-            </CommandItem>
-          </CommandGroup>
-
-          {projects.length ? (
-            <>
-              <CommandSeparator />
-              <CommandGroup heading={t.groups.caseStudies}>
-                {projects.map((project) => (
-                  <CommandItem
-                    key={project.slug}
-                    value={`${project.title} ${project.subtitle}`}
-                    keywords={project.keywords}
-                    onSelect={() => go(`/work/${project.slug}`)}
-                  >
-                    <Braces />
-                    <span className="truncate">{project.title}</span>
-                    <span className="ml-auto truncate pl-3 font-mono text-[0.65rem] text-muted-foreground">
-                      {project.subtitle}
-                    </span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </>
-          ) : null}
-
-          {posts.length ? (
-            <>
-              <CommandSeparator />
-              <CommandGroup heading={t.groups.writing}>
-                {posts.map((post) => (
-                  <CommandItem
-                    key={post.slug}
-                    value={`${post.title} ${post.subtitle}`}
-                    keywords={post.keywords}
-                    onSelect={() => go(`/blog/${post.slug}`)}
-                  >
-                    <BookOpen />
-                    <span className="truncate">{post.title}</span>
-                    <span className="ml-auto shrink-0 pl-3 font-mono text-[0.65rem] text-muted-foreground">
-                      {post.subtitle}
-                    </span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </>
-          ) : null}
-
-          <CommandSeparator />
-          <CommandGroup heading={t.groups.actions}>
-            <CommandItem onSelect={copyEmail} {...searchTerms('copyEmail', t.copyEmail)}>
-              {copied ? <Check className="text-lime" /> : <Copy />}
-              {t.copyEmail}
-              <CommandShortcut className="font-mono">{profile.email}</CommandShortcut>
-            </CommandItem>
-            <CommandItem
-              onSelect={() => run(() => window.open(profile.resume, '_blank'))}
-              {...searchTerms('resume', t.downloadResume)}
-            >
-              <Download /> {t.downloadResume}
-            </CommandItem>
-            {/* Each language has its own feed, so this opens the one being read. */}
-            <CommandItem
-              onSelect={() => openExternal(localize('/blog/rss.xml'))}
-              {...searchTerms('rss', t.rssFeed)}
-            >
-              <Rss /> {t.rssFeed}
-            </CommandItem>
-          </CommandGroup>
-
-          <CommandSeparator />
-          <CommandGroup heading={common.footer.elsewhere}>
-            <CommandItem
-              onSelect={() => openExternal('https://github.com/Richie280907')}
-              {...searchTerms('github', 'GitHub')}
-            >
-              <Code2 /> GitHub <ArrowUpRight className="ml-auto size-3 opacity-50" />
-            </CommandItem>
-            <CommandItem
-              onSelect={() => openExternal('https://www.linkedin.com/in/richiekoh2809/')}
-              {...searchTerms('linkedin', 'LinkedIn')}
-            >
-              <Briefcase /> LinkedIn <ArrowUpRight className="ml-auto size-3 opacity-50" />
-            </CommandItem>
-            <CommandItem
-              onSelect={() => run(() => { window.location.href = `mailto:${profile.email}`; })}
-              {...searchTerms('sendEmail', t.sendEmail)}
-            >
-              <Mail /> {t.sendEmail} <ArrowUpRight className="ml-auto size-3 opacity-50" />
-            </CommandItem>
-          </CommandGroup>
-        </CommandList>
-        </Command>
-      </CommandDialog>
+      {Dialog ? (
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          onCloseAutoFocus={onCloseAutoFocus}
+          projects={projects}
+          posts={posts}
+        />
+      ) : null}
     </>
   );
 }

@@ -214,7 +214,7 @@ export function RebootSequence({ open, onClose, soundEnabled }: RebootSequencePr
               })}
             </ul>
 
-            <p className="mt-8 font-mono text-[0.6rem] uppercase tracking-[0.28em] text-muted-foreground">
+            <p className="mt-8 text-center font-mono text-label uppercase tracking-[0.28em] text-muted-foreground">
               {t.skip}
             </p>
           </div>

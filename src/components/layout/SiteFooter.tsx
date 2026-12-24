@@ -6,6 +6,16 @@ import { commonDict } from '@/i18n/dictionaries/common';
 import { Link } from '@/i18n/Link';
 import { LanguageLinks } from './LanguageLinks';
 
+/*
+  A footer link is a line of small text, under 20px tall; on a touch screen
+  each one is given a full fingertip of height instead, with the lists' own
+  spacing taken out so the columns do not grow by more than that. The
+  underline sits on the label, not the taller box.
+*/
+const LIST = 'space-y-2.5 pointer-coarse:space-y-0';
+const ITEM =
+  'group inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11';
+
 /**
  * Takes the locale as a prop rather than reading it itself. The footer is
  * rendered by the root layout, which has already resolved the language and
@@ -19,13 +29,13 @@ export function SiteFooter({ locale }: { locale: Locale }) {
   const { profile } = profileContent[locale];
 
   return (
-    <footer className="relative mt-24 border-t border-hairline">
+    <footer data-site-chrome className="relative mt-24 border-t border-hairline">
       <div className="wrap py-14">
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
             <Link
               href="/"
-              className="font-heading text-lg font-extrabold tracking-tight"
+              className="font-heading text-lg font-extrabold tracking-tight pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
               aria-label={t.header.homeAria(profile.fullName)}
             >
               RICHIE<span className="text-lime">.</span>KOH
@@ -38,18 +48,24 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           <div className="grid grid-cols-2 gap-10 sm:grid-cols-4">
             <nav aria-label={t.footer.navAria}>
               <h2 className="eyebrow mb-4">{t.footer.site}</h2>
-              <ul className="space-y-2.5">
+              <ul className={LIST}>
                 {footerNav.map((item) => (
                   <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="link-underline text-sm text-muted-foreground transition-colors hover:text-foreground"
-                      {...(item.external
-                        ? { target: '_blank', rel: 'noreferrer noopener' }
-                        : {})}
-                    >
-                      {item.label}
-                    </Link>
+                    {/*
+                      The résumé is a PDF, not a page. Through next/link it was
+                      prefetched as a route whenever the footer scrolled into
+                      view, downloading the whole file on every page; as a
+                      plain link it loads only when someone opens it.
+                    */}
+                    {item.external ? (
+                      <a href={item.href} target="_blank" rel="noreferrer noopener" className={ITEM}>
+                        <span className="link-underline">{item.label}</span>
+                      </a>
+                    ) : (
+                      <Link href={item.href} className={ITEM}>
+                        <span className="link-underline">{item.label}</span>
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -57,12 +73,12 @@ export function SiteFooter({ locale }: { locale: Locale }) {
 
             <div>
               <h2 className="eyebrow mb-4">{t.footer.elsewhere}</h2>
-              <ul className="space-y-2.5">
+              <ul className={LIST}>
                 {profile.socials.map((social) => (
                   <li key={social.href}>
                     <a
                       href={social.href}
-                      className="group inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      className={ITEM}
                       {...(social.external
                         ? { target: '_blank', rel: 'noreferrer noopener' }
                         : {})}
@@ -83,14 +99,11 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             */}
             <div>
               <h2 className="eyebrow mb-4">{t.footer.detours}</h2>
-              <ul className="space-y-2.5">
+              <ul className={LIST}>
                 {asideNav.map((item) => (
                   <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="link-underline text-sm text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {item.label}
+                    <Link href={item.href} className={ITEM}>
+                      <span className="link-underline">{item.label}</span>
                     </Link>
                   </li>
                 ))}

@@ -30,7 +30,7 @@ export const ms: CommonStrings = {
     /** `<title>` on the home page, and the default share-card title. */
     name: (fullName, role) => `${fullName} — ${role}`,
     description:
-      'Pembangun full-stack dan pereka UX di Politeknik Nanyang. Tempat pertama dalam NYP × AWS Hackathon 2026. Kajian kes, tulisan dan kalendar yang terbuka untuk tempahan terus. Sedang mencari latihan industri kejuruteraan perisian pada 2027 di Singapura.',
+      'Pembangun full-stack dan pereka UX di Politeknik Nanyang. Sedang mencari latihan industri kejuruteraan perisian pada 2027 di Singapura. Tempat pertama dalam NYP × AWS Hackathon 2026. Kajian kes, tulisan dan kalendar yang terbuka untuk tempahan terus.',
     keywords: [
       'Richie Koh',
       'Koh Shan Shun',
@@ -50,6 +50,8 @@ export const ms: CommonStrings = {
 
   header: {
     homeAria: (fullName) => `${fullName} — laman utama`,
+    /* Beside the footer's "Navigasi pengaki". */
+    navAria: 'Navigasi utama',
     rebuild: 'Bina semula laman ini',
     openMenu: 'Buka menu',
     closeMenu: 'Tutup menu',

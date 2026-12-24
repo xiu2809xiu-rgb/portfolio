@@ -71,13 +71,26 @@ export function PitchClient() {
   );
 
   return (
+    /*
+      `data-immersive` takes the site's header and footer out of the page while
+      this covers it (globals.css): they would otherwise sit underneath, still
+      reachable by Tab and by a screen reader, and the footer's height would
+      give the page a scrollbar of its own.
+    */
     <div
+      data-immersive
       className={cn(
         'fixed inset-0 z-[60] overflow-hidden transition-colors duration-500',
-        light ? 'bg-white text-black' : 'bg-[#05070a] text-white',
+        light ? 'bg-white text-black [&_:focus-visible]:outline-black' : 'bg-[#05070a] text-white',
         shown.overheat && 'animate-[pitch-overheat_1100ms_ease-in-out_infinite]',
       )}
     >
+      {/*
+        The page's name, for anyone navigating by headings. The line in the
+        middle changes with the dial, so it cannot be the heading itself.
+      */}
+      <h1 className="sr-only">{t.meta.title}</h1>
+
       {/* Everything except the dial tips over near the end. */}
       <div
         className="absolute inset-0 transition-transform duration-700"
@@ -105,10 +118,14 @@ export function PitchClient() {
         {shown.plane && !still ? <PlaneBanner text={profile.email} light={light} /> : null}
         {shown.confetti ? <Confetti light={light} /> : null}
 
+        {/*
+          The label size from tablets up. A phone keeps the smaller one: on one
+          line at 11px the Malay badge is 400px wide, more than a 360px screen.
+        */}
         {shown.badge ? (
           <p
             className={cn(
-              'absolute left-1/2 top-[20%] z-10 -translate-x-1/2 whitespace-nowrap rounded-full border px-4 py-1.5 font-mono text-[0.58rem] uppercase tracking-[0.2em]',
+              'absolute left-1/2 top-[20%] z-10 -translate-x-1/2 whitespace-nowrap rounded-full border px-4 py-1.5 font-mono text-[0.58rem] uppercase tracking-[0.2em] sm:text-label',
               light ? 'border-black/20 bg-white/80 text-black/70' : 'border-lime/40 bg-black/60 text-lime',
             )}
           >
@@ -174,7 +191,7 @@ export function PitchClient() {
       <Link
         href="/"
         className={cn(
-          'absolute left-5 top-5 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 font-mono text-[0.62rem] uppercase tracking-[0.2em] backdrop-blur transition-colors',
+          'absolute left-5 top-5 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 font-mono text-label uppercase tracking-[0.2em] backdrop-blur transition-colors pointer-coarse:min-h-11',
           light
             ? 'border-black/15 bg-white/70 text-black/70 hover:border-black/40 hover:text-black'
             : 'border-white/12 bg-black/45 text-white/70 hover:border-lime/50 hover:text-white',
@@ -214,7 +231,7 @@ export function PitchClient() {
           <span>{t.slider.less}</span>
           <span
             className={cn(
-              'font-mono text-[0.62rem] not-italic tracking-[0.2em]',
+              'font-mono text-label not-italic tracking-[0.2em]',
               light ? 'text-black/40' : 'text-white/40',
             )}
           >

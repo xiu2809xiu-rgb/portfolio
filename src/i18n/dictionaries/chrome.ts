@@ -51,6 +51,14 @@ const en = {
     copyFailedDetail: 'Your browser blocked clipboard access.',
 
     /**
+     * When the palette's code fails to download on first use: the connection
+     * dropped, or the site was updated while the page stood open, and after an
+     * update only a reload reaches the new files.
+     */
+    unavailable: 'Could not open the command palette',
+    unavailableDetail: 'Part of it never arrived. Reloading the page fetches it again.',
+
+    /**
      * Words each fixed entry answers to, beyond its label.
      *
      * The one thing in a dictionary that is not picked by the page's language:
@@ -127,6 +135,9 @@ const zh: typeof en = {
     emailCopied: '邮箱地址已复制',
     copyFailed: '复制失败',
     copyFailedDetail: '浏览器不允许访问剪贴板。',
+
+    unavailable: '命令面板打开失败',
+    unavailableDetail: '有一部分没下载下来。刷新页面会重新下载。',
 
     /*
       Chinese only, each word set off by a space so it scores as the start of a

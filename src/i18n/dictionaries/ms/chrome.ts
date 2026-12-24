@@ -49,6 +49,15 @@ export const ms: ChromeStrings = {
     copyFailed: 'Tidak dapat menyalin',
     copyFailedDetail: 'Pelayar anda menyekat akses ke papan keratan.',
 
+    /**
+     * When the palette's code fails to download on first use: the connection
+     * dropped, or the site was updated while the page stood open, and after an
+     * update only a reload reaches the new files.
+     */
+    unavailable: 'Tidak dapat membuka palet arahan',
+    unavailableDetail:
+      'Sebahagian daripadanya tidak pernah sampai. Jika halaman dimuat semula, ia akan dimuat turun sekali lagi.',
+
     /*
       Malay words only, each set off by a space so it scores as the start of a
       word. The palette matches every language's list on every site, so a word

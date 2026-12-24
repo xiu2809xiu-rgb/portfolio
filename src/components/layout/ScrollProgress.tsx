@@ -43,6 +43,7 @@ export function ScrollProgress() {
 
   return (
     <div
+      data-site-chrome
       className="fixed inset-x-0 top-0 z-[55] h-0.5 bg-transparent"
       aria-hidden="true"
     >

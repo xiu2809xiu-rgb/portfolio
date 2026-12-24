@@ -75,7 +75,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
     <details ref={menu} className={cn('group/lang relative', className)}>
       <summary
         className={cn(
-          'flex h-[2.125rem] cursor-pointer list-none items-center gap-1.5 rounded-full border border-hairline px-3 text-muted-foreground transition-colors hover:border-lime/40 hover:bg-lime/5 hover:text-foreground group-open/lang:border-lime/40 group-open/lang:text-foreground [&::-webkit-details-marker]:hidden',
+          'flex h-[2.125rem] cursor-pointer list-none items-center gap-1.5 rounded-full border border-hairline px-3 text-muted-foreground transition-colors hover:border-lime/40 hover:bg-lime/5 hover:text-foreground group-open/lang:border-lime/40 group-open/lang:text-foreground pointer-coarse:h-11 [&::-webkit-details-marker]:hidden',
           labelStyle(locale),
         )}
       >

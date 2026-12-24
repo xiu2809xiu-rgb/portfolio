@@ -131,7 +131,7 @@ export function FlyingWork({ still }: { still: boolean }) {
                 preload="none"
                 className="block aspect-[16/10] w-full rounded-sm object-cover"
               />
-              <span className="block px-1 pb-0.5 pt-1 font-mono text-[0.55rem] uppercase tracking-widest text-white/80">
+              <span className="block px-1 pb-0.5 pt-1 font-mono text-label uppercase tracking-widest text-white/80">
                 {item.title}
               </span>
             </span>

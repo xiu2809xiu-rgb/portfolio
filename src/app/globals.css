@@ -97,6 +97,18 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/*
+  The smallest size a label is set at, as `text-label`: 11px, the least that
+  small print stays readable at on a phone held at arm's length. A plain theme
+  value rather than an inline one, so the utility reads the variable and the
+  Chinese and Tamil sites can raise it (see their typography blocks): both
+  scripts lose their detail at sizes Latin capitals survive.
+*/
+@theme {
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1.45;
+}
+
 :root,
 .dark {
   /* ── Brand ──────────────────────────────────────────────────────────── */
@@ -133,7 +145,12 @@
 
   --border: var(--brand-hairline);
   --input: rgb(255 255 255 / 0.1);
-  --ring: rgb(180 255 57 / 0.5);
+  /*
+    Opaque. The primitives draw their focus rings at half of this
+    (`ring-ring/50`), and with the token itself at half strength the ring came
+    out a quarter-strength lime, about 2:1 against the page.
+  */
+  --ring: var(--brand-lime);
 
   --chart-1: var(--brand-lime);
   --chart-2: var(--brand-aqua);
@@ -165,6 +182,19 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+
+  /*
+    One keyboard focus ring for the whole site: solid lime, two pixels, set off
+    from the element so it reads against a lime button as well as the dark page
+    (16:1 on ink). Left to the browser, focus was Chrome's thin auto ring in a
+    quarter-strength lime, about 2:1, and easy to lose entirely. Components
+    that draw their own ring (`outline-none` with a `ring-*` utility) override
+    this from the utilities layer.
+  */
+  :focus-visible {
+    outline: 2px solid var(--brand-lime);
+    outline-offset: 2px;
   }
 
   html {
@@ -218,6 +248,9 @@
 
     --tracking-tighter: 0em;
     --tracking-tight: 0em;
+
+    /* A character's strokes need a pixel more than a Latin capital at label size. */
+    --text-label: 0.75rem;
 
     font-synthesis: weight small-caps;
     /* Keeps closing punctuation off the start of a line and opening off the end. */
@@ -289,6 +322,9 @@
     --leading-snug: 1.5;
     --leading-normal: 1.65;
     --leading-relaxed: 1.8;
+
+    /* The vowel signs, and the pulli over a bare consonant, blur below 12px. */
+    --text-label: 0.75rem;
 
     font-synthesis: weight small-caps;
     text-wrap: pretty;
@@ -387,10 +423,11 @@
     }
   }
 
-  /* Monospaced overline used above every section heading. */
+  /* Monospaced overline used above every section heading. Never below the
+     label floor, which the Chinese and Tamil sites raise to 12px. */
   .eyebrow {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: max(0.7rem, var(--text-label));
     letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--muted-foreground);
@@ -445,6 +482,11 @@
   .pitch-range:focus-visible {
     outline: 2px solid var(--brand-lime);
     outline-offset: 6px;
+  }
+
+  /* Lime on the white infomercial stage is close to invisible. */
+  .pitch-range.pitch-range-light:focus-visible {
+    outline-color: #000000;
   }
 
   /* ── Toasts ───────────────────────────────────────────────────────────────
@@ -738,6 +780,23 @@
    the guard script sets this attribute before the first paint. */
 [data-intro='skip'] [data-intro-curtain] {
   display: none !important;
+}
+
+/* ── Full-screen routes ─────────────────────────────────────────────────────
+   /pitch and /drive cover the whole viewport with an interface of their own
+   and mark its root `data-immersive`. The root layout still renders the
+   header, menu, footer and progress bar for them, underneath, so without this
+   the chrome stayed in the tab order and the accessibility tree while hidden
+   from sight (eleven Tab stops that showed nothing), and the footer's height
+   gave the page a scrollbar that scrolled nothing. `display: none` takes the
+   chrome out of all three at once. Unlayered, so it wins over the utility
+   classes that give each piece its display. */
+html:has([data-immersive]) {
+  overflow: hidden;
+}
+
+body:has([data-immersive]) [data-site-chrome] {
+  display: none;
 }
 
 /* ── /pitch escalation ──────────────────────────────────────────────────────
