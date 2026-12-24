@@ -83,8 +83,11 @@ export function ProcessSection() {
                 ) : null}
               </div>
 
-              {/* Progress rail: fills as the steps advance. */}
-              <div className="flex items-center gap-1.5" aria-hidden>
+              {/* Progress rail: fills as the steps advance. The margin is the
+                  least space above it: a card sized to its own text, the
+                  tallest in the stack or any card in the list, has no spare
+                  height for justify-between to put there. */}
+              <div className="mt-5 flex items-center gap-1.5" aria-hidden>
                 {processSteps.map((other) => (
                   <span
                     key={other.index}
