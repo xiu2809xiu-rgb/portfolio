@@ -298,7 +298,12 @@ export const projects: readonly Project[] = [
         "        return redirect(url_for('tickets.view_ticket', id=new_ticket.id))",
       ].join('\n'),
     },
-    video: 'https://www.youtube.com/embed/o2QogoL6NY0',
+    /*
+      No demo video for now. The recording on YouTube (o2QogoL6NY0) is private, so
+      the embed showed every visitor "This video is private" under the Demo
+      heading. Once it is public or unlisted, restore
+      video: 'https://www.youtube.com/embed/o2QogoL6NY0', and the section returns.
+    */
     learnings: [
       'Implementing CRUD operations with proper input validation and error messages that guide users.',
       'Building role-based access control to separate admin and user functionality.',
@@ -424,7 +429,12 @@ export const projects: readonly Project[] = [
         '};',
       ].join('\n'),
     },
-    video: 'https://www.youtube.com/embed/5famyxXy_qg',
+    /*
+      No demo video for now. The recording on YouTube (5famyxXy_qg) is private, so
+      the embed showed every visitor "This video is private" under the Demo
+      heading. Once it is public or unlisted, restore
+      video: 'https://www.youtube.com/embed/5famyxXy_qg', and the section returns.
+    */
     learnings: [
       'Building a complete website from wireframe to deployment with HTML5, CSS3, and JavaScript.',
       'Implementing responsive design with the Bootstrap grid for a mobile-first approach.',
