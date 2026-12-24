@@ -54,10 +54,10 @@ const en = {
      * Words each fixed entry answers to, beyond its label.
      *
      * The one thing in a dictionary that is not picked by the page's language:
-     * the palette matches every entry against both lists at once. Someone who
-     * reads both languages types whichever word comes to mind first, so `作品`
-     * has to find Work on the English site and `work` has to find 作品 on the
-     * Chinese one.
+     * the palette matches every entry against every language's list at once.
+     * Someone who reads two of the languages types whichever word comes to mind
+     * first, so `作品` has to find Work on the English site and `work` has to
+     * find 作品 on the Chinese one.
      */
     search: {
       home: 'home start',

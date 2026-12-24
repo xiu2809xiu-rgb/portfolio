@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/command';
 import { navigationContent } from '@/content/localized/navigation';
 import { profileContent } from '@/content/localized/profile';
+import { locales } from '@/i18n/config';
 import { chromeDict } from '@/i18n/dictionaries/chrome';
 import { commonDict } from '@/i18n/dictionaries/common';
 import { useLocalizePath, useT } from '@/i18n/LocaleProvider';
@@ -37,17 +38,25 @@ interface CommandPaletteProps {
 type SearchKey = keyof (typeof chromeDict)['en']['palette']['search'];
 
 /**
- * What a fixed entry is matched against.
+ * What a fixed entry is matched against: the label it shows, and the words it
+ * answers to in every language.
  *
- * Read from both languages on purpose, not from the current one: a bilingual
- * reader types whichever word comes first, so `作品` has to find Work on the
- * English site and `work` has to find 作品 on the Chinese one. cmdk also uses
- * `value` as the item's identity, so that stays the English list everywhere and
- * the Chinese list rides along as keywords.
+ * Every language's list, on purpose, not only the current one's: a reader who
+ * knows two of the site's languages types whichever word comes first, so `作品`
+ * has to find Work on the English site, `work` has to find it on the Chinese
+ * one, `kerja` on the Tamil one, and so on. cmdk uses `value` as the item's
+ * identity and, once it is given, matches against it instead of the item's
+ * text — so `value` stays the English list everywhere, and the visible label and
+ * the other languages' lists ride along as keywords.
  */
-const searchTerms = (entry: SearchKey) => ({
+const searchTerms = (entry: SearchKey, label: string) => ({
   value: chromeDict.en.palette.search[entry],
-  keywords: [chromeDict.zh.palette.search[entry]],
+  keywords: [
+    label,
+    ...locales
+      .filter((each) => each !== 'en')
+      .map((each) => chromeDict[each].palette.search[entry]),
+  ],
 });
 
 /**
@@ -155,19 +164,19 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
           <CommandEmpty>{t.empty}</CommandEmpty>
 
           <CommandGroup heading={t.groups.goTo}>
-            <CommandItem onSelect={() => go('/')} {...searchTerms('home')}>
+            <CommandItem onSelect={() => go('/')} {...searchTerms('home', pageLabel('/'))}>
               <Home /> {pageLabel('/')}
             </CommandItem>
-            <CommandItem onSelect={() => go('/work')} {...searchTerms('work')}>
+            <CommandItem onSelect={() => go('/work')} {...searchTerms('work', pageLabel('/work'))}>
               <Braces /> {pageLabel('/work')}
             </CommandItem>
-            <CommandItem onSelect={() => go('/blog')} {...searchTerms('blog')}>
+            <CommandItem onSelect={() => go('/blog')} {...searchTerms('blog', pageLabel('/blog'))}>
               <BookOpen /> {pageLabel('/blog')}
             </CommandItem>
-            <CommandItem onSelect={() => go('/uses')} {...searchTerms('uses')}>
+            <CommandItem onSelect={() => go('/uses')} {...searchTerms('uses', pageLabel('/uses'))}>
               <Wrench /> {pageLabel('/uses')}
             </CommandItem>
-            <CommandItem onSelect={() => go('/book')} {...searchTerms('book')}>
+            <CommandItem onSelect={() => go('/book')} {...searchTerms('book', common.header.bookSession)}>
               <CalendarClock /> {common.header.bookSession}
               <CommandShortcut>↵</CommandShortcut>
             </CommandItem>
@@ -179,10 +188,10 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
             not have to step over a driving game to find it.
           */}
           <CommandGroup heading={common.footer.detours}>
-            <CommandItem onSelect={() => go('/drive')} {...searchTerms('drive')}>
+            <CommandItem onSelect={() => go('/drive')} {...searchTerms('drive', pageLabel('/drive'))}>
               <Car /> {pageLabel('/drive')}
             </CommandItem>
-            <CommandItem onSelect={() => go('/pitch')} {...searchTerms('pitch')}>
+            <CommandItem onSelect={() => go('/pitch')} {...searchTerms('pitch', pageLabel('/pitch'))}>
               <Megaphone /> {pageLabel('/pitch')}
             </CommandItem>
           </CommandGroup>
@@ -233,21 +242,21 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
 
           <CommandSeparator />
           <CommandGroup heading={t.groups.actions}>
-            <CommandItem onSelect={copyEmail} {...searchTerms('copyEmail')}>
+            <CommandItem onSelect={copyEmail} {...searchTerms('copyEmail', t.copyEmail)}>
               {copied ? <Check className="text-lime" /> : <Copy />}
               {t.copyEmail}
               <CommandShortcut className="font-mono">{profile.email}</CommandShortcut>
             </CommandItem>
             <CommandItem
               onSelect={() => run(() => window.open(profile.resume, '_blank'))}
-              {...searchTerms('resume')}
+              {...searchTerms('resume', t.downloadResume)}
             >
               <Download /> {t.downloadResume}
             </CommandItem>
             {/* Each language has its own feed, so this opens the one being read. */}
             <CommandItem
               onSelect={() => openExternal(localize('/blog/rss.xml'))}
-              {...searchTerms('rss')}
+              {...searchTerms('rss', t.rssFeed)}
             >
               <Rss /> {t.rssFeed}
             </CommandItem>
@@ -257,19 +266,19 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
           <CommandGroup heading={common.footer.elsewhere}>
             <CommandItem
               onSelect={() => openExternal('https://github.com/Richie280907')}
-              {...searchTerms('github')}
+              {...searchTerms('github', 'GitHub')}
             >
               <Code2 /> GitHub <ArrowUpRight className="ml-auto size-3 opacity-50" />
             </CommandItem>
             <CommandItem
               onSelect={() => openExternal('https://www.linkedin.com/in/richiekoh2809/')}
-              {...searchTerms('linkedin')}
+              {...searchTerms('linkedin', 'LinkedIn')}
             >
               <Briefcase /> LinkedIn <ArrowUpRight className="ml-auto size-3 opacity-50" />
             </CommandItem>
             <CommandItem
               onSelect={() => run(() => { window.location.href = `mailto:${profile.email}`; })}
-              {...searchTerms('sendEmail')}
+              {...searchTerms('sendEmail', t.sendEmail)}
             >
               <Mail /> {t.sendEmail} <ArrowUpRight className="ml-auto size-3 opacity-50" />
             </CommandItem>
