@@ -109,7 +109,9 @@ export const ms: DriveStrings = {
   hud: {
     next: (position: number, total: number) => `Seterusnya · ${position} daripada ${total}`,
     allFound: (total: number) => `Kesemua ${total} ditemui`,
-    wholeCv: 'Itulah keseluruhan CV. Pandulah sepuas hati.',
+    allDone: 'Pandulah sepuas hati.',
+    allWork: 'Lihat semua hasil kerja',
+    distance: (metres: number) => `${metres} m`,
     speedUnit: 'km/j',
     /** How long a full day and night takes, in real minutes. */
     dayLength: (minutes: number) => `Sehari ${minutes} minit`,

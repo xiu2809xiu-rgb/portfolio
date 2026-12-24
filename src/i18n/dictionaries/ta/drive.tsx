@@ -111,7 +111,9 @@ export const ta: DriveStrings = {
   hud: {
     next: (position: number, total: number) => `அடுத்து · ${total}இல் ${position}`,
     allFound: (total: number) => `${total} இடங்களும் கண்டுபிடிக்கப்பட்டன`,
-    wholeCv: 'இதுதான் முழுச் சுயவிவரக் குறிப்பு. விரும்பும் வரை சுற்றி ஓட்டுங்கள்.',
+    allDone: 'விரும்பும் வரை சுற்றி ஓட்டுங்கள்.',
+    allWork: 'எல்லாப் படைப்புகளையும் பாருங்கள்',
+    distance: (metres: number) => `${metres} மீ`,
     speedUnit: 'கி.மீ/மணி',
     /** How long a full day and night takes, in real minutes. */
     dayLength: (minutes: number) => `${minutes} நிமிடத்தில் ஒரு நாள்`,

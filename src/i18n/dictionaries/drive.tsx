@@ -106,7 +106,15 @@ const en = {
   hud: {
     next: (position: number, total: number) => `Next · ${position} of ${total}`,
     allFound: (total: number) => `All ${total} found`,
-    wholeCv: 'That is the whole CV. Drive around as long as you like.',
+    /*
+     * Under "All 6 found". It used to say this was the whole CV, but two of the
+     * projects on /work have no stop on the map, so the panel now ends with a
+     * link to all of them instead.
+     */
+    allDone: 'Drive around as long as you like.',
+    allWork: 'See all the work',
+    /** The distance to the next stop, beside the compass. */
+    distance: (metres: number) => `${metres} m`,
     speedUnit: 'kph',
     /** How long a full day and night takes, in real minutes. */
     dayLength: (minutes: number) => `${minutes} min day`,
@@ -212,7 +220,9 @@ const zh: typeof en = {
   hud: {
     next: (position, total) => `下一站 · ${position}/${total}`,
     allFound: (total) => `${total} 站都到过了`,
-    wholeCv: '整份简历就这些了。想开多久就开多久。',
+    allDone: '想开多久就开多久。',
+    allWork: '看全部作品',
+    distance: (metres) => `${metres} 米`,
     /* The form Chinese readers know the unit by, and what the cockpit dial says. */
     speedUnit: 'km/h',
     dayLength: (minutes) => `${minutes} 分钟一昼夜`,

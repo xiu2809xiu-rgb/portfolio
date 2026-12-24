@@ -210,7 +210,7 @@ export function Hud({
           needleRef.current.style.transform = `rotate(${zoneState.targetHeading}rad)`;
         }
         if (distanceRef.current && zoneState.target) {
-          distanceRef.current.textContent = `${Math.round(zoneState.targetDistance)} m`;
+          distanceRef.current.textContent = t.hud.distance(Math.round(zoneState.targetDistance));
         }
 
         if (zoneState.version !== seenVersion.current) {
@@ -225,7 +225,8 @@ export function Hud({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [handle, clockRef, zoneRef]);
+    // t.hud is the locale's own dictionary object, so it changes only with the language.
+  }, [handle, clockRef, zoneRef, t.hud]);
 
   /*
     The controls card counts down from the moment the car can be driven, not
@@ -329,7 +330,7 @@ export function Hud({
                 ref={distanceRef}
                 className="shrink-0 font-mono text-xs tabular-nums text-lime"
               >
-                0 m
+                {t.hud.distance(0)}
               </span>
             </>
           ) : (
@@ -338,8 +339,15 @@ export function Hud({
                 {t.hud.allFound(districts.length)}
               </span>
               <span className="mt-0.5 block font-heading text-sm font-bold tracking-tight text-white">
-                {t.hud.wholeCv}
+                {t.hud.allDone}
               </span>
+              {/* The panel lets clicks through to the drive; this link takes them. */}
+              <Link
+                href="/work"
+                className="pointer-events-auto mt-1 inline-block font-mono text-[0.6rem] uppercase tracking-[0.18em] text-lime underline-offset-4 hover:underline focus-visible:underline"
+              >
+                {t.hud.allWork}
+              </Link>
             </span>
           )}
         </div>
