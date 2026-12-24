@@ -51,8 +51,9 @@ const KEYFRAMES =
  * The page underneath comes in the same HTML and is drawn behind the curtain
  * from the first paint (see template.tsx), so the curtain lifts onto the page
  * rather than onto black. That relies on the hero drawing its words from the
- * first paint as well: a hero whose entrance waits for the scripts is still
- * coming in when the curtain lifts on a slow phone.
+ * first paint as well, with nothing the main thread has to run: a hero whose
+ * entrance waits for the scripts, or animates something the compositor cannot
+ * (a blur, say), is still coming in when the curtain lifts on a slow phone.
  *
  * Whether it shows at all is decided before first paint by `introGuardScript`
  * in `./intro-guard`: only on the home page, only the first page of a visit,
