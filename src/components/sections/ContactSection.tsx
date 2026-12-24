@@ -8,6 +8,7 @@ import { commonDict } from '@/i18n/dictionaries/common';
 import { sectionsDict } from '@/i18n/dictionaries/sections';
 import { useLocale, useT } from '@/i18n/LocaleProvider';
 import type { Locale } from '@/i18n/config';
+import { cn } from '@/lib/utils';
 import { LanyardBadge } from './LanyardBadge';
 
 /*
@@ -18,6 +19,17 @@ import { LanyardBadge } from './LanyardBadge';
   一起做点了不起的 / 东西, stranding the noun.
 */
 const UPRIGHT_ACCENT: ReadonlySet<Locale> = new Set(['zh', 'ta']);
+
+/*
+  The heading's smallest size is lower in Tamil. Its last word, உருவாக்குவோம்,
+  is 362px wide at 2.25rem: wider than the column on a 360px or a 390px phone,
+  so it ran past the edge of the screen and was cut off there. At 1.75rem it is
+  281px. Above about 400px wide the 7vw middle term takes over, as in the other
+  languages.
+*/
+const HEADING_SIZE: Partial<Record<Locale, string>> = {
+  ta: 'text-[clamp(1.75rem,7vw,4.25rem)]',
+};
 
 /**
  * Closing call to action, with the draggable ID badge alongside it.
@@ -52,7 +64,12 @@ export function ContactSection() {
         <div className="text-center lg:text-left">
           <Reveal>
             <p className="eyebrow">{t.eyebrow('08')}</p>
-            <h2 className="mt-5 font-heading text-[clamp(2.25rem,7vw,4.25rem)] font-extrabold leading-[1.02] tracking-[-0.03em]">
+            <h2
+              className={cn(
+                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em]',
+                HEADING_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.25rem)]',
+              )}
+            >
               {t.heading((words) => (
                 <span className={accent}>{words}</span>
               ))}
