@@ -232,6 +232,43 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
   }, [world, rapier]);
 
   /*
+    The driver's input as the lamps should show it. The body lights the white
+    reversing lamp whenever the pedal is below zero, and the brake lamps for
+    Space; but S and the brake pedal brake a car still rolling forwards
+    before they reverse it, and W brakes one rolling backwards. Braking with S
+    lit the reversing lamp, and braking with W lit nothing. While the pedal
+    brakes, the body is shown it at rest and the brake on.
+  */
+  const lamps = useMemo<DriveInputRef>(
+    () => ({
+      current: {
+        get steer() {
+          return input.current.steer;
+        },
+        get throttle() {
+          return handle.current?.braking ? 0 : input.current.throttle;
+        },
+        get brake() {
+          return input.current.brake || (handle.current?.braking ?? false);
+        },
+        get reset() {
+          return input.current.reset;
+        },
+        get interact() {
+          return input.current.interact;
+        },
+        get horn() {
+          return input.current.horn;
+        },
+        get view() {
+          return input.current.view;
+        },
+      },
+    }),
+    [input, handle],
+  );
+
+  /*
     Knocks, for the sound: the hardest push the body takes from anything it
     meets, kept until the sound has read it. Rapier reports one only past
     KNOCK_MIN_FORCE, so leaning on a wall or a crate sends nothing. Called
@@ -591,7 +628,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
         onContactForce={knock}
       />
 
-      <CarBody key={vehicle.id} clock={clock} vehicle={vehicle} input={input} onScreen={onScreen} />
+      <CarBody key={vehicle.id} clock={clock} vehicle={vehicle} input={lamps} onScreen={onScreen} />
       <Cockpit vehicle={vehicle} input={input} handle={handle} clock={clock} />
 
       {[0, 1, 2, 3].map((i) => (

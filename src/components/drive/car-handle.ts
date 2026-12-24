@@ -37,7 +37,10 @@ export interface CarHandle {
   grounded: number;
   /** How hard the tyres are sliding, 0 to 1, for the sound. Written by every physics step. */
   slip: number;
-  /** Whether the pedal is braking the car rather than driving it, so the engine is not revved by it. */
+  /**
+   * Whether the pedal is braking the car rather than driving it: the engine is
+   * not revved by it, and the brake lamps show it, not the reversing lamp.
+   */
   braking: boolean;
   /**
    * The hardest knock the body has taken since the sound last looked, in
