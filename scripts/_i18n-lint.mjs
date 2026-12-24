@@ -115,6 +115,13 @@ function lintTypeScript(file) {
 
 function lintMdx(file) {
   let fenced = false;
+  /*
+    Inline code stands in as a word. In Chinese it gets spaces of its own, so
+    the spacing rules see a Latin word beside Han; in Malay and Tamil the
+    spaces are already in the prose around it, and adding more would read as
+    a doubled space or a space before the comma that follows the code.
+  */
+  const code = languageOf(file) === 'zh' ? ' x ' : 'x';
   readFileSync(file, 'utf8')
     .split('\n')
     .forEach((raw, index) => {
@@ -124,7 +131,7 @@ function lintMdx(file) {
       }
       if (fenced) return;
       const prose = raw
-        .replace(/`[^`]*`/g, ' x ') // inline code
+        .replace(/`[^`]*`/g, code) // inline code
         .replace(/\]\([^)]*\)/g, ']') // link targets
         .replace(/<[^>]+>/g, ' ') // tags and their attributes
         .replace(/^(\s*)([-*]|\d+\.)\s+/, '$1') // list markers

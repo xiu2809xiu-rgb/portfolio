@@ -116,7 +116,12 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
                 className="object-cover object-top"
               />
             </span>
-            <span className="block truncate px-1.5 py-1 text-[0.58rem] text-muted-foreground">
+            {/*
+              Two lines rather than one cut short: a caption that fits in
+              English runs half as long again in Malay and twice as long in
+              Tamil, and "Bahagian Hero La…" names nothing.
+            */}
+            <span className="line-clamp-2 px-1.5 py-1 text-left text-[0.6rem] leading-snug text-muted-foreground">
               {shot.title}
             </span>
           </button>

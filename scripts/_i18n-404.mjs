@@ -30,6 +30,10 @@ const CASES = [
   { path: '/zh/blog/nope', lang: 'zh-Hans', heading: '这个页面不存在' },
   { path: '/fr/work', lang: 'en', heading: 'This page doesn’t exist' },
   { path: '/zh/a/b/c', lang: 'zh-Hans', heading: '这个页面不存在' },
+  { path: '/ms/nope', lang: 'ms', heading: 'Halaman ini tidak wujud' },
+  { path: '/ms/work/nope', lang: 'ms', heading: 'Halaman ini tidak wujud' },
+  { path: '/ta/blog/nope', lang: 'ta', heading: 'இந்தப் பக்கம் இல்லை' },
+  { path: '/ta/a/b/c', lang: 'ta', heading: 'இந்தப் பக்கம் இல்லை' },
 ];
 
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });

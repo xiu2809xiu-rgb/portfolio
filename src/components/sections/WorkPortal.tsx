@@ -472,12 +472,19 @@ function ProjectCard({
         engraving on the mount — which is how the reference labels each project —
         rather than as a second panel stacked under the media.
       */}
+      {/*
+        The name may take a second line rather than be cut short: at the rail's
+        width "SMARTRECAP CITED CLASS…" was all a phone showed in English, and in
+        Malay and Tamil, whose names run longer, rather less. On a phone the
+        tracking is tighter and the serial gives way, since the index beside the
+        name already says where this card sits.
+      */}
       <div className="flex items-baseline justify-between gap-3 px-1 pb-0.5 pt-2.5">
-        <p className="flex min-w-0 items-baseline gap-2 font-mono text-[0.62rem] uppercase tracking-[0.18em]">
+        <p className="flex min-w-0 items-baseline gap-2 font-mono text-[0.62rem] uppercase tracking-[0.1em] sm:tracking-[0.18em]">
           <span className="text-lime">
             {project.index ?? String(index + 1).padStart(2, '0')}
           </span>
-          <span className="truncate text-foreground/85">
+          <span className="line-clamp-2 text-foreground/85">
             {projectName(project)}
           </span>
         </p>
@@ -487,7 +494,9 @@ function ProjectCard({
           reference labels each mount with a code, not a job description.
         */}
         <span className="flex shrink-0 items-center gap-1.5 font-mono text-[0.62rem] uppercase tracking-[0.18em] text-muted-foreground">
-          {`${project.index ?? String(index + 1).padStart(2, '0')}/${String(projects.length).padStart(2, '0')}`}
+          <span className="hidden sm:inline">
+            {`${project.index ?? String(index + 1).padStart(2, '0')}/${String(projects.length).padStart(2, '0')}`}
+          </span>
           <ArrowUpRight
             className={cn(
               'size-3.5 transition-transform',

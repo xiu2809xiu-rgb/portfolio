@@ -18,17 +18,18 @@
   --color-foreground: var(--foreground);
 
   /*
-    Each stack has two hooks, `--font-lead` and `--font-script*`, that are only
-    defined on the Chinese and Tamil sites (see "Chinese typography" and "Tamil
-    typography" below). Undefined, they fall back to a font that is already in
-    the stack, so on the English and Malay sites these resolve to exactly the
-    lists they have always been.
+    Each stack has hooks — `--font-lead`, `--font-mono-lead` and
+    `--font-script*` — that are only defined on the Chinese and Tamil sites (see
+    "Chinese typography" and "Tamil typography" below). Undefined, they fall
+    back to a font that is already in the stack, so on the English and Malay
+    sites these resolve to exactly the lists they have always been.
   */
   --font-sans:
     var(--font-lead, var(--font-outfit)), var(--font-outfit), var(--font-script, ui-sans-serif),
     ui-sans-serif, system-ui, sans-serif;
   --font-mono:
-    var(--font-space-mono), var(--font-script, ui-monospace), ui-monospace, SFMono-Regular, monospace;
+    var(--font-mono-lead, var(--font-space-mono)), var(--font-space-mono),
+    var(--font-script, ui-monospace), ui-monospace, SFMono-Regular, monospace;
   --font-heading:
     var(--font-lead, var(--font-outfit)), var(--font-outfit), var(--font-script, ui-sans-serif),
     ui-sans-serif, system-ui, sans-serif;
@@ -246,7 +247,34 @@
        as one word set wide.
      · Tamil has no italic, so a slanted one is never synthesised.
   */
+  /*
+     · The small mono labels are set in Space Mono, whose space is as wide as
+       its letters — fine between Latin capitals, but between Tamil words it
+       opens a gap twice the size of the words' own spacing. `Tamil UI` claims
+       Tamil and the space itself for the system Tamil face, so a label reads
+       as one phrase while its Latin letters and digits stay in Space Mono.
+  */
+  @font-face {
+    font-family: 'Tamil UI';
+    src:
+      local('Noto Sans Tamil'), local('NotoSansTamil-Regular'), local('Tamil Sangam MN'),
+      local('TamilSangamMN'), local('Nirmala UI'), local('NirmalaUI'), local('Latha');
+    font-weight: 100 500;
+    unicode-range: U+0020, U+00A0, U+0B80-0BFF, U+200C-200D;
+  }
+
+  @font-face {
+    font-family: 'Tamil UI';
+    src:
+      local('Noto Sans Tamil Bold'), local('NotoSansTamil-Bold'), local('Tamil Sangam MN Bold'),
+      local('TamilSangamMN-Bold'), local('Nirmala UI Bold'), local('NirmalaUI-Bold'),
+      local('Latha Bold');
+    font-weight: 600 900;
+    unicode-range: U+0020, U+00A0, U+0B80-0BFF, U+200C-200D;
+  }
+
   html:lang(ta) {
+    --font-mono-lead: 'Tamil UI';
     --font-script:
       'Noto Sans Tamil', 'Tamil Sangam MN', 'Nirmala UI', 'Latha', 'Lohit Tamil', 'Mukta Malar';
     --font-script-serif:
@@ -254,8 +282,8 @@
 
     --tracking-tighter: 0em;
     --tracking-tight: 0em;
-    --tracking-wider: 0.025em;
-    --tracking-widest: 0.05em;
+    --tracking-wider: 0.01em;
+    --tracking-widest: 0.02em;
 
     --leading-tight: 1.4;
     --leading-snug: 1.5;
@@ -931,6 +959,14 @@
 :lang(zh-Hans) [class*='tracking-[-'],
 :lang(ta) [class*='tracking-[-'] {
   letter-spacing: 0;
+}
+
+/* And the hand-set wide tracking of the small labels (`tracking-[0.2em]`,
+   `.eyebrow`), which spaces Tamil out syllable by syllable (see "Tamil
+   typography"). */
+:lang(ta) [class*='tracking-[0.'],
+:lang(ta) .eyebrow {
+  letter-spacing: 0.02em;
 }
 
 /* Emphasis without italics. Chinese marks it the way its own typography does,
