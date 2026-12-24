@@ -43,6 +43,8 @@ interface HeroSetting {
 
   Its accent is colour alone. Chinese has no italic, and a Song face dropped into
   a sans sentence reads as a font that failed to load rather than as emphasis.
+  The accent is a link, underlined, so the 着重号 the site gives Chinese
+  emphasis are left off it: dots under an underline read as noise.
 
   Malay is set like English: the same alphabet, words of much the same length.
 
@@ -58,7 +60,7 @@ const SETTING: Record<Locale, HeroSetting> = {
   },
   zh: {
     headline: 'text-[clamp(2.25rem,7.5vw,4.25rem)] leading-[1.15]',
-    accent: 'not-italic text-foreground',
+    accent: 'not-italic text-foreground [text-emphasis:none]!',
   },
   ms: {
     headline: 'text-[clamp(2.5rem,9vw,5.5rem)] leading-[0.95] tracking-[-0.03em]',
@@ -147,7 +149,18 @@ export function HeroSection() {
           >
             {t.intro(
               (stop) => <RotatingWord words={heroRotation} after={stop} className="text-lime" />,
-              (text) => <em className={setting.accent}>{text}</em>,
+              (text) => (
+                /*
+                  The hackathon is the strongest thing on the page, and its case
+                  study is five screens down: the same words, as a way there.
+                */
+                <Link
+                  href="/work/smartrecap"
+                  className="underline decoration-lime/50 decoration-1 underline-offset-[0.25em] transition-colors hover:decoration-lime"
+                >
+                  <em className={setting.accent}>{text}</em>
+                </Link>
+              ),
             )}
           </p>
 
