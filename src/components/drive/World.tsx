@@ -22,6 +22,7 @@ import { PlazaLetters } from './PlazaLetters';
 import { Trees } from './Trees';
 import type { DayNight } from './useDayNight';
 import type { Quality } from './quality';
+import { lightsFor } from './WarmUp';
 
 function seeded(seed: number) {
   let value = seed;
@@ -865,13 +866,17 @@ function StreetLamps({
   const bulbs = useRef<THREE.MeshStandardMaterial[]>([]);
   const lights = useRef<THREE.PointLight[]>([]);
 
-  useFrame(() => {
-    const night = clock.current ? 1 - clock.current.daylight : 0;
+  useFrame((three) => {
+    const day = clock.current;
+    const night = day ? 1 - day.daylight : 0;
     for (const bulb of bulbs.current) if (bulb) bulb.emissiveIntensity = 0.12 + night * 3.2;
+    /* The bulbs glow at once; their light comes on once the shaders for it
+       are ready, and comes up then (lightsFor). */
+    const lit = day ? lightsFor(three.scene, day, three.clock.elapsedTime) : null;
     for (const light of lights.current) {
       if (!light) continue;
-      light.intensity = night * 17;
-      light.visible = night > 0.08;
+      light.intensity = night * 17 * (lit?.level ?? 0);
+      light.visible = lit?.night ?? false;
     }
   });
 

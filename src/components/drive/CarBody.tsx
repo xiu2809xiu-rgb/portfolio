@@ -10,8 +10,9 @@ import { carModels, type Point } from '@/content/drive-car-models';
 import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
-import { asShown, compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
-import { canPrefilter, useSkyReflection } from './sky-reflection';
+import { asShown, compileNow, meshesUnder, shadowsOf, whenReady, type Compiling } from './compile-ahead';
+import { reflectionOf, useSkyReflection } from './sky-reflection';
+import { lightsFor } from './WarmUp';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
@@ -719,12 +720,14 @@ export function CarBody({
       Headlights follow the same daylight curve as the street lamps rather than a
       separate switch, so they come up through dusk instead of snapping on. Two
       spot lights are cheap; two shadow-casting spot lights are not, so they do
-      not cast.
+      not cast. Like the lamps, they come on once the shaders for them are
+      ready, and come up then (lightsFor); the lenses glow at once.
     */
+    const lit = clock?.current ? lightsFor(state.scene, clock.current, state.clock.elapsedTime) : null;
     for (const beam of beams.current) {
       if (!beam) continue;
-      beam.intensity = dark * 90;
-      beam.visible = dark > 0.08;
+      beam.intensity = dark * 90 * (lit?.level ?? 0);
+      beam.visible = lit?.night ?? false;
     }
     /* All but off by day. Lit at 0.4 the whole lens glowed one flat colour, a
        sticker over the lamp; unlit, it shows what it reflects. */
@@ -1065,15 +1068,15 @@ function usePrecompiled(
     const since = gl.info.render.frame;
     const compile = () => {
       if (!live || shown) return;
-      /* After a frame: see above. A GPU that cannot draw the reflection is
-         never given one to wait for. */
-      if (gl.info.render.frame === since || (!reflecting.envMap && canPrefilter(gl))) {
+      /* After a frame: see above. The reflection is bound in the first, before
+         anything is painted into it, except where it is unavailable. */
+      if (gl.info.render.frame === since || (!reflecting.envMap && reflectionOf(gl) !== 'unavailable')) {
         frame = requestAnimationFrame(compile);
         return;
       }
       try {
         const programs = asShown(at.current ?? scene, () =>
-          compileNow(gl, scene, camera, meshesUnder(model), onScreen),
+          compileNow(gl, scene, camera, [...meshesUnder(model), ...shadowsOf(model, gl.shadowMap.type)], onScreen),
         );
         compiling = whenReady(programs, COMPILE_LIMIT_MS);
         void compiling.ready.then((ready) => {

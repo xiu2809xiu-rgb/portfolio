@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { compileAlone, whenReady, type Compiling } from './compile-ahead';
 import { daylightAt, elevationAt, paletteAt, START_AT, type DayNight } from './useDayNight';
 
 /**
@@ -34,8 +35,9 @@ import { daylightAt, elevationAt, paletteAt, START_AT, type DayNight } from './u
  */
 
 /* 256 across prefilters to cube faces of 64 texels, a little under 1.4
-   degrees each. The map is 336x256 half floats, 0.7MB, and the filter keeps
-   a scratch target of the same size for repainting. */
+   degrees each. The map is 336x256 half floats, 0.7MB (half that where it is
+   8-bit, see filterAhead), and the filter keeps a scratch target of the same
+   size for repainting. */
 const WIDTH = 256;
 const HEIGHT = 128;
 const HORIZON = HEIGHT / 2;
@@ -44,11 +46,28 @@ const HORIZON = HEIGHT / 2;
 const STEPS_PER_DAY = 192;
 /** Not painted again sooner than this, however fast the clock is dragged. */
 const REPAINT_MS = 120;
+/**
+ * However long the driver takes over the filter's shaders, the first painting
+ * is filtered by then, under the loading screen: the world is shown at the
+ * latest two seconds later (HoldUntilCompiled).
+ */
+const FILTER_LIMIT_MS = 6000;
+
+/**
+ * Where the car's reflection is on a renderer: its filter's shaders still
+ * compiling, so nothing painted yet; painted and ready; or unavailable, on a
+ * GPU that cannot draw into the filter's targets at all.
+ */
+export type Reflection = 'compiling' | 'ready' | 'unavailable';
 
 interface Sky {
-  /** The prefiltered map: the same texture for as long as this sky lasts. */
-  readonly texture: THREE.Texture;
-  /** Paints and prefilters again if the clock has moved on a step. */
+  /**
+   * The prefiltered map: the same texture for as long as this sky lasts,
+   * bound before anything is painted into it. Null where it is unavailable.
+   */
+  readonly texture: THREE.Texture | null;
+  readonly state: Reflection;
+  /** Paints and prefilters again if the clock has moved on a step; first, once the filter's shaders are ready. */
   update(clock: DayNight | null | undefined): void;
   /**
    * How much brighter the sky is at the clock's time than as last painted, as
@@ -92,7 +111,19 @@ function skyFor(gl: THREE.WebGLRenderer, clock: DayNight | null | undefined): Sk
   return sky;
 }
 
+/** No reflection: a GPU that cannot draw into the filter's targets. */
+const UNAVAILABLE: Sky = { texture: null, state: 'unavailable', update() {}, glide: () => 1 };
+
 function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
+  const pmrem = new THREE.PMREMGenerator(gl);
+  /* Without float targets only the filter set up ahead, in 8-bit, can draw. */
+  const eightBit = !canPrefilter(gl);
+  const ahead = filterAhead(gl, pmrem, eightBit);
+  if (!ahead && eightBit) {
+    pmrem.dispose();
+    return UNAVAILABLE;
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -101,7 +132,6 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
   source.mapping = THREE.EquirectangularReflectionMapping;
   source.colorSpace = THREE.SRGBColorSpace;
   const skyline = theSkyline();
-  const pmrem = new THREE.PMREMGenerator(gl);
 
   const paintAndFilter = (step: number, into?: THREE.WebGLRenderTarget) => {
     if (ctx) paint(ctx, paintState(step), skyline);
@@ -119,16 +149,28 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
   let paintedAt = performance.now();
   let paintedLight = lightOf(painted);
   let glided = { at: painted, light: paintedLight };
-  const target = paintAndFilter(painted);
+  /* Where the filter could not be set up ahead, the first painting is
+     filtered at once, as it always was, its shaders compiled as it draws. */
+  const target = ahead ? ahead.target : paintAndFilter(painted);
+  let filled = !ahead;
+  let compiled = !ahead;
+  void ahead?.compiling.ready.then(() => {
+    compiled = true;
+  });
 
   return {
     texture: target.texture,
+    get state() {
+      return filled ? 'ready' : 'compiling';
+    },
     update(clock) {
       const next = stepOf(clock);
-      if (next === painted) return;
+      if (filled && next === painted) return;
+      if (!compiled) return;
       const now = performance.now();
-      if (now - paintedAt < REPAINT_MS) return;
+      if (filled && now - paintedAt < REPAINT_MS) return;
       paintAndFilter(next, target);
+      filled = true;
       painted = next;
       paintedAt = now;
       paintedLight = lightOf(painted);
@@ -140,6 +182,143 @@ function createSky(gl: THREE.WebGLRenderer, step: number): Sky {
       return dot(glided.light, weights) / Math.max(dot(paintedLight, weights), 1e-6);
     },
   };
+}
+
+/**
+ * three's PMREMGenerator, the filter, as far as filterAhead reaches into it.
+ * None of this is in three's types: it is three 0.185's own workings, relied
+ * on as compile-ahead.ts relies on its renderer's, and checked before use, so
+ * that a three that works differently gets the plain filter (or on a GPU
+ * without float targets, no reflection) rather than an error. Look again at
+ * PMREMGenerator.js on every upgrade of three.
+ */
+interface FilterWorkings {
+  /** Sizes the filter for cube faces this many texels across, as fromEquirectangular does for a painting four times as wide. */
+  _setSize?: (cubeSize: number) => void;
+  /** Makes a target for a map, and with the first, the filter's scratch target, its planes and its shaders; none is drawn into yet. */
+  _allocateTargets?: () => unknown;
+  _pingPongRenderTarget?: unknown;
+  /** The planes it draws on, one for each size of face, the largest first. */
+  _lodMeshes?: unknown[];
+  /** The shader that blurs each size of face from the one before. */
+  _ggxMaterial?: unknown;
+  /** The shader that lays a painting out on the cube's faces: made by compileEquirectangularShader, or by the first painting. */
+  _equirectMaterial?: unknown;
+  /** How compileEquirectangularShader compiles it: on an empty shape. */
+  _compileMaterial?: (material: unknown) => void;
+}
+
+/**
+ * The filter's targets and its shaders, made before the first painting rather
+ * than by it: the target the map is filtered into, and its shaders compiling.
+ * Null if three's filter does not work as this expects.
+ *
+ * three makes them as it first filters a map, and the shader that blurs it,
+ * which samples the map 256 times a texel, then compiled in that frame,
+ * waiting on the GPU driver. On Windows, where the driver turns it into
+ * Direct3D's own, that held the page for about a second of every Start, and
+ * held the world's own shaders back behind it. Made ahead, the shader is
+ * handed to the driver and compiles while the world's shaders do, and the
+ * first painting waits for it (see compile-ahead.ts); the map is bound to the
+ * materials meanwhile, so they compile for it, and the world is held back
+ * until it is painted (HoldUntilCompiled). The filter's other shader, which
+ * lays the painting out on the cube's faces, is made and compiled ahead with
+ * it (layoutOf). Small as it is, compiled at the first painting it waited for
+ * every shader the driver had been handed before it, the world's among them:
+ * mostly for a few milliseconds, but in two Starts on a busy machine for 9
+ * and 54 seconds.
+ *
+ * Where the GPU cannot draw into half floats (`eightBit`), both targets are
+ * made 8-bit sRGB instead, which every WebGL 2 GPU can draw into. The painting
+ * is 8-bit sRGB itself, the filter only blurs it, and sRGB spends its
+ * precision on the dark colours, where the eye sees steps, so the map looks
+ * as the half-float one does. three chooses a target's format from its
+ * texture's type and colour space when the target is first bound, and the
+ * GPU does the conversion both ways, so the change is made before that and
+ * nothing else changes. Should the GPU still not draw into them, the filter
+ * is not used at all.
+ */
+function filterAhead(
+  gl: THREE.WebGLRenderer,
+  pmrem: THREE.PMREMGenerator,
+  eightBit: boolean,
+): { target: THREE.WebGLRenderTarget; compiling: Compiling } | null {
+  const workings = pmrem as unknown as FilterWorkings;
+  if (typeof workings._setSize !== 'function' || typeof workings._allocateTargets !== 'function') return null;
+  workings._setSize(WIDTH / 4);
+  const target = workings._allocateTargets();
+  const scratch = workings._pingPongRenderTarget;
+  const blur = workings._ggxMaterial;
+  const [face, plane] = workings._lodMeshes ?? [];
+  if (
+    !(target instanceof THREE.WebGLRenderTarget) ||
+    !(scratch instanceof THREE.WebGLRenderTarget) ||
+    !(blur instanceof THREE.ShaderMaterial) ||
+    !(plane instanceof THREE.Mesh)
+  ) {
+    return null;
+  }
+  if (eightBit) {
+    for (const each of [target, scratch]) {
+      each.texture.type = THREE.UnsignedByteType;
+      each.texture.colorSpace = THREE.SRGBColorSpace;
+    }
+    if (!drawable(gl, target) || !drawable(gl, scratch)) {
+      target.dispose();
+      return null;
+    }
+  }
+  const layout = layoutOf(pmrem);
+  try {
+    /* Each on the planes the filter draws it on, into its target, as it draws. */
+    const flat = new THREE.OrthographicCamera();
+    const programs = compileAlone(gl, new THREE.Mesh(plane.geometry, blur), flat, target);
+    if (layout && face instanceof THREE.Mesh) {
+      programs.push(...compileAlone(gl, new THREE.Mesh(face.geometry, layout), flat, target));
+    }
+    return { target, compiling: whenReady(programs, FILTER_LIMIT_MS) };
+  } catch {
+    /* The filter compiles them as it draws, then, as it always did. */
+    return { target, compiling: { ready: Promise.resolve(true), cancel: () => {} } };
+  }
+}
+
+/**
+ * The filter's shader that lays the painting out on the cube's faces, made as
+ * three's compileEquirectangularShader makes it, but not compiled there. That
+ * compiles it on an empty shape, for whatever the renderer draws into at the
+ * time, and three keys a shader by both: by whether its shape has positions,
+ * which the filter's planes have, and by whether it draws to the screen,
+ * which the filter never does. So the shader it compiled was one the filter
+ * never draws with. Null if three's filter does not work as this expects; the
+ * first painting then makes and compiles it, as it always did.
+ */
+function layoutOf(pmrem: THREE.PMREMGenerator): THREE.ShaderMaterial | null {
+  const workings = pmrem as unknown as FilterWorkings;
+  if (typeof workings._compileMaterial !== 'function') return null;
+  const own = Object.getOwnPropertyDescriptor(workings, '_compileMaterial');
+  workings._compileMaterial = () => {};
+  try {
+    pmrem.compileEquirectangularShader();
+  } catch {
+    return null;
+  } finally {
+    if (own) Object.defineProperty(workings, '_compileMaterial', own);
+    else delete workings._compileMaterial;
+  }
+  return workings._equirectMaterial instanceof THREE.ShaderMaterial ? workings._equirectMaterial : null;
+}
+
+/** Whether the GPU can draw into a target: three gives it its storage as it is first bound. */
+function drawable(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): boolean {
+  const previous = gl.getRenderTarget();
+  const context = gl.getContext();
+  try {
+    gl.setRenderTarget(target);
+    return context.checkFramebufferStatus(context.FRAMEBUFFER) === context.FRAMEBUFFER_COMPLETE;
+  } finally {
+    gl.setRenderTarget(previous);
+  }
 }
 
 const dot = (a: Rgb, b: Rgb) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -445,13 +624,21 @@ function weightsOf(material: THREE.MeshStandardMaterial): Rgb {
 }
 
 /**
- * Whether this GPU can draw the reflection at all. three prefilters it into
- * half-float targets, which a GPU can only draw into with one of these two
- * extensions; without them every prefilter fails, with a GL error each time,
- * and the map stays black. Without them no reflection is bound at all.
+ * Whether this GPU can draw into half floats, which three's filter draws the
+ * reflection into, with one of these two extensions. Without them every
+ * filter used to fail, with a GL error each time, and the map stayed black;
+ * there it is filtered into 8-bit targets instead (see filterAhead).
  */
-export function canPrefilter(gl: THREE.WebGLRenderer): boolean {
+function canPrefilter(gl: THREE.WebGLRenderer): boolean {
   return gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float');
+}
+
+/**
+ * Where the car's reflection is on this renderer (see Reflection). Null until a
+ * material has asked for it, which it does in the first frame.
+ */
+export function reflectionOf(gl: THREE.WebGLRenderer): Reflection | null {
+  return skies.get(gl)?.state ?? null;
 }
 
 /**
@@ -476,7 +663,7 @@ const black = new THREE.Color(0, 0, 0);
  * paintings the strength follows the painting's light instead, as each
  * surface takes it.
  *
- * On a GPU that cannot draw the reflection, none is bound, and after dark the
+ * Where the reflection is unavailable, none is bound, and after dark the
  * surfaces that have no light of their own are given a little in its place.
  */
 export function useSkyReflection(
@@ -494,7 +681,8 @@ export function useSkyReflection(
   useFrame(() => {
     if (gl.getContext().isContextLost()) return;
 
-    if (!canPrefilter(gl)) {
+    const sky = skyFor(gl, clock?.current);
+    if (sky.texture === null) {
       if (unlit.current?.entries !== entries) {
         unlit.current = { entries, filled: entries.filter(([material]) => material.emissive.equals(black)) };
       }
@@ -505,7 +693,6 @@ export function useSkyReflection(
       return;
     }
 
-    const sky = skyFor(gl, clock?.current);
     sky.update(clock?.current);
     if (bound.current?.entries !== entries || bound.current.texture !== sky.texture) {
       for (const [material] of entries) {
