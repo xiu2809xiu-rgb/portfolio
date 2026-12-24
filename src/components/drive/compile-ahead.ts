@@ -180,8 +180,9 @@ const keyOf = (copied: Copied) =>
  * shader depends on the mesh as any other's does, and, as three keys every
  * shader, on how many lights of each kind the scene has, though it uses none.
  * So these shaders compiled as the shadow pass first met each kind of mesh:
- * in the frame that first drew the world at Start, and again in the frame the
- * lamps and headlights came on, waiting on the driver each time, for most of
+ * in the frame that first drew the world at Start, again in the frame the
+ * lamps and headlights came on, and in the first frame of the sun's shadow
+ * after dark (see shadowPassOf), waiting on the driver each time, for most of
  * a second on Windows and far longer on a busy machine. three shares a
  * compiled shader between materials whose shaders are the same, so a depth
  * material of our own, set up as three sets its own up for a mesh, compiles
@@ -224,22 +225,36 @@ export function shadowsOf(root: THREE.Object3D, type: THREE.ShadowMapType): THRE
 
 /**
  * The scene as the shadow pass compiles against it: its lights, as they are
- * set when it compiles, and nothing else. three draws the shadow pass without
- * the scene, so its shaders have no fog, which compiled against the scene
- * they would.
+ * set when it compiles, and a shadow that is no light. three draws the shadow
+ * pass without the scene, so its shaders have no fog, which compiled against
+ * the scene they would.
+ *
+ * three draws a frame's shadow pass before it sets up that frame's lights
+ * (three 0.185's WebGLRenderer.render), so the pass is drawn under the lights
+ * of the frame before. After dark the sun casts no shadow and there is no
+ * shadow pass; the frame that brings the shadow back, at dawn or with the
+ * clock moved to the day, draws its pass under the night's lights, and so
+ * compiled the pass's shaders for them in that frame, as nowhere else do the
+ * night's lights meet a shadow. Hence the shadow that is no light: an ambient
+ * light set to cast a shadow, too dim to light anything. As three compiles,
+ * any light set to cast a shadow counts among the shadows, a shader is keyed
+ * only by whether there are any, and no shader is keyed by an ambient light.
+ * So under the night's lights it has the pass compiled as that frame draws
+ * it, and under lights with the sun's shadow it changes nothing. It is only
+ * ever compiled against, never added to the scene.
  */
-function shadowPassOf(scene: THREE.Scene, lights: readonly THREE.Object3D[]) {
+function shadowPassOf(scene: THREE.Scene, lights: readonly THREE.Object3D[]): THREE.Scene {
+  const noLight = new THREE.AmbientLight(0x000000, 0);
+  noLight.castShadow = true;
+  noLight.layers.enableAll();
   const pass = {
     isScene: false,
     traverseVisible(visit: (object: THREE.Object3D) => void) {
       for (const light of lights) if (showing(light, scene)) visit(light);
+      visit(noLight);
     },
   };
-  return {
-    scene: pass as unknown as THREE.Scene,
-    /** Whether a light casts a shadow, so that three draws the shadow pass at all. */
-    casts: () => lights.some((light) => light.castShadow && showing(light, scene)),
-  };
+  return pass as unknown as THREE.Scene;
 }
 
 /**
@@ -352,7 +367,8 @@ export interface Compiler {
  * scene is drawn to the screen, as on the tier without a composer. `aside`
  * compiles against a stand-in for the scene (see asideFrom): for lights other
  * than those the frames are drawn with. The shadow pass's stand-ins (see
- * shadowsOf) are compiled as the shadow pass draws, while a light casts one.
+ * shadowsOf) are compiled as the shadow pass draws them under these lights,
+ * whether or not a light casts a shadow under them (see shadowPassOf).
  */
 export function compilerFor(
   gl: THREE.WebGLRenderer,
@@ -385,13 +401,13 @@ export function compilerFor(
           gl.setRenderTarget(into);
           collect(gl.compile(only(drawn), camera, against), programs);
         }
-        if (shadows.length > 0 && gl.shadowMap.enabled && shadowPass.casts()) {
+        if (shadows.length > 0 && gl.shadowMap.enabled) {
           /* Into its own kind of target, one at a time: a mesh's own depth
              material is set up for that mesh as three sets it up. */
           gl.setRenderTarget(offScreen());
           for (const standIn of shadows) {
             Object.assign((standIn as THREE.Mesh).material, standIns.get(standIn));
-            collect(gl.compile(only([standIn]), camera, shadowPass.scene), programs);
+            collect(gl.compile(only([standIn]), camera, shadowPass), programs);
           }
         }
       } finally {
