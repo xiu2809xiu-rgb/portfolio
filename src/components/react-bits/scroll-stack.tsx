@@ -448,7 +448,13 @@ export const ScrollStack = ({
                 slotRefs.current[index] = node;
               }}
               className="absolute inset-0 [backface-visibility:hidden] [transform-style:preserve-3d] [will-change:transform,opacity]"
-              style={{ zIndex: index }}
+              /*
+                Only the front card shows until the first paint() places the
+                rest. The stack can be rendered on the server, and there every
+                card would otherwise sit in the same place, with the last one,
+                highest in the stack, covering the first until the script ran.
+              */
+              style={{ zIndex: index, visibility: index === 0 ? undefined : "hidden" }}
             >
               {custom.length > 0 ? (
                 (card as ReactNode)

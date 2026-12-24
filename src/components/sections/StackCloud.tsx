@@ -5,7 +5,10 @@ import type { ParallaxPillItem } from '@/components/react-bits/parallax-pills';
 
 const ParallaxPills = dynamic(() => import('@/components/react-bits/parallax-pills'), {
   ssr: false,
-  loading: () => <div className="h-[22rem] sm:h-[26rem]" />,
+  /* The pills' own height at every width, so nothing below moves when they
+     arrive. 22rem on phones made the page 64px taller after the jump to an
+     anchor further down had already been aimed. */
+  loading: () => <div className="h-[26rem]" />,
 });
 
 const INK = '#05070a';

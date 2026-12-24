@@ -1,19 +1,10 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { SectionHeading } from '@/components/common/SectionHeading';
+import { ScrollStack } from '@/components/react-bits/scroll-stack';
 import { resumeContent } from '@/content/localized/resume';
 import { sectionsDict } from '@/i18n/dictionaries/sections';
 import { useT } from '@/i18n/LocaleProvider';
-
-const ScrollStack = dynamic(
-  () => import('@/components/react-bits/scroll-stack').then((mod) => mod.ScrollStack),
-  {
-    ssr: false,
-    // Reserve roughly the collapsed height so the page does not jump on load.
-    loading: () => <div className="h-[70vh]" />,
-  },
-);
 
 /**
  * The working process, as a sticky card stack you scroll through.
@@ -22,6 +13,12 @@ const ScrollStack = dynamic(
  * each card pins, then gives way to the next. Custom children rather than the
  * component's `items` prop: its built-in card face bottom-aligns short copy and
  * leaves most of the card empty, which read as a bug rather than a layout.
+ *
+ * The stack is rendered with the rest of the page, not loaded after it. It is
+ * several screens of scrolling, and when it arrived late, in place of a 70vh
+ * placeholder, the page grew by three screens underneath a jump that was
+ * already on its way: the menu's Contact, from another page, stopped 2,700px
+ * short, on Achievements.
  */
 export function ProcessSection() {
   const t = useT(sectionsDict).process;
