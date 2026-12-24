@@ -47,6 +47,12 @@ export function ProcessSection() {
         dim={0.25}
         cardWidth={860}
         cardHeight={0.52}
+        /*
+          The site header, the only header placed directly in the body. The
+          stack measures it rather than going by the page's scroll padding,
+          which adds a margin for anchor jumps on top of the header's height.
+        */
+        cover="body > header"
         borderRadius={24}
         perspective={1600}
         showProgress

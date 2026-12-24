@@ -62,6 +62,13 @@ export interface ScrollStackProps {
    * even that cannot fit on the screen.
    */
   cardHeight?: number;
+  /**
+   * CSS selector for what the page keeps fixed over the top of the screen,
+   * such as its header. The front card, and the edge of the card behind it,
+   * have to show below it, or the stack becomes a list. Without one, the
+   * page's scroll-padding-top stands in for it.
+   */
+  cover?: string;
   /** Corner radius of the cards in pixels */
   borderRadius?: number;
   /** Perspective depth in pixels used by the turning variants */
@@ -284,6 +291,7 @@ export const ScrollStack = ({
   depth = 3,
   cardWidth = 880,
   cardHeight = 0.68,
+  cover,
   borderRadius = 22,
   perspective = 1400,
   showProgress = true,
@@ -343,11 +351,18 @@ export const ScrollStack = ({
   /*
     All cards share one height: the cardHeight share of the screen, or more when
     a card's content needs it (a longer language, a larger text setting). The
-    front card then has to fit between what the page keeps fixed over the top
-    of the screen, which it declares as its scroll-padding-top, and the edges of
-    the cards peeking out behind it, with the same clearance below. When it
-    cannot, the stack gives way to a plain list of the same cards: a card cut
-    off inside a pinned panel has no way to show the rest of itself.
+    stack sits in the middle of the screen, with as much room above the front
+    card as below it. Above it, the edge of the card behind has to show below
+    whatever the page keeps fixed over the top of the screen (the cover); below
+    it there is only the progress rail, which needs less. When the front card
+    and that edge do not both fit, the stack gives way to a plain list of the
+    same cards: a card cut off inside a pinned panel has no way to show the
+    rest of itself.
+
+    The cards further back, darker and more blurred, may slip under the cover
+    on a short screen. Requiring their edges too, and taking the page's anchor
+    clearance (its scroll-padding-top, 96px) for the header (81px), turned the
+    English stack into a list on a 1366x768 laptop for want of 15px.
 
     Measured before paint, and again whenever the cards or the screen change
     size. In a list each card is measured at its own height, at the same width
@@ -368,14 +383,18 @@ export const ScrollStack = ({
         ? deck.offsetHeight
         : Math.max(0, ...slotRefs.current.slice(0, count).map((slot) => slot?.offsetHeight ?? 0));
       const card = Math.max(tallest, clamp(cardHeight, 0.2, 0.95) * screen);
-      const behind = Math.min(Math.max(1, Math.round(depth)), Math.max(0, count - 1));
-      /* How far the furthest card behind rises above the front one. */
+      /* How far the card behind the front one rises above it. */
       const lift =
-        variant === "stack"
-          ? behind * Math.max(0, recipe.peek - (card * recipe.scaleStep) / 2)
-          : behind * recipe.peek;
-      const cover = parseFloat(view.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
-      const room = screen - 2 * (cover + lift);
+        count < 2
+          ? 0
+          : variant === "stack"
+            ? Math.max(0, recipe.peek - (card * recipe.scaleStep) / 2)
+            : recipe.peek;
+      const bar = cover ? doc.querySelector(cover) : null;
+      const top = bar
+        ? Math.max(0, bar.getBoundingClientRect().bottom)
+        : parseFloat(view.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
+      const room = screen - 2 * (top + lift);
       if (fits && card > room) {
         /*
           The stack takes the list's height at once, before the list renders,
@@ -409,7 +428,7 @@ export const ScrollStack = ({
       watch.disconnect();
       view.removeEventListener("resize", check);
     };
-  }, [fits, count, cardHeight, depth, variant, recipe.peek, recipe.scaleStep]);
+  }, [fits, count, cardHeight, cover, variant, recipe.peek, recipe.scaleStep]);
 
   const paint = useCallback(
     (progress: number) => {
