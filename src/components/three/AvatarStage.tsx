@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { homeDict } from '@/i18n/dictionaries/home';
 import { useT } from '@/i18n/LocaleProvider';
+import { useStillness } from '@/lib/use-stillness';
 import { cn } from '@/lib/utils';
 import { AVATAR_CLIPS, DEFAULT_CLIP } from './avatarClips';
 import { AvatarParticleName } from './AvatarParticleName';
@@ -18,8 +19,8 @@ const AvatarScene = dynamic(() => import('./AvatarScene').then((mod) => mod.Avat
 
 /**
  * The avatar as it first appears in its Idle clip, drawn by the scene itself
- * with the same camera and lights. Shown wherever the 3D is not: if WebGL or a
- * 3D file fails.
+ * with the same camera and lights. Shown wherever the 3D is not: to visitors
+ * who asked for reduced motion, and if WebGL or a 3D file fails.
  */
 const STILL = '/img/avatar/idle.webp';
 
@@ -42,13 +43,16 @@ interface AvatarStageProps {
  *   - after the page has painted and the browser is idle, so it does not
  *     compete with the page's own script for the main thread;
  *   - only while the stage is near the screen, and once loaded it stays,
- *     drawing nothing while it is away.
+ *     drawing nothing while it is away;
+ *   - never for visitors who asked for reduced motion, who get the still
+ *     instead, as do visitors whose browser cannot draw it.
  *
  * Until the scene has compiled and drawn its first frame it stays invisible
  * behind a spinner, then fades in.
  */
 export function AvatarStage({ className, controls = true }: AvatarStageProps) {
   const t = useT(homeDict).avatar;
+  const still = useStillness();
   const hostRef = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [idle, setIdle] = useState(false);
@@ -87,7 +91,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
   }, []);
 
   /* Once loaded, the scene stays mounted and only stops drawing while away. */
-  if (near && idle && !loaded) setLoaded(true);
+  if (near && idle && !still && !loaded) setLoaded(true);
 
   /**
    * Advance to the next clip when the current one has had time to play through.
@@ -98,7 +102,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
    * nobody is watching.
    */
   useEffect(() => {
-    if (!autoplay || !near || !ready) return;
+    if (!autoplay || !near || !ready || still) return;
 
     const current = AVATAR_CLIPS.find((item) => item.track === clip) ?? DEFAULT_CLIP;
     // A beat on top of the clip length so it lands before cutting away.
@@ -111,7 +115,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
     }, holdMs);
 
     return () => clearTimeout(timer);
-  }, [autoplay, near, ready, clip]);
+  }, [autoplay, near, ready, still, clip]);
 
   /** A manual pick takes over — nobody wants the demo reel fighting their choice. */
   const selectClip = (track: string) => {
@@ -123,7 +127,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
   const onUnsupported = useCallback(() => setBroken('webgl'), []);
   const onError = useCallback(() => setBroken((value) => value || 'failed'), []);
 
-  const live = loaded && !broken;
+  const live = loaded && !still && !broken;
 
   return (
     <div
@@ -140,7 +144,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
       <div
         ref={hostRef}
         // What the card shows, for screenshots and tests that wait for the model.
-        data-avatar={broken ? 'still' : ready ? 'ready' : 'loading'}
+        data-avatar={broken || still ? 'still' : ready ? 'ready' : 'loading'}
         className="relative aspect-[3/4] w-full overflow-hidden rounded-3xl border border-hairline bg-gradient-to-b from-white/[0.04] to-transparent"
       >
         {/* Lime floor glow behind the model. */}
@@ -150,9 +154,9 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
         />
 
         {/*
-          The still, for when the 3D fails. Lazily loaded, so visitors who never
-          see it never fetch it. Decorative, like the canvas it stands in for:
-          the name is below.
+          The still. Decided in CSS for reduced motion, so it is right in the
+          first paint; lazily loaded, so visitors who never see it never fetch
+          it. Decorative, like the canvas it stands in for: the name is below.
         */}
         <Image
           src={STILL}
@@ -160,7 +164,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
           aria-hidden
           fill
           sizes="(min-width: 640px) 24rem, 22rem"
-          className={cn('object-contain', broken ? 'block' : 'hidden')}
+          className={cn('object-contain', broken ? 'block' : 'hidden motion-reduce:block')}
         />
 
         {live ? (
@@ -185,7 +189,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
         ) : null}
 
         {!broken && !ready ? (
-          <div className="absolute inset-0 grid place-items-center">
+          <div className="absolute inset-0 grid place-items-center motion-reduce:hidden">
             <div className="size-6 animate-spin rounded-full border-2 border-hairline border-t-lime" />
           </div>
         ) : null}
@@ -206,8 +210,9 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
       ) : null}
 
       {controls && !broken ? (
+        /* No animation to pick under reduced motion: hidden in CSS, so the first paint is already right. */
         <div
-          className="flex flex-wrap items-center justify-center gap-1.5"
+          className="flex flex-wrap items-center justify-center gap-1.5 motion-reduce:hidden"
           role="group"
           aria-label={t.controlsLabel}
         >

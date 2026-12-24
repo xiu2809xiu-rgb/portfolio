@@ -12,6 +12,7 @@ import type { Locale } from '@/i18n/config';
 import { commonDict } from '@/i18n/dictionaries/common';
 import { homeDict } from '@/i18n/dictionaries/home';
 import { useLocale, useT } from '@/i18n/LocaleProvider';
+import { useStillness } from '@/lib/use-stillness';
 import { RotatingWord } from './RotatingWord';
 
 /* WebGL-heavy and useless during SSR, so it loads on the client only. */
@@ -89,6 +90,7 @@ export function HeroSection() {
   const t = useT(homeDict).hero;
   const { bookSession } = useT(commonDict).header;
   const { profile, heroRotation } = useT(profileContent);
+  const still = useStillness();
 
   return (
     <section
@@ -110,6 +112,8 @@ export function HeroSection() {
             grain={0.06}
             adaptiveQuality
             targetFps={45}
+            // Reduced motion: one still frame of it, drawn once.
+            paused={still}
             className="size-full"
           />
         </InViewMount>

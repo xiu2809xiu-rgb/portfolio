@@ -69,7 +69,7 @@ export interface AuroraBeamProps {
   cursorInteraction?: boolean;
   /** How far the pointer sways the curtains, 0 to 1 */
   cursorSway?: number;
-  /** Freeze the animation */
+  /** Freeze the animation: the canvas then draws only when it has to, not every frame */
   paused?: boolean;
   /** Scale back resolution when the frame budget slips */
   adaptiveQuality?: boolean;
@@ -616,7 +616,11 @@ export const AuroraBeam = ({
         <Canvas
           orthographic
           dpr={ceiling}
-          frameloop={!compiled ? "never" : awake ? "always" : "demand"}
+          /*
+            Paused, it draws once and again only when the canvas changes size:
+            a still frame. The site pauses it for reduced motion.
+          */
+          frameloop={!compiled ? "never" : awake && !paused ? "always" : "demand"}
           gl={{
             antialias: false,
             alpha: true,
