@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import Image from 'next/image';
 import { Link } from '@/i18n/Link';
 import { ArrowUpRight } from 'lucide-react';
@@ -144,6 +144,35 @@ export function WorkPortal() {
   useMotionValueEvent(scrollYProgress, 'change', apply);
 
   /*
+    Keyboard focus has to bring a card into view, and the browser cannot do that
+    by itself here: the cards are placed by the scroll position, not by layout,
+    so the only way to reach one is to scroll the page to where the track has
+    carried it to the middle of the screen. This inverts `apply`: find the
+    track offset that centres the card, then the progress that produces it.
+
+    Only for focus the reader can see, which means the keyboard. A mouse or a
+    finger focuses the card it is pressing, and moving the page under the
+    pointer between press and release would land the click somewhere else.
+  */
+  const revealCard = useCallback((event: FocusEvent<HTMLAnchorElement>) => {
+    const host = hostRef.current;
+    const card = event.currentTarget.closest('li');
+    if (!host || !card || !event.currentTarget.matches(':focus-visible')) return;
+
+    const { start, end } = travel.current;
+    if (start === end) return;
+    const panel = host.getBoundingClientRect();
+    const offset = panel.width / 2 - (card.offsetLeft + card.offsetWidth / 2);
+    const p = Math.min(Math.max((offset - start) / (end - start), 0), 1);
+    const progress = 0.52 + 0.48 * p;
+
+    window.scrollTo({
+      top: panel.top + window.scrollY + progress * (host.offsetHeight - window.innerHeight),
+      behavior: 'instant',
+    });
+  }, []);
+
+  /*
     Reduced motion gets the same content as an ordinary grid. The whole point of
     the section is the movement, so there is nothing to preserve by animating it
     slowly — a static, readable list is the honest equivalent.
@@ -177,7 +206,14 @@ export function WorkPortal() {
       style={{ height: '420vh' }}
       aria-label={t.title}
     >
-      <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#05070a]">
+      {/*
+        Clipped rather than hidden. An `overflow: hidden` box is still a scroll
+        container, so focusing a card off to the side made the browser scroll
+        the panel itself sideways to show it, which shoved the whole scene out
+        of register and left it there for the rest of the visit. `clip` cuts the
+        overflow off the same way and gives focus nothing to scroll.
+      */}
+      <div className="sticky top-0 h-screen w-full overflow-clip bg-[#05070a]">
         {/* ── The lime field, with its grid ── */}
         <motion.div
           aria-hidden
@@ -241,7 +277,12 @@ export function WorkPortal() {
                 */
                 style={{ transform: `translateY(${RISE[index % RISE.length]})` }}
               >
-                <ProjectCard project={project} index={index} playing={inView} />
+                <ProjectCard
+                  project={project}
+                  index={index}
+                  playing={inView}
+                  onFocus={revealCard}
+                />
               </li>
             ))}
           </motion.ul>
@@ -400,10 +441,12 @@ function ProjectCard({
   project,
   index,
   playing,
+  onFocus,
 }: {
   project: Project;
   index: number;
   playing: boolean;
+  onFocus?: (event: FocusEvent<HTMLAnchorElement>) => void;
 }) {
   const t = useT(sectionsDict).work;
   const { projects } = useT(projectsContent);
@@ -412,6 +455,7 @@ function ProjectCard({
   return (
     <Link
       href={`/work/${project.slug}`}
+      onFocus={onFocus}
       /*
         A black matte around the media, not a coloured outline. The frame's job
         is to separate a bright preview from a near-black page — which black does
