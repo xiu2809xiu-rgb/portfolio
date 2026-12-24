@@ -242,21 +242,33 @@ function scrub(): THREE.BufferGeometry {
   );
 }
 
-/*
-  Built once, when the module loads, and kept for the life of the page. Every
-  renderer that draws a shape leaves a listener on it to free its copy on the
-  GPU, and the listener holds on to that renderer, so when the trees leave the
-  scene the shapes are disposed of: the copies are freed, the listeners go, and
-  the next renderer uploads the shapes again from what is kept here.
-*/
 const SPECIES = [
-  { geometry: broadleaf(), share: 0.46, minScale: 0.82, maxScale: 1.38, collides: true },
-  { geometry: conifer(), share: 0.34, minScale: 0.88, maxScale: 1.48, collides: true },
-  { geometry: scrub(), share: 0.2, minScale: 0.8, maxScale: 1.55, collides: false },
+  { shape: broadleaf, share: 0.46, minScale: 0.82, maxScale: 1.38, collides: true },
+  { shape: conifer, share: 0.34, minScale: 0.88, maxScale: 1.48, collides: true },
+  { shape: scrub, share: 0.2, minScale: 0.8, maxScale: 1.55, collides: false },
 ];
 
-function releaseSpecies() {
-  for (const species of SPECIES) species.geometry.dispose();
+/*
+  The shapes are built the first time the trees are, after Start and under
+  the loading screen, and kept for the life of the page. They used to be built
+  when this module loaded, and the start card loads it ahead of Start, in an
+  idle moment (DriveClient): on a slow phone that was over a quarter of the
+  card's longest task, during which a tap on the card went unanswered.
+
+  Every renderer that draws a shape leaves a listener on it to free its copy on
+  the GPU, and the listener holds on to that renderer, so when the trees leave
+  the scene the shapes are disposed of: the copies are freed, the listeners go,
+  and the next renderer uploads the shapes again from what is kept here.
+*/
+let shapes: THREE.BufferGeometry[] | null = null;
+
+function shapesOf(): THREE.BufferGeometry[] {
+  shapes ??= SPECIES.map((species) => species.shape());
+  return shapes;
+}
+
+function releaseShapes() {
+  for (const shape of shapes ?? []) shape.dispose();
 }
 
 const WIND_UNIFORMS = { uTime: { value: 0 }, uWind: { value: 0.12 } };
@@ -367,15 +379,15 @@ export function Trees({ count = 620 }: { count?: number }) {
     WIND_UNIFORMS.uTime.value = state.clock.elapsedTime;
   });
 
-  /* The shapes outlive the scene: see SPECIES. */
-  useEffect(() => releaseSpecies, []);
+  /* The shapes outlive the scene: see shapes. */
+  useEffect(() => releaseShapes, []);
 
   return (
     <>
-      {SPECIES.map((species, index) => (
+      {shapesOf().map((shape, index) => (
         <Grove
           key={index}
-          geometry={species.geometry}
+          geometry={shape}
           items={placed.filter((tree) => tree.species === index)}
         />
       ))}
