@@ -153,17 +153,20 @@ function Front() {
   );
 }
 
-/** One row of the card's stat block. Named for what it is imitating. */
+/**
+ * One row of the card's stat block. Named for what it is imitating.
+ *
+ * A grid rather than a flex row around the name, because a <dl> may hold its
+ * terms and descriptions only directly or in one <div> per group: a wrapper
+ * any deeper and a screen reader no longer hears a list of terms. The cost is
+ * the term's first description and the body its second.
+ */
 function Move({ name, cost, body }: { name: string; cost: string; body: string }) {
   return (
-    <div className="border-t border-white/10 pt-[3%]">
-      <div className="flex items-baseline justify-between gap-2">
-        <dt className="font-heading text-[0.82rem] font-bold tracking-tight text-white">{name}</dt>
-        <span className="shrink-0 font-mono text-[0.5rem] uppercase tracking-[0.14em] text-aqua">
-          {cost}
-        </span>
-      </div>
-      <dd className="mt-0.5 text-[0.66rem] leading-snug text-white/55">{body}</dd>
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-2 border-t border-white/10 pt-[3%]">
+      <dt className="font-heading text-[0.82rem] font-bold tracking-tight text-white">{name}</dt>
+      <dd className="font-mono text-[0.5rem] uppercase tracking-[0.14em] text-aqua">{cost}</dd>
+      <dd className="col-span-2 mt-0.5 text-[0.66rem] leading-snug text-white/55">{body}</dd>
     </div>
   );
 }
