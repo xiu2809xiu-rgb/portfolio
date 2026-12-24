@@ -38,10 +38,14 @@ export function ContactSection() {
 
   return (
     <section id="contact" className="relative scroll-mt-24 overflow-hidden py-24 md:py-32">
-      {/* Ambient wash, replacing the canvas that used to sit here. */}
+      {/* Ambient wash, replacing the canvas that used to sit here. Both glows
+          are centred outside the section, so each was brightest exactly where
+          the section ends and stopped there in a hard line, against the
+          testimonials above and the footer below. The mask fades the wash out
+          at both ends instead. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_120%,rgba(180,255,57,0.10),transparent_60%),radial-gradient(ellipse_at_80%_-10%,rgba(57,255,216,0.07),transparent_55%)]"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_120%,rgba(180,255,57,0.10),transparent_60%),radial-gradient(ellipse_at_80%_-10%,rgba(57,255,216,0.07),transparent_55%)] [mask-image:linear-gradient(to_bottom,transparent,#000_12%,#000_85%,transparent)]"
       />
 
       <div className="wrap grid items-center gap-10 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
