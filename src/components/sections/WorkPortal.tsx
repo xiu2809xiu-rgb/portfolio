@@ -38,8 +38,12 @@ import { projectName } from '@/lib/project-name';
  * on the GPU.
  */
 
-/** Vertical offsets the track cycles through, low to high. */
-const RISE = ['10vh', '0vh', '-10vh'] as const;
+/** Vertical offsets the track cycles through, low to high, in steps of the rise. */
+const RISE = [1, 0, -1] as const;
+/** The furthest a card climbs or drops from the middle, as a share of the screen. */
+const RISE_SHARE = 0.1;
+/** The least space kept between a card and the section's number, or the bottom. */
+const RISE_GAP = 16;
 
 const LETTERS = ['W', 'O', 'R', 'K'] as const;
 /** Copies per letter, centred on zero, e.g. -6 … +6. */
@@ -120,12 +124,33 @@ export function WorkPortal() {
   */
   const trackX = useMotionValue(0);
   const travel = useRef({ start: 0, end: 0 });
+  const labelRef = useRef<HTMLParagraphElement>(null);
 
   const measure = useCallback(() => {
     const el = trackRef.current;
     if (!el) return;
     const vw = window.innerWidth;
     travel.current = { start: vw, end: -Math.max(el.scrollWidth - vw, 0) };
+
+    /*
+      The cards climb and drop a tenth of the screen from the middle, but the
+      highest has to stay clear of the section's number under the header. On
+      a short laptop screen, 1366 by 657, a tenth took the top of the third
+      card 17px over the "03". So the climb is fitted to the band between the
+      number and the bottom of the panel: the track first moves down within
+      that band, and only a band too short for the whole climb flattens it.
+      A card taller than the band stays centred, as before.
+    */
+    const label = labelRef.current;
+    if (!label || !el.children.length) return;
+    const height = el.clientHeight;
+    const card = Math.max(...Array.from(el.children, (li) => (li as HTMLElement).offsetHeight));
+    const top = label.offsetTop + label.offsetHeight + RISE_GAP;
+    const room = height - RISE_GAP - top - card;
+    const rise = room > 0 ? Math.min(height * RISE_SHARE, room / 2) : 0;
+    const drop = room > 0 ? Math.max(0, top + rise - (height - card) / 2) : 0;
+    el.style.setProperty('--rise', `${Math.round(rise)}px`);
+    el.style.setProperty('--drop', `${Math.round(drop)}px`);
   }, []);
 
   const apply = useCallback(
@@ -146,7 +171,14 @@ export function WorkPortal() {
       measure();
       apply(scrollYProgress.get());
     });
-    if (trackRef.current) observer.observe(trackRef.current);
+    const track = trackRef.current;
+    if (track) {
+      observer.observe(track);
+      // Each card as well: a caption that wraps differently once its font has
+      // loaded changes the card's height, and the climb is fitted to it.
+      for (const card of Array.from(track.children)) observer.observe(card);
+    }
+    if (labelRef.current) observer.observe(labelRef.current);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
@@ -331,8 +363,12 @@ export function WorkPortal() {
                   travel diagonally and gives the giant letters behind somewhere
                   to show through between cards. Three steps then reset, so the
                   rise repeats instead of walking off the top of the viewport.
+                  The step and the track's offset are set by `measure`; until
+                  then the step is a tenth of the screen.
                 */
-                style={{ transform: `translateY(${RISE[index % RISE.length]})` }}
+                style={{
+                  transform: `translateY(calc(var(--drop, 0px) + var(--rise, 10vh) * ${RISE[index % RISE.length]}))`,
+                }}
               >
                 <ProjectCard
                   project={project}
@@ -353,6 +389,7 @@ export function WorkPortal() {
           over the lime field it would be grey on green.
         */}
         <motion.p
+          ref={labelRef}
           aria-hidden
           style={{ opacity: labelOpacity }}
           className="pointer-events-none absolute inset-x-0 top-20 md:top-24"
