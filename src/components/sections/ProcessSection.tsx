@@ -5,6 +5,7 @@ import { ScrollStack } from '@/components/react-bits/scroll-stack';
 import { resumeContent } from '@/content/localized/resume';
 import { sectionsDict } from '@/i18n/dictionaries/sections';
 import { useT } from '@/i18n/LocaleProvider';
+import { iconFor } from './section-icons';
 
 /**
  * The working process, as a sticky card stack you scroll through.
@@ -52,51 +53,52 @@ export function ProcessSection() {
         showCounter
         ariaLabel={t.stackLabel}
       >
-        {processSteps.map((step) => (
-          <article
-            key={step.index}
-            className="flex size-full flex-col justify-between overflow-hidden rounded-3xl border border-hairline bg-[#0b0e13] p-8 sm:p-12"
-          >
-            <header className="flex items-start justify-between gap-6">
-              <span className="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-lime">
-                {t.step(step.index)}
-              </span>
-              <span className="text-4xl sm:text-5xl" aria-hidden>
-                {step.icon}
-              </span>
-            </header>
+        {processSteps.map((step) => {
+          const Icon = iconFor(step.icon);
+          return (
+            <article
+              key={step.index}
+              className="flex size-full flex-col justify-between overflow-hidden rounded-3xl border border-hairline bg-[#0b0e13] p-8 sm:p-12"
+            >
+              <header className="flex items-start justify-between gap-6">
+                <span className="font-mono text-[0.65rem] uppercase tracking-[0.2em] text-lime">
+                  {t.step(step.index)}
+                </span>
+                <Icon className="size-9 shrink-0 text-aqua sm:size-12" strokeWidth={1.5} aria-hidden />
+              </header>
 
-            <div>
-              <h3 className="font-heading text-3xl font-extrabold tracking-tight sm:text-5xl">
-                {step.title}
-              </h3>
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                {step.body}
-              </p>
-
-              {/* The worked example. A step without one is just an assertion. */}
-              {step.evidence ? (
-                <p className="mt-5 max-w-xl border-l-2 border-lime/40 pl-4 text-sm leading-relaxed text-foreground/80">
-                  {step.evidence}
+              <div>
+                <h3 className="font-heading text-3xl font-extrabold tracking-tight sm:text-5xl">
+                  {step.title}
+                </h3>
+                <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+                  {step.body}
                 </p>
-              ) : null}
-            </div>
 
-            {/* Progress rail: fills as the steps advance. */}
-            <div className="flex items-center gap-1.5" aria-hidden>
-              {processSteps.map((other) => (
-                <span
-                  key={other.index}
-                  className={
-                    other.index <= step.index
-                      ? 'h-0.5 w-8 rounded-full bg-lime'
-                      : 'h-0.5 w-8 rounded-full bg-white/12'
-                  }
-                />
-              ))}
-            </div>
-          </article>
-        ))}
+                {/* The worked example. A step without one is just an assertion. */}
+                {step.evidence ? (
+                  <p className="mt-5 max-w-xl border-l-2 border-lime/40 pl-4 text-sm leading-relaxed text-foreground/80">
+                    {step.evidence}
+                  </p>
+                ) : null}
+              </div>
+
+              {/* Progress rail: fills as the steps advance. */}
+              <div className="flex items-center gap-1.5" aria-hidden>
+                {processSteps.map((other) => (
+                  <span
+                    key={other.index}
+                    className={
+                      other.index <= step.index
+                        ? 'h-0.5 w-8 rounded-full bg-lime'
+                        : 'h-0.5 w-8 rounded-full bg-white/12'
+                    }
+                  />
+                ))}
+              </div>
+            </article>
+          );
+        })}
       </ScrollStack>
     </section>
   );
