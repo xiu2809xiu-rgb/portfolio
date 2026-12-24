@@ -12,6 +12,7 @@ import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
 import { asShown, compileNow, meshesUnder, shadowsOf, whenReady, type Compiling } from './compile-ahead';
 import { reflectionOf, useSkyReflection } from './sky-reflection';
+import { lightsFor } from './WarmUp';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
@@ -719,12 +720,14 @@ export function CarBody({
       Headlights follow the same daylight curve as the street lamps rather than a
       separate switch, so they come up through dusk instead of snapping on. Two
       spot lights are cheap; two shadow-casting spot lights are not, so they do
-      not cast.
+      not cast. Like the lamps, they come on once the shaders for them are
+      ready, and come up then (lightsFor); the lenses glow at once.
     */
+    const lit = clock?.current ? lightsFor(state.scene, clock.current, state.clock.elapsedTime) : null;
     for (const beam of beams.current) {
       if (!beam) continue;
-      beam.intensity = dark * 90;
-      beam.visible = dark > 0.08;
+      beam.intensity = dark * 90 * (lit?.level ?? 0);
+      beam.visible = lit?.night ?? false;
     }
     /* All but off by day. Lit at 0.4 the whole lens glowed one flat colour, a
        sticker over the lamp; unlit, it shows what it reflects. */

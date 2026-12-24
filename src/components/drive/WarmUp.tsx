@@ -21,7 +21,8 @@ import type { DayNight } from './useDayNight';
 /*
   The scene's shaders, compiled before they are needed: the world's before it
   is first shown, and those the evening's lights need before the evening
-  comes. See compile-ahead.ts.
+  comes; and the lights themselves, switched only to a set whose shaders are
+  ready. See compile-ahead.ts.
 */
 
 /** However the first compile goes, the world is shown by then. */
@@ -50,6 +51,11 @@ const FIRST_LIMIT_MS = 8000;
  * and the map is bound to the car's materials before anything is painted
  * into it (sky-reflection.ts), so shown before, the car would reflect nothing
  * for a moment.
+ *
+ * The lights are kept as they were compiled for from here on, until the set
+ * the clock asks for is ready (lightsFor), so that the world is not first
+ * drawn under lights it was not compiled for, should the clock bring the
+ * lamps on, or the sun's shadow off, while it is held back.
  *
  * Then the group is shown here, still under the loading screen, and `onReady`
  * waits for a frame to have drawn it. That first frame is the slowest of the
@@ -124,6 +130,7 @@ export function HoldUntilCompiled({
     /* Shown for the compile itself, so that the lights inside it count. */
     const hidden = !group.visible;
     group.visible = true;
+    const lights = setOf(lightsOf(scene));
     try {
       const meshes = [...meshesUnder(scene), ...shadowsOf(scene, gl.shadowMap.type)];
       state.compiling = whenReady(compileNow(gl, scene, camera, meshes, onScreen), FIRST_LIMIT_MS);
@@ -133,9 +140,12 @@ export function HoldUntilCompiled({
     } finally {
       group.visible = !hidden;
     }
+    if (lights >= 0) keepLights(scene, lights);
     state.step = 'compiling';
     void state.compiling.ready.then((go) => {
-      if (go && state.step === 'compiling') state.step = 'car';
+      if (!go) return;
+      if (lights >= 0) lightsReady(scene, lights);
+      if (state.step === 'compiling') state.step = 'car';
     });
   });
   /* eslint-enable react-hooks/immutability */
@@ -154,6 +164,153 @@ const LIGHT_SETS = [
   { night: true, sunShadow: true },
   { night: true, sunShadow: false },
 ] as const;
+
+/** How dark it is, as 1 - daylight, when the lamps and headlights come on. */
+const LAMPS_ON_DARK = 0.08;
+/** How high the sun is, -1 to 1, when it stops casting its shadow: there is no point in a shadow pass once it has set. */
+const SHADOW_ABOVE = 0.02;
+/** How long the lamps and headlights take to come up, whenever they come on. */
+const FADE_MS = 400;
+/** However long a set's shaders take, the lights wait for them no longer than this, then change as they always did. */
+const LIGHTS_WAIT_MS = 30000;
+
+/** A scene's lights: which sets it can be drawn with without compiling, and which it is drawn with. */
+interface Lighting {
+  /** The sets whose shaders are compiled and ready to draw with. */
+  readonly ready: Set<number>;
+  /** Whether the lights wait for a set to be ready before changing to it: from the world's compile on. */
+  waits: boolean;
+  /** The set the frames are drawn with, as chosen for the frame at `frame`; -1 before the first. */
+  set: number;
+  frame: number;
+  /** When the lamps and headlights last came on. */
+  onAt: number;
+  /** Since when the clock has asked for a set that is not ready. */
+  waitingSince: number | null;
+  /** What lightsFor answers in that frame. */
+  readonly lights: { night: boolean; sunShadow: boolean; level: number };
+}
+
+const lightings = new WeakMap<THREE.Scene, Lighting>();
+
+function lightingOf(scene: THREE.Scene): Lighting {
+  let lighting = lightings.get(scene);
+  if (!lighting) {
+    lighting = {
+      ready: new Set(),
+      waits: false,
+      set: -1,
+      frame: Number.NaN,
+      onAt: -Infinity,
+      waitingSince: null,
+      lights: { night: false, sunShadow: true, level: 0 },
+    };
+    lightings.set(scene, lighting);
+  }
+  return lighting;
+}
+
+/** What the street lamps, the headlights and the sun do in a frame. */
+export interface Lights {
+  /** Whether the lamps and headlights are on: drawn, and so in every lit material's shader. */
+  readonly night: boolean;
+  /** Whether the sun casts its shadow. */
+  readonly sunShadow: boolean;
+  /** How far the lamps' and headlights' light has come up since they came on, 0 to 1. */
+  readonly level: number;
+}
+
+/**
+ * The lights the scene is drawn with in this frame: those the clock asks
+ * for, once their shaders are ready, and until then the ones it has.
+ *
+ * Every lit material needs a shader of its own for each set of lights, and
+ * the evening's are compiled well before the evening (WarmEveningLights). But
+ * the clock can be moved to dusk a few seconds after Start, before they are,
+ * and the lamps then came on with every lit material compiling its shader in
+ * that one frame: on Windows, where the driver takes up to a second over
+ * each, the drive froze for several seconds. Now the lamps and
+ * headlights stay off until the shaders for them are ready, and then come up
+ * over FADE_MS, and the sun keeps its shadow until the set without it is
+ * ready. Lights that are not drawn are in no shader, so nothing is compiled
+ * in the meantime. Their bulbs and lenses glow at once, as that glow is their
+ * material's own and the same in every set.
+ *
+ * Should the warm-up fail, or a set still not be ready after LIGHTS_WAIT_MS,
+ * the lights change as the clock says, as they always did. `frame` is the
+ * frame's time: the lamps, the headlights and the sun each ask, and in one
+ * frame all get the same answer, whichever asks first.
+ */
+export function lightsFor(scene: THREE.Scene, clock: DayNight, frame: number): Lights {
+  const lighting = lightingOf(scene);
+  if (lighting.frame !== frame) choose(lighting, clock, frame);
+  return lighting.lights;
+}
+
+function choose(lighting: Lighting, clock: DayNight, frame: number) {
+  const now = performance.now();
+  const wanted = 1 - clock.daylight > LAMPS_ON_DARK ? (clock.elevation > SHADOW_ABOVE ? 1 : 2) : 0;
+  let set = wanted;
+  if (lighting.waits && lighting.set >= 0 && wanted !== lighting.set && !lighting.ready.has(wanted)) {
+    lighting.waitingSince ??= now;
+    if (now - lighting.waitingSince < LIGHTS_WAIT_MS) {
+      /* Straight from day to night or back, halfway if that is ready: the
+         lamps on, and the sun's shadow as it was. */
+      set = Math.abs(wanted - lighting.set) === 2 && lighting.ready.has(1) ? 1 : lighting.set;
+    }
+  }
+  if (set === wanted) lighting.waitingSince = null;
+  const wasOn = lighting.set >= 0 && LIGHT_SETS[lighting.set].night;
+  if (LIGHT_SETS[set].night && !wasOn) lighting.onAt = now;
+  lighting.set = set;
+  lighting.frame = frame;
+  lighting.lights.night = LIGHT_SETS[set].night;
+  lighting.lights.sunShadow = LIGHT_SETS[set].sunShadow;
+  lighting.lights.level = Math.min(1, (now - lighting.onAt) / FADE_MS);
+}
+
+/**
+ * The world's shaders are compiled for the lights as they are, `set`: from
+ * now on the lights change only to a set that is ready.
+ */
+function keepLights(scene: THREE.Scene, set: number) {
+  const lighting = lightingOf(scene);
+  lighting.waits = true;
+  lighting.set = set;
+}
+
+/** A set's shaders are ready: the lights may change to it. */
+function lightsReady(scene: THREE.Scene, set: number) {
+  const lighting = lightingOf(scene);
+  lighting.ready.add(set);
+  /* For the harness, which waits on them as it does on the car body's. */
+  scene.userData.lightSets = [...lighting.ready].sort();
+  if (lighting.ready.size === LIGHT_SETS.length) scene.userData.lightsWarm = true;
+}
+
+/** The warm-up has failed: the lights change as the clock says, and compile as they are first drawn. */
+function freeLights(scene: THREE.Scene) {
+  lightingOf(scene).waits = false;
+}
+
+/** The lights that change with the day: those that come on at dusk, and the suns whose shadow goes at sunset. */
+function lightsOf(scene: THREE.Scene): { night: THREE.Light[]; suns: THREE.DirectionalLight[] } {
+  const night: THREE.Light[] = [];
+  const suns: THREE.DirectionalLight[] = [];
+  scene.traverse((object) => {
+    if (object instanceof THREE.PointLight || object instanceof THREE.SpotLight) night.push(object);
+    else if (object instanceof THREE.DirectionalLight) suns.push(object);
+  });
+  return { night, suns };
+}
+
+/** Which of LIGHT_SETS the lights are set to now; -1 if none is. */
+function setOf({ night, suns }: { night: readonly THREE.Light[]; suns: readonly THREE.DirectionalLight[] }): number {
+  return LIGHT_SETS.findIndex(
+    (set) =>
+      set.night === night.some((light) => light.visible) && set.sunShadow === suns.some((sun) => sun.castShadow),
+  );
+}
 
 /**
  * The order the sets are compiled for: dusk's first, as a drive starts in the
@@ -212,6 +369,7 @@ interface Run {
   sets: number[];
   /** The mesh to compile next, for the first of `sets`. */
   next: number;
+  /** The programs compiled so far for the first of `sets`. */
   programs: Set<Program>;
   /** The shaders the last call handed the driver, and when. */
   handed: { programs: Program[]; at: number } | null;
@@ -223,16 +381,8 @@ function beginRun(
   camera: THREE.Camera,
   onScreen: boolean,
 ): Run {
-  const night: THREE.Light[] = [];
-  const suns: THREE.DirectionalLight[] = [];
-  scene.traverse((object) => {
-    if (object instanceof THREE.PointLight || object instanceof THREE.SpotLight) night.push(object);
-    else if (object instanceof THREE.DirectionalLight) suns.push(object);
-  });
-  const drawn = LIGHT_SETS.findIndex(
-    (set) =>
-      set.night === night.some((light) => light.visible) && set.sunShadow === suns.some((sun) => sun.castShadow),
-  );
+  const { night, suns } = lightsOf(scene);
+  const drawn = setOf({ night, suns });
   const meshes = [...oneOfEachKind(meshesUnder(scene, isLit)), ...shadowsOf(scene, gl.shadowMap.type)];
   return {
     /* Against a stand-in for the scene, so the frames' own lights are left as they are. */
@@ -253,13 +403,20 @@ const programsOf = (gl: THREE.WebGLRenderer) => (gl.info.programs ?? []) as unkn
 /**
  * Compiles the run's next meshes, one call at a time, until `until`: at least
  * one call, unless the last new shader is still with the driver (see
- * SHADER_GAP_MS), and no more once a call hands the driver a new one. True
+ * SHADER_GAP_MS), and no more once a call hands the driver a new one. Each
+ * set's programs go to `compiled` once its last mesh is compiled for it. True
  * once every set is done.
  *
  * The lights are switched to the set for each call and back straight after,
  * in the same task, so no frame is ever drawn under them.
  */
-function step(gl: THREE.WebGLRenderer, run: Run, until: number, hurry: boolean): boolean {
+function step(
+  gl: THREE.WebGLRenderer,
+  run: Run,
+  until: number,
+  hurry: boolean,
+  compiled: (set: number, programs: Program[]) => void,
+): boolean {
   if (run.handed && !hurry) {
     const waited = performance.now() - run.handed.at;
     const done = run.handed.programs.every((program) => program.program === undefined || program.isReady());
@@ -280,6 +437,8 @@ function step(gl: THREE.WebGLRenderer, run: Run, until: number, hurry: boolean):
     }
     run.next += 1;
     if (run.next >= run.meshes.length) {
+      compiled(run.sets[0], [...run.programs]);
+      run.programs = new Set();
       run.next = 0;
       run.sets.shift();
     }
@@ -313,6 +472,10 @@ function step(gl: THREE.WebGLRenderer, run: Run, until: number, hurry: boolean):
  * after every frame, a few milliseconds long, and only a call that hands the
  * driver a new shader holds the next ones back, until the driver is done
  * with it.
+ *
+ * Each set of lights is ready once the driver has finished its shaders, and
+ * only then do the lights change to it (lightsFor): the first, the evening's,
+ * while the next are still compiling.
  */
 export function WarmEveningLights({ onScreen, clock }: { onScreen: boolean; clock: React.RefObject<DayNight> }) {
   const gl = useThree((state) => state.gl);
@@ -326,8 +489,9 @@ export function WarmEveningLights({ onScreen, clock }: { onScreen: boolean; cloc
     run: Run | null;
     /** A turn waiting to run once this frame is done. */
     timer: number;
-    compiling: Compiling | null;
-  }>({ frames: 0, settledAt: null, phase: 'waiting', run: null, timer: 0, compiling: null });
+    /** Each compiled set's programs, on their way to the driver's finishing them. */
+    compiling: Compiling[];
+  }>({ frames: 0, settledAt: null, phase: 'waiting', run: null, timer: 0, compiling: [] });
 
   useEffect(() => {
     const state = job.current;
@@ -336,22 +500,26 @@ export function WarmEveningLights({ onScreen, clock }: { onScreen: boolean; cloc
       window.clearTimeout(state.timer);
       state.run?.compiler.dispose();
       state.run = null;
-      state.compiling?.cancel();
+      for (const each of state.compiling) each.cancel();
     };
   }, []);
 
-  const finish = (compiled: boolean) => {
+  const compiled = (set: number, programs: Program[]) => {
+    const compiling = whenReady(programs, EVENING_LIMIT_MS);
+    job.current.compiling.push(compiling);
+    void compiling.ready.then((finished) => {
+      if (finished) lightsReady(scene, set);
+    });
+  };
+
+  const finish = (done: boolean) => {
     const state = job.current;
     const run = state.run;
     state.phase = 'over';
     state.run = null;
     if (!run) return;
     run.compiler.dispose();
-    if (!compiled) return;
-    state.compiling = whenReady([...run.programs], EVENING_LIMIT_MS);
-    void state.compiling.ready.then((finished) => {
-      if (finished) scene.userData.lightsWarm = true;
-    });
+    if (!done) freeLights(scene);
   };
 
   const turn = () => {
@@ -368,7 +536,7 @@ export function WarmEveningLights({ onScreen, clock }: { onScreen: boolean; cloc
     const hurry = day.scrub !== null || (day.elevation < HURRY_BELOW && day.elevation > HURRY_ABOVE);
     let done = false;
     try {
-      done = step(gl, run, performance.now() + (hurry ? HURRY_MS : TURN_MS), hurry);
+      done = step(gl, run, performance.now() + (hurry ? HURRY_MS : TURN_MS), hurry, compiled);
     } catch {
       /* Left to compile when the evening comes, as it always did. */
       finish(false);

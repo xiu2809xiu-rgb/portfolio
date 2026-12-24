@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { HALF } from '@/content/drive-world';
 import { clockLabel, type DayNight } from './useDayNight';
 import type { Quality } from './quality';
+import { lightsFor } from './WarmUp';
 
 /**
  * Sun, sky and fog, all driven from the clock.
@@ -128,7 +129,7 @@ export function Sky({
   );
 
   /* eslint-disable react-hooks/immutability */
-  useFrame((_, delta) => {
+  useFrame((three, delta) => {
     const state = advance(Math.min(delta, 0.1));
 
     /* No clear colour any more — the dome is the sky. Leaving a background
@@ -143,8 +144,9 @@ export function Sky({
       sun.position.copy(sunPosition);
       sun.color.copy(colours.sun);
       sun.intensity = 0.15 + state.daylight * 2.6;
-      // No point costing a shadow pass once the sun is below the horizon.
-      sun.castShadow = state.elevation > 0.02;
+      /* No shadow pass once the sun has set: from when the shaders without
+         its shadow are ready (lightsFor). */
+      sun.castShadow = lightsFor(scene, state, three.clock.elapsedTime).sunShadow;
     }
 
     const ambient = ambientRef.current;
