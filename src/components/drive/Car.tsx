@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import {
@@ -16,7 +16,7 @@ import { Cockpit } from './Cockpit';
 import { useWheelLook, Wheel } from './Wheel';
 import type { DriveInputRef } from './useDriveControls';
 import type { DayNight } from './useDayNight';
-import type { CarHandle } from './car-handle';
+import type { CarHandle, SightLine } from './car-handle';
 import { CHASSIS, WHEEL } from './car-dimensions';
 
 /* Defined in a leaf module, so the page can hold a handle without loading the
@@ -99,6 +99,9 @@ const SERVICE_BRAKE_UNTIL = 1;
 /** Below this speed, in metres a second, the brakes ease off, or at rest they would rock the car across zero. */
 const BRAKE_FADE_SPEED = 0.5;
 
+/** The ball swept from the car to the camera: how far the lens stays from anything solid. */
+const SIGHT_CLEARANCE = 0.35;
+
 const ROLLING_RESISTANCE = 22;
 const DRAG = 2.4;
 
@@ -107,6 +110,8 @@ const MAX_STEER = 0.55;
 const STEER_FALLOFF = 0.05;
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** No turn at all, for the ball the camera's line of sight is swept with. */
+const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 
 /*
   The way the car faces at the start and after R: its nose (+Z) turned half
@@ -172,6 +177,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
         handle.current.body = null;
         handle.current.speedKph = 0;
         handle.current.grounded = 0;
+        handle.current.sight = null;
       }
     },
     [handle],
@@ -179,6 +185,25 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
   const wheelRefs = useRef<(THREE.Object3D | null)[]>([]);
   const wheelLook = useWheelLook(vehicle.rim, vehicle.spokes, clock, handle, input);
   const { world, rapier } = useRapier();
+
+  /*
+    What stands between the car and the camera, for the camera, which is drawn
+    outside the physics and cannot ask the world itself. A ball as wide as the
+    lens's clearance is swept from the car towards where the camera wants to
+    be, against what is fixed: trunks, gate columns, lamp posts, buildings, the
+    letters and the boundary. The car is left out, and so is everything else
+    that moves: a crate tumbling across the line would jerk the camera in and
+    out.
+  */
+  const sight = useMemo<SightLine>(() => {
+    const ball = new rapier.Ball(SIGHT_CLEARANCE);
+    const fixedOnly = rapier.QueryFilterFlags.ONLY_FIXED | rapier.QueryFilterFlags.EXCLUDE_SENSORS;
+    return (from, to) => {
+      const way = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+      const hit = world.castShape(from, UPRIGHT, way, ball, 0, 1, false, fixedOnly);
+      return hit ? hit.time_of_impact : 1;
+    };
+  }, [world, rapier]);
 
   /* Per-wheel state, written in the physics step and read when rendering. */
   const wheels = useRef(
@@ -445,6 +470,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       handle.current.body = body;
       handle.current.speedKph = Math.abs(forwardSpeed) * 3.6;
       handle.current.grounded = grounded;
+      handle.current.sight = sight;
       /* Where it stands and the way its nose points, laid flat; kept for a drive taken up again. */
       const pose = (handle.current.pose ??= { x: 0, z: 0, yaw: 0 });
       pose.x = t.x;
