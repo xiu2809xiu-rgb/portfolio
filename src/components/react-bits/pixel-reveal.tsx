@@ -139,7 +139,11 @@ void main() {
   }
 
   float h = max(uEdgeHeight, 0.0001);
-  float edge = (1.0 + h) - (uProgress * (1.0 + h + h));
+  // The edge stops h plus one cell past the last row. Stopping at exactly h
+  // past it left that row on the outer boundary of the band around the edge,
+  // which step() still counts in, and about half of the row's cells kept a
+  // square of the transition colour after the reveal had finished.
+  float edge = (1.0 + h) - (uProgress * (1.0 + h + h + 1.0 / cells));
 
   float dToEdge = distance(a, edge);
   float invDist = 1.0 - dToEdge;
