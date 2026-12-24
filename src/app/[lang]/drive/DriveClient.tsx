@@ -1,9 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { CarHandle } from '@/components/drive/Car';
-import { makeZoneState, type ZoneState } from '@/components/drive/Zones';
-import { makeClock, type DayNight } from '@/components/drive/useDayNight';
+import { makeCarHandle, type CarHandle, type CarPose } from '@/components/drive/car-handle';
+import {
+  loadDrive,
+  makeZoneState,
+  resumeZone,
+  saveDrive,
+  type ZoneState,
+} from '@/components/drive/Zones';
+import { daylightAt, elevationAt, makeClock, type DayNight } from '@/components/drive/useDayNight';
 import { EngineAudio } from '@/components/drive/engine-audio';
 import { Hud } from '@/components/drive/Hud';
 import { isDownloadFailure, SceneBoundary } from '@/components/drive/SceneBoundary';
@@ -154,13 +160,40 @@ function useZoomedIn(): boolean {
   return useSyncExternalStore(subscribeToZoom, zoomedIn, () => false);
 }
 
+/* ── The drive kept for the tab ──────────────────────────────────────────── */
+
+/*
+  Read as the page is drawn, and written only as a drive is left, so nothing
+  ever needs to announce a change. The server has none, so the page it sends
+  has the defaults and the kept choices follow in the same commit, as
+  useZoomedIn's answer does.
+*/
+const keptUnchanging = () => () => {};
+const keptBody = () => loadDrive()?.vehicle ?? null;
+const keptSound = () => loadDrive()?.sound ?? null;
+const keptNothing = () => null;
+
+/** Where a car was left: where it last stood, or where it was still to be built. A copy, as the car writes its pose in place. */
+function whereLeft(car: CarHandle): CarPose | null {
+  const pose = car.pose ?? car.resumeAt;
+  return pose ? { ...pose } : null;
+}
+
 export function DriveClient() {
   const t = useT(driveDict);
   const reduced = useStillness();
   const zoomed = useZoomedIn();
   const [started, setStarted] = useState(false);
-  const [vehicleId, setVehicleId] = useState<string>(DEFAULT_VEHICLE);
-  const [soundOn, setSoundOn] = useState(true);
+  /*
+    The car and the sound as picked on the start card, or, until something
+    is picked, as they were for the drive this tab last left.
+  */
+  const [pickedVehicle, setVehicleId] = useState<string | null>(null);
+  const [pickedSound, setSoundOn] = useState<boolean | null>(null);
+  const keptVehicle = useSyncExternalStore(keptUnchanging, keptBody, keptNothing);
+  const keptSoundOn = useSyncExternalStore(keptUnchanging, keptSound, keptNothing);
+  const vehicleId = pickedVehicle ?? (keptVehicle ? vehicleById(keptVehicle).id : DEFAULT_VEHICLE);
+  const soundOn = pickedSound ?? keptSoundOn ?? true;
   const qualityId = useQuality();
   /*
     The tier the scene on screen was built with, fixed when it is built: at
@@ -177,7 +210,7 @@ export function DriveClient() {
   /* Bumped to build a fresh Canvas — and with it a fresh GL context. */
   const [sceneKey, setSceneKey] = useState(0);
   const hostRef = useRef<HTMLDivElement>(null);
-  const handle = useRef<CarHandle>({ body: null, speedKph: 0, grounded: 0 });
+  const handle = useRef<CarHandle>(makeCarHandle());
   /*
     The clock and the current district live in refs shared with the scene. They
     change continuously, and putting either in React state would re-render this
@@ -193,9 +226,10 @@ export function DriveClient() {
     /*
       Clear the shared handle before the new scene mounts. It outlives the
       rebuild, so it would otherwise still point at a rigid body Rapier has
-      already freed — and the first reader to touch it traps in wasm.
+      already freed — and the first reader to touch it traps in wasm. The new
+      car is built where the old one stood, or where it was going to be.
     */
-    handle.current = { body: null, speedKph: 0, grounded: 0 };
+    handle.current = makeCarHandle(whereLeft(handle.current));
     if (zoneRef.current) zoneRef.current.active = null;
     setSceneQuality(tier);
     setLost(false);
@@ -317,6 +351,20 @@ export function DriveClient() {
     any point afterwards.
   */
   const start = useCallback(() => {
+    /*
+      A drive this tab left before is taken up where it was: the chapters
+      found, the time of day and the car's place. Start is still pressed for
+      it, as sound may only begin from a press, and the scene loads anyway.
+    */
+    const kept = loadDrive();
+    if (kept) {
+      resumeZone(zoneRef.current, kept.visited);
+      const clock = clockRef.current;
+      clock.t = kept.t;
+      clock.elevation = elevationAt(kept.t);
+      clock.daylight = daylightAt(clock.elevation);
+      handle.current.resumeAt = kept.car;
+    }
     const engine = new EngineAudio(vehicleById(vehicleId).engine);
     engine.start();
     engine.setMuted(!soundOn);
@@ -360,8 +408,8 @@ export function DriveClient() {
       audioRef.current?.dispose();
       audioRef.current = null;
       setAudio(null);
-      /* As for a rebuild: the next scene must not find this one's car. */
-      handle.current = { body: null, speedKph: 0, grounded: 0 };
+      /* As for a rebuild: the next scene must not find this one's car, but is built where it was. */
+      handle.current = makeCarHandle(whereLeft(handle.current));
       if (zoneRef.current) zoneRef.current.active = null;
       setLost(false);
       setStarted(false);
@@ -404,11 +452,38 @@ export function DriveClient() {
   }, [started]);
 
   const toggleSound = useCallback(() => {
-    setSoundOn((on) => {
-      audio?.setMuted(on);
-      return !on;
-    });
-  }, [audio]);
+    audio?.setMuted(soundOn);
+    setSoundOn(!soundOn);
+  }, [audio, soundOn]);
+
+  /*
+    The drive is kept for the tab as it is left (see zone-state.ts): as the
+    page goes, as it is put out of sight, which on a phone may be the last
+    word it gets, and as the drive leaves the page within the site. The car's
+    place comes from the last physics step, which the handle keeps after the
+    car itself has gone.
+  */
+  useEffect(() => {
+    if (!started) return;
+    const keep = () =>
+      saveDrive({
+        visited: [...zoneRef.current.visited],
+        t: clockRef.current.t,
+        car: whereLeft(handle.current),
+        vehicle: vehicleId,
+        sound: soundOn,
+      });
+    const keepIfHidden = () => {
+      if (document.visibilityState === 'hidden') keep();
+    };
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', keepIfHidden);
+    return () => {
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', keepIfHidden);
+      keep();
+    };
+  }, [started, vehicleId, soundOn]);
 
   /* The way back and mute answer a finger even while another is on a control. */
   const backTap = useFingerTap<HTMLAnchorElement>();
@@ -530,7 +605,7 @@ export function DriveClient() {
           vehicleId={vehicleId}
           onPickVehicle={setVehicleId}
           soundOn={soundOn}
-          onToggleSound={() => setSoundOn((on) => !on)}
+          onToggleSound={() => setSoundOn(!soundOn)}
           qualityId={qualityId}
           onPickQuality={setQuality}
         />

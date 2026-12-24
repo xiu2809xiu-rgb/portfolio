@@ -9,4 +9,11 @@
   Three Fiber along to the start card even though the page used none of it.
 */
 
-export { makeZoneState, type ZoneState } from './zone-state';
+export {
+  loadDrive,
+  makeZoneState,
+  resumeZone,
+  saveDrive,
+  type SavedDrive,
+  type ZoneState,
+} from './zone-state';

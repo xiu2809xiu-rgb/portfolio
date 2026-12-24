@@ -244,6 +244,20 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
     }
 
     /*
+      A drive taken up again — after the page was reloaded, or put away by the
+      browser and loaded afresh on the way back to it, or rebuilt after its
+      context was lost — starts where it was left, facing the way it was going,
+      rather than back at the start. On the first step, before the car is
+      armed, so it settles there as it would at the start.
+    */
+    const resume = handle.current?.resumeAt;
+    if (resume) {
+      respawn(body, [resume.x, spawn[1], resume.z], resume.yaw);
+      handle.current.resumeAt = null;
+      return;
+    }
+
+    /*
       Right itself rather than stranding the player. Upside down the wheels point
       at the sky and find no ground, so no force exists that could turn it back.
       Where it lies, and still facing the way it was going: turned to face
@@ -431,6 +445,11 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       handle.current.body = body;
       handle.current.speedKph = Math.abs(forwardSpeed) * 3.6;
       handle.current.grounded = grounded;
+      /* Where it stands and the way its nose points, laid flat; kept for a drive taken up again. */
+      const pose = (handle.current.pose ??= { x: 0, z: 0, yaw: 0 });
+      pose.x = t.x;
+      pose.z = t.z;
+      pose.yaw = Math.atan2(2 * (r.x * r.z + r.w * r.y), 1 - 2 * (r.x * r.x + r.y * r.y));
     }
   });
   /* eslint-enable react-hooks/immutability */
