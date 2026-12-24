@@ -9,6 +9,7 @@ import {
   isLit,
   meshesUnder,
   oneOfEachKind,
+  shadowsOf,
   whenReady,
   type Compiler,
   type Compiling,
@@ -124,7 +125,8 @@ export function HoldUntilCompiled({
     const hidden = !group.visible;
     group.visible = true;
     try {
-      state.compiling = whenReady(compileNow(gl, scene, camera, meshesUnder(scene), onScreen), FIRST_LIMIT_MS);
+      const meshes = [...meshesUnder(scene), ...shadowsOf(scene, gl.shadowMap.type)];
+      state.compiling = whenReady(compileNow(gl, scene, camera, meshes, onScreen), FIRST_LIMIT_MS);
     } catch {
       /* Shown without it, then; the first frame compiles what it needs. */
       state.compiling = { ready: Promise.resolve(true), cancel: () => {} };
@@ -231,7 +233,7 @@ function beginRun(
     (set) =>
       set.night === night.some((light) => light.visible) && set.sunShadow === suns.some((sun) => sun.castShadow),
   );
-  const meshes = oneOfEachKind(meshesUnder(scene, isLit));
+  const meshes = [...oneOfEachKind(meshesUnder(scene, isLit)), ...shadowsOf(scene, gl.shadowMap.type)];
   return {
     /* Against a stand-in for the scene, so the frames' own lights are left as they are. */
     compiler: compilerFor(gl, scene, camera, { onScreen, aside: true }),

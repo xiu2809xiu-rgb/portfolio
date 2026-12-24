@@ -10,7 +10,7 @@ import { carModels, type Point } from '@/content/drive-car-models';
 import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
-import { asShown, compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
+import { asShown, compileNow, meshesUnder, shadowsOf, whenReady, type Compiling } from './compile-ahead';
 import { reflectionOf, useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
@@ -1073,7 +1073,7 @@ function usePrecompiled(
       }
       try {
         const programs = asShown(at.current ?? scene, () =>
-          compileNow(gl, scene, camera, meshesUnder(model), onScreen),
+          compileNow(gl, scene, camera, [...meshesUnder(model), ...shadowsOf(model, gl.shadowMap.type)], onScreen),
         );
         compiling = whenReady(programs, COMPILE_LIMIT_MS);
         void compiling.ready.then((ready) => {
