@@ -215,10 +215,14 @@ export function HoloCard({
           className="holo-flip grid"
           style={{ '--holo-flip': flipped ? '180deg' : '0deg' } as React.CSSProperties}
         >
-          <div className="holo-face">{front}</div>
-          {/* aria-hidden while facing away, so a screen reader is not read two
-              cards where a sighted visitor sees one. */}
-          <div className="holo-face holo-face--back" aria-hidden={!flipped}>
+          {/* Each face is inert while it faces away, so a screen reader is not
+              read two cards where a sighted visitor sees one, and Tab cannot
+              stop on the back's link while it is turned away under the gloss.
+              aria-hidden alone did the first and not the second. */}
+          <div className="holo-face" inert={flipped}>
+            {front}
+          </div>
+          <div className="holo-face holo-face--back" inert={!flipped}>
             {back}
           </div>
         </div>
