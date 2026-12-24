@@ -322,6 +322,12 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
     const resume = handle.current?.resumeAt;
     if (resume) {
       respawn(body, [resume.x, spawn[1], resume.z], resume.yaw);
+      /*
+        Where it stands, until it is armed and writes its own. Cleared with
+        nothing in its place, a drive left in that second or so, as the
+        loading ends, kept no place at all and began again at the start.
+      */
+      handle.current.pose = { ...resume };
       handle.current.resumeAt = null;
       return;
     }
