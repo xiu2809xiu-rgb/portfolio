@@ -135,7 +135,12 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
               crisp and soft on a high-DPI screen.
             */
             dpr={[1, 2]}
-            shadows="soft"
+            /*
+              PCF by name. `true` or "soft" asks three for PCFSoftShadowMap,
+              which three 0.185 replaces with PCF and a deprecation warning on
+              every configure; the result was PCF all along.
+            */
+            shadows="percentage"
             frameloop={visible ? 'always' : 'demand'}
             gl={{
               antialias: true,
