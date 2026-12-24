@@ -36,12 +36,22 @@ const spaceMono = Space_Mono({
   display: 'swap',
 });
 
+/*
+  Not preloaded. At 51 KB it is the heaviest of the four font files, and it sets
+  only a few italic accent words: the English and Malay hero and contact lines,
+  blog blockquotes and the pitch slider. Preloaded, every page in every language
+  fetched it at high priority in its first moments, competing with the page's
+  own CSS and scripts for a phone's bandwidth, on the many pages that never draw
+  a letter of it. Left alone, the browser asks for it only when a page has one
+  of those words to show, and `swap` keeps the fallback up until it lands.
+*/
 const crimson = Crimson_Pro({
   subsets: ['latin'],
   style: ['italic'],
   weight: ['300', '400'],
   variable: '--font-crimson',
   display: 'swap',
+  preload: false,
 });
 
 /*
