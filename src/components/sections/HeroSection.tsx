@@ -5,6 +5,7 @@ import { Link } from '@/i18n/Link';
 import { ArrowRight, ArrowUpRight, Download } from 'lucide-react';
 import { motion } from 'motion/react';
 import { InViewMount } from '@/components/common/InViewMount';
+import { AvatarStage } from '@/components/three/AvatarStage';
 import StaggeredText from '@/components/react-bits/staggered-text';
 import { profileContent } from '@/content/localized/profile';
 import type { Locale } from '@/i18n/config';
@@ -13,20 +14,10 @@ import { homeDict } from '@/i18n/dictionaries/home';
 import { useLocale, useT } from '@/i18n/LocaleProvider';
 import { RotatingWord } from './RotatingWord';
 
-/* Both are WebGL-heavy and useless during SSR, so they load on the client only. */
+/* WebGL-heavy and useless during SSR, so it loads on the client only. */
 const AuroraBeam = dynamic(() => import('@/components/react-bits/aurora-beam'), {
   ssr: false,
 });
-
-const AvatarStage = dynamic(
-  () => import('@/components/three/AvatarStage').then((mod) => mod.AvatarStage),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="aspect-[3/4] w-full max-w-[22rem] animate-pulse rounded-3xl border border-hairline bg-white/[0.03] sm:max-w-sm" />
-    ),
-  },
-);
 
 interface HeroSetting {
   /** Size, leading and tracking of the headline. */
