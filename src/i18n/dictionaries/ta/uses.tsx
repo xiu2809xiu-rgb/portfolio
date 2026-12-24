@@ -2,19 +2,20 @@ import type { ReactNode } from 'react';
 import type { UsesStrings } from '../uses';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  /uses, in Tamil as written in Singapore. The page is கருவிகள் ("tools"), as
+  the Chinese calls it 工具: "Uses" has no Tamil counterpart that reads as a
+  page name. The list itself is in `content/ta/uses.ts`.
 */
 
 export const ta: UsesStrings = {
   meta: {
-    title: 'Uses',
-    description: 'The editor, stack, hardware, and keyboard shortcuts I actually use every day.',
+    title: 'கருவிகள்',
+    description:
+      'நான் ஒவ்வொரு நாளும் உண்மையில் பயன்படுத்தும் திருத்தி, தொழில்நுட்ப அடுக்கு, வன்பொருள், விசைப்பலகைக் குறுக்குவழிகள்.',
   },
 
   /** The page heading. `accent` wraps the words set in the lime gradient. */
   heading: (accent: (text: string) => ReactNode): ReactNode => (
-    <>What I {accent('actually use')}</>
+    <>நான் {accent('உண்மையில் பயன்படுத்துபவை')}</>
   ),
 };

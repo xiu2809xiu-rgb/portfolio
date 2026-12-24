@@ -3,19 +3,22 @@ import type { AvatarClipId } from '@/components/three/avatarClips';
 import type { HomeStrings } from '../home';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
-*/
+  The top half of the home page, in Tamil as written in Singapore: the hero, the
+  stats band's name, About, the avatar's controls and the lanyard badge.
 
-/**
- * Strings for the top half of the home page: the hero and the avatar beside it,
- * the numbers under it, About, and the lanyard badge.
- *
- * The facts these sentences frame — the role, the bio, the rotating
- * specialisation, the stats, the marquee — are content, and come from
- * `profileContent`. What is here is the page's own wording around them.
- */
+  The headline is set in three lines, as the English is. முழு அடுக்கு
+  மென்பொருள் உருவாக்குநர் is too long for one line at headline size, and with
+  "software" already in the role above it the headline can say முழு அடுக்கு
+  உருவாக்குநர். It ends on UX வடிவமைப்பாளர், the phrase the English accents.
+
+  The rotating specialism is a slot in the hero sentence, so no case ending can
+  follow it; the sentence is built as சிறப்புப் பிரிவு: {specialism}. The
+  hackathon is accented as a name, with போட்டியில் after it outside the wrap,
+  so the wrap never cuts a Tamil word.
+
+  The five About highlights are the exact phrases `content/ta/profile.ts` uses
+  in the bio; they are matched by substring, so the two files change together.
+*/
 
 /** Wraps part of a sentence in whatever element the component styles it with. */
 type Wrap = (text: string) => ReactNode;
@@ -23,44 +26,39 @@ type Wrap = (text: string) => ReactNode;
 export const ta: HomeStrings = {
   hero: {
     /**
-     * The headline, one entry per line. Position decides the treatment: the last
-     * line takes the lime gradient and any line between the first and the last
-     * is outlined, so a language can break the same claim into fewer lines and
-     * still end on the accent.
+     * The headline, one entry per line. The last line takes the lime gradient
+     * and any line between the first and the last is outlined.
      */
-    headline: ['Full-stack', 'developer,', 'UX designer.'],
+    headline: ['முழு அடுக்கு', 'உருவாக்குநர்,', 'UX வடிவமைப்பாளர்.'],
     /** `specialism` is the rotating word; `accent` sets the hackathon apart. */
     intro: (specialism: ReactNode, accent: Wrap): ReactNode => (
       <>
-        Diploma in Information Technology at Nanyang Polytechnic, specialising in {specialism}.
-        First place at the {accent('NYP × AWS Hackathon 2026')}. Seeking a 2027 software
-        engineering internship in Singapore.
+        நன்யாங் பலதுறைத் தொழிற்கல்லூரியில் தகவல் தொழில்நுட்பப் பட்டயப் படிப்பில் பயில்கிறேன்;
+        சிறப்புப் பிரிவு: {specialism}. {accent('NYP × AWS ஹேக்கத்தான் 2026')} போட்டியில்
+        முதலிடம். சிங்கப்பூரில் 2027ஆம் ஆண்டுக்கான மென்பொருள் பொறியியல் உள்ளகப் பயிற்சியைத்
+        தேடுகிறேன்.
       </>
     ),
-    viewWork: 'View my work',
-    resume: 'Résumé',
-    scroll: 'Scroll',
+    viewWork: 'என் படைப்புகளைப் பாருங்கள்',
+    resume: 'சுயவிவரக் குறிப்பு',
+    scroll: 'கீழே உருட்டுங்கள்',
   },
 
   stats: {
     /** Screen-reader name for the band of headline numbers. */
-    label: 'At a glance',
+    label: 'ஒரே பார்வையில்',
   },
 
   about: {
-    title: 'About',
-    exploring: 'Currently exploring',
-    /**
-     * Phrases brought into focus as the bio scrolls in. Each must exist verbatim
-     * in `profile.bio` in the same language — one that does not simply never
-     * highlights, so the two are edited together.
-     */
+    title: 'என்னைப் பற்றி',
+    exploring: 'தற்போது ஆராய்ந்து வருபவை',
+    /** Each must exist verbatim in `profile.bio` in `content/ta/profile.ts`. */
     highlights: [
-      'the interface, the API behind it, and the research',
-      'Full-Stack Development and Digital UX Design',
-      'Five of them were blocked by a map popup',
-      'first place at the NYP × AWS Hackathon 2026',
-      '2027 software engineering internship',
+      'இடைமுகம், அதன் பின்னால் உள்ள API, இவை இரண்டும் என்ன செய்ய வேண்டும் என்பதைத் தீர்மானிக்கும் ஆய்வு',
+      'முழு அடுக்கு மென்பொருள் உருவாக்கம், மின்னிலக்க UX வடிவமைப்பு',
+      'வரைபடத்தில் மேல்தோன்றிய ஒரு சாளரம் அவர்களில் ஐந்து பேரைத் தடுத்து நிறுத்தியது',
+      'NYP × AWS ஹேக்கத்தான் 2026 போட்டியில் முதலிடம்',
+      '2027ஆம் ஆண்டுக்கான மென்பொருள் பொறியியல் உள்ளகப் பயிற்சி',
     ],
   },
 
@@ -68,29 +66,35 @@ export const ta: HomeStrings = {
   avatar: {
     /** Shown in place of the canvas when the browser cannot give it WebGL. */
     unavailable: (lineBreak: ReactNode): ReactNode => (
-      <>3D preview needs WebGL.{lineBreak}Your browser or GPU has it switched off.</>
+      <>
+        3D முன்னோட்டத்துக்கு WebGL தேவை.{lineBreak}உங்கள் உலாவி அல்லது GPU அதை
+        முடக்கியுள்ளது.
+      </>
     ),
-    controlsLabel: 'Avatar animation',
-    auto: 'Auto',
+    controlsLabel: 'அவதார் அசைவூட்டம்',
+    auto: 'தானியங்கி',
     /** Tooltip on the Auto chip. It names what pressing it will do. */
     autoTitle: (cycling: boolean): string =>
-      cycling ? 'Stop cycling through animations' : 'Cycle through animations',
-    /** Keyed by clip id, so a clip added to `avatarClips.ts` fails to compile until it is named. */
+      cycling ? 'அசைவூட்டச் சுழற்சியை நிறுத்துங்கள்' : 'அசைவூட்டங்களை ஒன்றன்பின் ஒன்றாக இயக்குங்கள்',
+    /** One word each: the chips are small, and set in the mono face. */
     clips: {
-      idle: 'Idle',
-      wave: 'Wave',
-      greet: 'Greet',
-      talk: 'Talk',
-      cheer: 'Cheer',
-      sway: 'Sway',
-      dance: 'Dance',
+      idle: 'ஓய்வு',
+      wave: 'கையசைப்பு',
+      greet: 'வணக்கம்',
+      talk: 'பேச்சு',
+      cheer: 'ஆரவாரம்',
+      sway: 'அசைந்தாடல்',
+      dance: 'நடனம்',
     } satisfies Record<AvatarClipId, string>,
   },
 
   /** The draggable ID badge in the contact section. */
   badge: {
-    dragHint: 'Drag the badge',
-    /** The still image that touch and reduced-motion visitors get instead. */
-    alt: 'Richie Koh — Software Developer, Nanyang Polytechnic',
+    dragHint: 'அட்டையை இழுத்துப் பாருங்கள்',
+    /**
+     * The still image that touch and reduced-motion visitors get instead. It
+     * describes the badge as printed, which says "Software Developer".
+     */
+    alt: 'அடையாள அட்டை: Richie Koh — மென்பொருள் உருவாக்குநர், நன்யாங் பலதுறைத் தொழிற்கல்லூரி',
   },
 };
