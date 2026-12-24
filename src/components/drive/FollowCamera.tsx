@@ -135,7 +135,7 @@ export function FollowCamera({
       what makes 60kph feel faster than 30 rather than merely be faster.
     */
     if (camera instanceof THREE.PerspectiveCamera) {
-      const base = view === COCKPIT_VIEW ? 68 : 55;
+      const base = view === COCKPIT_VIEW ? 68 : outsideFov(camera.aspect);
       const wanted = base + Math.min(speed / 12, 7);
       if (Math.abs(camera.fov - wanted) > 0.01) {
         camera.fov += (wanted - camera.fov) * (1 - Math.exp(-4 * delta));
@@ -149,3 +149,19 @@ export function FollowCamera({
 }
 
 const DOWN_TILT = new THREE.Vector3(0, -0.9, 0);
+
+/**
+ * The chase and front views' vertical field of view, in degrees, widening as
+ * the screen turns portrait.
+ *
+ * A vertical angle fixes how much of the world shows from top to bottom, so
+ * the narrower the screen, the less of it shows across. At 55 on a phone held
+ * upright that was about 27 degrees: the car filled nearly half the width,
+ * and the road's curve and the next gate were off the sides. 55 on any screen
+ * at least as wide as it is tall, as before, opening to 68 at 390x844. The
+ * cockpit keeps its own 68 everywhere.
+ */
+function outsideFov(aspect: number): number {
+  const portrait = THREE.MathUtils.clamp((1 - aspect) / 0.54, 0, 1);
+  return 55 + 13 * portrait;
+}
