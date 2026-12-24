@@ -782,6 +782,23 @@
   display: none !important;
 }
 
+/* ── Full-screen routes ─────────────────────────────────────────────────────
+   /pitch and /drive cover the whole viewport with an interface of their own
+   and mark its root `data-immersive`. The root layout still renders the
+   header, menu, footer and progress bar for them, underneath, so without this
+   the chrome stayed in the tab order and the accessibility tree while hidden
+   from sight (eleven Tab stops that showed nothing), and the footer's height
+   gave the page a scrollbar that scrolled nothing. `display: none` takes the
+   chrome out of all three at once. Unlayered, so it wins over the utility
+   classes that give each piece its display. */
+html:has([data-immersive]) {
+  overflow: hidden;
+}
+
+body:has([data-immersive]) [data-site-chrome] {
+  display: none;
+}
+
 /* ── /pitch escalation ──────────────────────────────────────────────────────
    Each of these switches on at a level of the slider, so the page accumulates
    noise rather than cutting between designs. All of them are suppressed for

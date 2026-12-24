@@ -209,6 +209,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
 
       <header
         ref={headerRef}
+        data-site-chrome
         className={cn(
           'fixed inset-x-0 top-0 z-50 transition-all duration-500',
           /* Solid over the open menu, whose links scroll up underneath it. */
@@ -341,6 +342,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
       <div
         ref={sheetRef}
         id="mobile-nav"
+        data-site-chrome
         hidden={!open}
         onClick={(event) => {
           if ((event.target as Element).closest('a')) setOpen(false);

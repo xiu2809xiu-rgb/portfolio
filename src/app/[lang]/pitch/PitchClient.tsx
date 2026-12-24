@@ -71,7 +71,14 @@ export function PitchClient() {
   );
 
   return (
+    /*
+      `data-immersive` takes the site's header and footer out of the page while
+      this covers it (globals.css): they would otherwise sit underneath, still
+      reachable by Tab and by a screen reader, and the footer's height would
+      give the page a scrollbar of its own.
+    */
     <div
+      data-immersive
       className={cn(
         'fixed inset-0 z-[60] overflow-hidden transition-colors duration-500',
         light ? 'bg-white text-black [&_:focus-visible]:outline-black' : 'bg-[#05070a] text-white',

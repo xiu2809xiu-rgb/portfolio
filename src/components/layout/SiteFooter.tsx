@@ -29,7 +29,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
   const { profile } = profileContent[locale];
 
   return (
-    <footer className="relative mt-24 border-t border-hairline">
+    <footer data-site-chrome className="relative mt-24 border-t border-hairline">
       <div className="wrap py-14">
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
