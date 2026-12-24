@@ -85,6 +85,17 @@ const BRAKE_FORCE = MASS * GRAVITY * 1.1;
 const HANDBRAKE_FORCE = BRAKE_FORCE * 0.5;
 const HANDBRAKE_BITE = LATERAL_BITE.rear / 3;
 
+/*
+  S, and the brake pedal on a touch screen, are the brakes: on all four
+  wheels while the car is still rolling the other way, and reverse only once
+  it has all but stopped; W the same, rolling backwards. They used to be
+  reverse thrust from the start, which took 18-24 m to stop the car from
+  50 kph, and once Space became a handbrake there was nothing stronger.
+*/
+const SERVICE_BRAKE_FORCE = BRAKE_FORCE;
+/** Below this speed, in metres a second, the pedal stops braking and drives the other way. */
+const SERVICE_BRAKE_UNTIL = 1;
+
 /** Below this speed, in metres a second, the brakes ease off, or at rest they would rock the car across zero. */
 const BRAKE_FADE_SPEED = 0.5;
 
@@ -273,6 +284,13 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
 
     let grounded = 0;
 
+    /* The pedal against the way the car is rolling is a brake, until it has all but stopped. */
+    const serviceBrake =
+      (throttle < 0 && forwardSpeed > SERVICE_BRAKE_UNTIL) ||
+      (throttle > 0 && forwardSpeed < -SERVICE_BRAKE_UNTIL)
+        ? Math.abs(throttle)
+        : 0;
+
     for (let i = 0; i < 4; i += 1) {
       const isFront = i < 2;
       const wheel = wheels.current[i];
@@ -359,19 +377,20 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       let lateralImpulse = -lateralSpeed * (MASS / 4) * bite;
 
       let driveForce = 0;
-      if (!isFront) {
+      if (!isFront && !serviceBrake) {
         // Rear-wheel drive, halved because two wheels share it.
         driveForce =
           (throttle >= 0 ? throttle * ENGINE_FORCE : throttle * REVERSE_FORCE) *
           0.5 *
           tune.current.accel;
       }
-      const brakeForce = handbrake
-        ? -Math.sign(rollSpeed) *
-          HANDBRAKE_FORCE *
-          tune.current.braking *
-          Math.min(Math.abs(rollSpeed) / BRAKE_FADE_SPEED, 1)
-        : 0;
+      /* The handbrake on each rear wheel; the service brake shared by all four. */
+      const fade = Math.min(Math.abs(rollSpeed) / BRAKE_FADE_SPEED, 1);
+      const brakeForce =
+        -Math.sign(rollSpeed) *
+        tune.current.braking *
+        fade *
+        ((handbrake ? HANDBRAKE_FORCE : 0) + serviceBrake * SERVICE_BRAKE_FORCE * 0.25);
       const resistance = -rollSpeed * ROLLING_RESISTANCE;
       let longitudinalImpulse = (driveForce + brakeForce + resistance) * FIXED_DT;
 
