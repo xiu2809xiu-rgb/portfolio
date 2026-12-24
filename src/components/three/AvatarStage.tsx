@@ -128,6 +128,12 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
   const onError = useCallback(() => setBroken((value) => value || 'failed'), []);
 
   const live = loaded && !still && !broken;
+  /*
+    A scene that goes away takes its first frame with it. Mounted again, when
+    reduced motion is switched off in an open page, it starts behind the
+    spinner until it has drawn, rather than as an empty card.
+  */
+  if (!live && ready) setReady(false);
 
   return (
     <div

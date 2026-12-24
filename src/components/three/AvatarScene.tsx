@@ -109,12 +109,11 @@ export function AvatarScene({ clip, active, shown, onReady, onUnsupported, onLos
           finish compiling. Worth it while developing, not for visitors.
         */
         gl.debug.checkShaderErrors = process.env.NODE_ENV !== 'production';
-        // A context the browser takes back (memory pressure, a GPU reset) is
-        // not given back to a page that did not ask; show the still instead.
-        gl.domElement.addEventListener('webglcontextlost', () => onLost(), { once: true });
       }}
       className="!absolute inset-0"
     >
+      <ContextLossWatch onLost={onLost} />
+
       {/*
         Far enough back, and low enough, that the shoes stay inside the card in
         every clip: at [0, 0.15, 3.1] the soles touched the bottom edge in all
@@ -158,6 +157,31 @@ export function AvatarScene({ clip, active, shown, onReady, onUnsupported, onLos
       </Suspense>
     </Canvas>
   );
+}
+
+/**
+ * Reports a context the browser takes back while the scene is up (memory
+ * pressure, a GPU reset), so the stage can show the still instead.
+ *
+ * Listened to from inside the canvas, and let go of as the scene unmounts.
+ * React Three Fiber forces the context's loss itself half a second after an
+ * unmount, to free the GPU, and that loss is the scene leaving, not failing.
+ * While the listener stayed for the canvas's whole life, that loss was
+ * reported as a failure: with reduced motion switched on and off again in an
+ * open page, the card stayed a still with its clip buttons gone until a reload.
+ */
+function ContextLossWatch({ onLost }: { onLost: () => void }) {
+  const gl = useThree((state) => state.gl);
+
+  /* A layout effect, so it is let go of in the same commit that unmounts the scene. */
+  useLayoutEffect(() => {
+    const canvas = gl.domElement;
+    const lost = () => onLost();
+    canvas.addEventListener('webglcontextlost', lost);
+    return () => canvas.removeEventListener('webglcontextlost', lost);
+  }, [gl, onLost]);
+
+  return null;
 }
 
 /** The parts of three's PMREMGenerator this reaches into. Not in its types. */
