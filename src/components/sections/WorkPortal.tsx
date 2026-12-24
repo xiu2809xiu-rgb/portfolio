@@ -406,6 +406,11 @@ function Copy({
  * Reels are silent, looping, and all run together while the section is on
  * screen. The first screenshot is the poster, so the card is never blank while
  * the file loads and the fallback is a real frame rather than a grey box.
+ *
+ * The screenshots are wider than the card, and each has its product's name at
+ * the top left, so that is the corner the crop keeps: a centred crop cut the
+ * Singink logo to "nk". The reel's own frames are cut to the card's shape when
+ * the reel is built, so here the anchor places the poster and the fallback.
  */
 function ProjectPreview({
   src,
@@ -443,7 +448,7 @@ function ProjectPreview({
         alt={alt}
         fill
         sizes="(max-width: 768px) 78vw, 30rem"
-        className="object-cover object-top"
+        className="object-cover object-top-left"
       />
     );
   }
@@ -459,7 +464,7 @@ function ProjectPreview({
       preload="metadata"
       aria-label={alt}
       onError={() => setFailed(true)}
-      className="absolute inset-0 size-full object-cover object-top"
+      className="absolute inset-0 size-full object-cover object-top-left"
     />
   );
 }
@@ -506,7 +511,7 @@ function ProjectCard({
             alt={projectName(project)}
             fill
             sizes="(max-width: 768px) 78vw, 30rem"
-            className="object-cover object-top transition-transform duration-[1.2s] ease-out group-hover:scale-[1.05]"
+            className="origin-top-left object-cover object-top-left transition-transform duration-[1.2s] ease-out group-hover:scale-[1.05]"
           />
         ) : (
           /*

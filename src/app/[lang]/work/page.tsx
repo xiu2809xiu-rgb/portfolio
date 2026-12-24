@@ -44,12 +44,18 @@ export default async function WorkPage() {
               <div className="relative aspect-[16/10] overflow-hidden bg-black/40 lg:aspect-auto lg:min-h-[22rem]">
                 {project.screenshots.length ? (
                   <>
+                    {/*
+                      The frame is narrower than the 2.09:1 capture, so the crop
+                      keeps the top left, where each screenshot carries its
+                      product's name. Centred, it read "nk" for Singink and "YP
+                      Table Tennis".
+                    */}
                     <Image
                       src={project.screenshots[0].src}
                       alt={projectName(project)}
                       fill
                       sizes="(max-width: 1024px) 100vw, 55vw"
-                      className="object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+                      className="origin-top-left object-cover object-top-left transition-transform duration-700 ease-out group-hover:scale-[1.04]"
                       priority={index === 0}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#05070a]/80 via-transparent to-transparent" />
