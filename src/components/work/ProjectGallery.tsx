@@ -27,6 +27,8 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
   const closer = useRef<HTMLButtonElement>(null);
   /** Where a one-finger touch on the lightbox began, to tell a swipe from a tap. */
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  /** Whether the reader has pinched into the lightbox to read a screenshot. */
+  const [zoomed, setZoomed] = useState(false);
 
   const current = screenshots[active];
 
@@ -63,6 +65,32 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
     closer.current?.focus({ preventScroll: true });
     const back = opener.current;
     return () => back?.focus({ preventScroll: true });
+  }, [lightbox]);
+
+  /*
+    On a phone the lightbox shows a screenshot about 360px wide, so reading
+    one means pinching into it, and then a one-finger drag has to move around
+    the picture. Zoomed in, the browser may pan in every direction and a drag
+    no longer steps to another screenshot; back at normal size, a sideways
+    swipe steps again.
+
+    Panning sideways brings back Chrome's gesture for Back: a drag that goes
+    on past the left edge of the zoomed picture left the page. While the
+    lightbox is open, the page's sideways overscroll is turned off, which is
+    what that gesture starts from.
+  */
+  useEffect(() => {
+    if (!lightbox) return;
+    const root = document.documentElement;
+    root.style.overscrollBehaviorX = 'none';
+    const viewport = window.visualViewport;
+    const onResize = () => setZoomed((viewport?.scale ?? 1) > 1.01);
+    onResize();
+    viewport?.addEventListener('resize', onResize);
+    return () => {
+      root.style.overscrollBehaviorX = '';
+      viewport?.removeEventListener('resize', onResize);
+    };
   }, [lightbox]);
 
   return (
@@ -158,7 +186,10 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
           role="dialog"
           aria-modal="true"
           aria-label={current.title}
-          className="fixed inset-0 z-[100] flex touch-pan-y touch-pinch-zoom flex-col items-center justify-center bg-black/95 p-4 backdrop-blur-sm"
+          className={cn(
+            'fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/95 p-4 backdrop-blur-sm',
+            zoomed ? 'touch-auto' : 'touch-pan-y touch-pinch-zoom',
+          )}
           onClick={(event) => {
             if (event.target === event.currentTarget) setLightbox(false);
           }}
@@ -168,7 +199,8 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
             alone, and mostly sideways, so a vertical drag is not read as one.
             The browser is told it may pan up and down and zoom here but not
             pan sideways; otherwise Chrome read a swipe to the right as its
-            gesture for Back and left the page.
+            gesture for Back and left the page. Once the reader has zoomed in,
+            a drag moves around the picture instead, in any direction.
           */
           onTouchStart={(event) => {
             const finger = event.touches[0];
@@ -179,7 +211,7 @@ export function ProjectGallery({ screenshots }: ProjectGalleryProps) {
             const start = touchStart.current;
             touchStart.current = null;
             const finger = event.changedTouches[0];
-            if (!start || !finger) return;
+            if (!start || !finger || (window.visualViewport?.scale ?? 1) > 1.01) return;
             const dx = finger.clientX - start.x;
             const dy = finger.clientY - start.y;
             if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
