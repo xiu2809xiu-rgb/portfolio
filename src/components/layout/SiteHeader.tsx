@@ -233,7 +233,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
                 setRebootRun((run) => run + 1);
                 setRebooting(true);
               }}
-              className="group font-heading text-sm font-extrabold tracking-tight text-foreground transition-opacity hover:opacity-80 md:text-base"
+              className="group font-heading text-sm font-extrabold tracking-tight text-foreground transition-opacity hover:opacity-80 md:text-base pointer-coarse:min-h-11"
               title={t.rebuild}
             >
               RICHIE<span className="text-lime group-hover:animate-pulse">.</span>KOH
@@ -241,7 +241,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
           ) : (
             <Link
               href="/"
-              className="font-heading text-sm font-extrabold tracking-tight text-foreground md:text-base"
+              className="font-heading text-sm font-extrabold tracking-tight text-foreground md:text-base pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
               aria-label={t.homeAria(profile.fullName)}
             >
               RICHIE<span className="text-lime">.</span>KOH
@@ -289,7 +289,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
             <Link
               href="/drive"
               className={cn(
-                'group hidden items-center gap-2 rounded-full border px-4 py-2 font-mono text-xs uppercase tracking-widest transition-all md:inline-flex',
+                'group hidden items-center gap-2 rounded-full border px-4 py-2 font-mono text-xs uppercase tracking-widest transition-all md:inline-flex pointer-coarse:min-h-11',
                 pathname === '/drive'
                   ? 'border-aqua/50 bg-aqua/10 text-aqua'
                   : 'border-hairline text-muted-foreground hover:border-aqua/40 hover:bg-aqua/5 hover:text-foreground',
@@ -302,7 +302,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
             <Link
               href="/book"
               className={cn(
-                'group hidden items-center gap-2 rounded-full border px-4 py-2 font-mono text-xs uppercase tracking-widest transition-all sm:inline-flex',
+                'group hidden items-center gap-2 rounded-full border px-4 py-2 font-mono text-xs uppercase tracking-widest transition-all sm:inline-flex pointer-coarse:min-h-11',
                 pathname === '/book'
                   ? 'border-lime/50 bg-lime/10 text-lime'
                   : 'border-hairline text-foreground hover:border-lime/40 hover:bg-lime/5',
@@ -320,7 +320,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
               type="button"
               onClick={() => setOpen((value) => !value)}
               className={cn(
-                'inline-flex size-10 items-center justify-center rounded-full border border-hairline text-foreground transition-colors hover:border-lime/40',
+                'inline-flex size-11 items-center justify-center rounded-full border border-hairline text-foreground transition-colors hover:border-lime/40',
                 nav.compact,
               )}
               aria-label={open ? t.closeMenu : t.openMenu}

@@ -18,7 +18,8 @@ export function LanguageLinks({ className }: { className?: string }) {
   const pathname = useBarePathname();
 
   return (
-    <ul className={cn('space-y-2.5', className)}>
+    /* Spaced like the footer's other lists: a fingertip tall each on a touch screen. */
+    <ul className={cn('space-y-2.5 pointer-coarse:space-y-0', className)}>
       {locales.map((each) => (
         <li key={each}>
           <Link
@@ -31,11 +32,11 @@ export function LanguageLinks({ className }: { className?: string }) {
             lang={htmlLang[each]}
             aria-current={each === locale ? 'page' : undefined}
             className={cn(
-              'link-underline text-sm transition-colors',
+              'inline-flex items-center text-sm transition-colors pointer-coarse:min-h-11',
               each === locale ? 'text-lime' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            {localeLabel[each]}
+            <span className="link-underline">{localeLabel[each]}</span>
           </Link>
         </li>
       ))}

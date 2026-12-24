@@ -178,7 +178,7 @@ export function PitchClient() {
       <Link
         href="/"
         className={cn(
-          'absolute left-5 top-5 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 font-mono text-label uppercase tracking-[0.2em] backdrop-blur transition-colors',
+          'absolute left-5 top-5 z-40 inline-flex items-center gap-2 rounded-full border px-4 py-2 font-mono text-label uppercase tracking-[0.2em] backdrop-blur transition-colors pointer-coarse:min-h-11',
           light
             ? 'border-black/15 bg-white/70 text-black/70 hover:border-black/40 hover:text-black'
             : 'border-white/12 bg-black/45 text-white/70 hover:border-lime/50 hover:text-white',
