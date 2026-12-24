@@ -80,6 +80,14 @@ const STEER_FALLOFF = 0.05;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
+/*
+  The way the car faces at the start and after R: its nose (+Z) turned half
+  round, to -Z, up the north spur to the campus gate 44 m ahead — the first
+  chapter, and where the compass points. Facing +Z, the first thing on the
+  screen was the WORK letters, a wall 20 m off, with the chapter behind.
+*/
+const SPAWN_YAW = Math.PI;
+
 interface CarProps {
   input: DriveInputRef;
   spawn?: [number, number, number];
@@ -202,7 +210,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
     const speed = v.vel.length();
 
     if (reset) {
-      respawn(body, spawn);
+      respawn(body, spawn, SPAWN_YAW);
       input.current.reset = false;
       return;
     }
@@ -210,12 +218,16 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
     /*
       Right itself rather than stranding the player. Upside down the wheels point
       at the sky and find no ground, so no force exists that could turn it back.
+      Where it lies, and still facing the way it was going: turned to face
+      south whichever way it had been heading, it took the driver's bearings
+      with it.
     */
     const upY = 1 - 2 * (r.x * r.x + r.z * r.z);
     if (upY < 0.2 && speed < 2) {
       upsideDownFor.current += FIXED_DT;
       if (upsideDownFor.current > 1.2) {
-        respawn(body, [t.x, spawn[1], t.z]);
+        v.forward.set(0, 0, 1).applyQuaternion(v.quat);
+        respawn(body, [t.x, spawn[1], t.z], Math.atan2(v.forward.x, v.forward.z));
         upsideDownFor.current = 0;
         return;
       }
@@ -417,6 +429,7 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
     <RigidBody
       ref={bodyRef}
       position={spawn}
+      rotation={[0, SPAWN_YAW, 0]}
       colliders={false}
       /* Mass comes from setAdditionalMassProperties, so the centre of mass is ours. */
       linearDamping={0}
@@ -451,9 +464,10 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
   );
 }
 
-function respawn(body: RapierRigidBody, spawn: [number, number, number]) {
+/** Upright and at rest at `spawn`, the nose turned `yaw` radians from +Z towards +X. */
+function respawn(body: RapierRigidBody, spawn: [number, number, number], yaw: number) {
   body.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true);
-  body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+  body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
   body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 }
