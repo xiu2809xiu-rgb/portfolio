@@ -131,6 +131,9 @@ const clamp = (value: number, low: number, high: number) =>
  */
 const SLACK = 24;
 
+/** Space between the cards when the stack is a list, in pixels. */
+const LIST_GAP = 24;
+
 const glide = (t: number) => t * t * (3 - 2 * t);
 
 interface Shot {
@@ -373,8 +376,29 @@ export const ScrollStack = ({
           : behind * recipe.peek;
       const cover = parseFloat(view.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
       const room = screen - 2 * (cover + lift);
-      if (fits && card > room) setFits(false);
-      else if (!fits && card < room - SLACK) setFits(true);
+      if (fits && card > room) {
+        /*
+          The stack takes the list's height at once, before the list renders,
+          so nothing below it moves in between. This runs before the router's
+          own scroll on arriving at an anchor further down, which is aimed when
+          this commit finishes; left to the re-render, the list landed a jump
+          to #contact 1,400px short. Each card's own height is read by letting
+          it stop stretching to the tallest for a moment.
+        */
+        const root = rootRef.current;
+        if (root) {
+          const own = slotRefs.current.slice(0, count).map((slot) => {
+            if (!slot) return 0;
+            slot.style.alignSelf = "start";
+            const height = slot.offsetHeight;
+            slot.style.alignSelf = "";
+            return height;
+          });
+          const list = own.reduce((sum, height) => sum + height, 0) + LIST_GAP * Math.max(0, count - 1);
+          root.style.height = `${list}px`;
+        }
+        setFits(false);
+      } else if (!fits && card < room - SLACK) setFits(true);
     };
 
     check();
@@ -522,7 +546,11 @@ export const ScrollStack = ({
     return (
       <section ref={rootRef} className={cn("relative w-full px-4 sm:px-8", className)}>
         {probe}
-        <div ref={deckRef} className="mx-auto flex w-full flex-col gap-6" style={{ maxWidth: width }}>
+        <div
+          ref={deckRef}
+          className="mx-auto flex w-full flex-col"
+          style={{ maxWidth: width, gap: LIST_GAP }}
+        >
           {cards.map((card, index) => (
             <div
               key={index}
