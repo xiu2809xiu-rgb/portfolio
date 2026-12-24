@@ -1,53 +1,44 @@
-import type { ReactNode } from 'react';
 import type { BlogStrings } from '../blog';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The blog index and the frame around a post, in Malay: standard Malay as
+  Singapore writes it (Dewan Bahasa dan Pustaka spelling, the plain register of
+  Berita Harian). The reader is "anda", Richie is "saya".
+
+  A post is an "artikel" and the writing as a whole is "tulisan"; "Blog" stays
+  as the section's name. A bug is a "pepijat", the term Dewan Bahasa uses in
+  computing. Reading time puts the noun first: "Bacaan 4 minit".
 */
-
-/**
- * Strings for the blog index and the post page.
- *
- * The posts themselves are MDX files — `src/content/blog/<slug>.mdx` and their
- * translations in `src/content/blog/zh/` — and are not repeated here. This is
- * only the frame around them.
- */
-
-/** Wraps part of a sentence in whatever element the page styles it with. */
-type Wrap = (text: string) => ReactNode;
 
 export const ms: BlogStrings = {
   meta: {
     title: 'Blog',
     description:
-      'Notes on building things — scheduling correctness, 3D performance, and what school projects actually teach you.',
+      'Catatan tentang membina sesuatu — ketepatan penjadualan, prestasi 3D dan apa yang sebenarnya anda pelajari daripada projek sekolah.',
   },
 
   index: {
-    heading: (accent: Wrap): ReactNode => <>Notes from {accent('the build')}</>,
-    lede: 'Things I worked out the hard way, written down while the details were still fresh. Mostly the bugs — those are the parts worth reading.',
-    empty: 'No posts yet. Check back soon.',
+    heading: (accent) => <>Catatan {accent('semasa membina')}</>,
+    lede: 'Perkara yang saya fahami selepas bersusah payah, dicatat semasa butirannya masih segar dalam ingatan. Kebanyakannya tentang pepijat — bahagian itulah yang berbaloi dibaca.',
+    empty: 'Belum ada artikel lagi. Jenguklah semula nanti.',
   },
 
-  readingTime: (minutes: number) => `${minutes} min read`,
-  draft: 'Draft',
+  readingTime: (minutes) => `Bacaan ${minutes} minit`,
+  draft: 'Draf',
 
   /**
-   * For a post that has not been translated yet, which the other language's
-   * site serves in its original language rather than 404ing. Never shown on the
-   * English site, which is where every post is written first.
+   * For a post that has not been translated yet, which the Malay site serves in
+   * English rather than 404ing.
    */
   untranslated: {
-    badge: 'In English',
-    notice: 'This post is only available in English for now.',
+    badge: 'Bahasa Inggeris',
+    notice: 'Buat masa ini, artikel ini hanya tersedia dalam bahasa Inggeris.',
   },
 
   post: {
-    allWriting: 'All writing',
-    previous: 'Previous',
-    next: 'Next',
-    cta: 'Working on something similar, or want to talk it through?',
+    allWriting: 'Semua tulisan',
+    previous: 'Sebelumnya',
+    next: 'Seterusnya',
+    cta: 'Sedang mengusahakan sesuatu yang serupa, atau mahu berbincang tentangnya?',
   },
 };

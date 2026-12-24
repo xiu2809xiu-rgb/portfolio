@@ -1,0 +1,63 @@
+---
+# The post, in Malay: standard Malay as Singapore writes it (Dewan Bahasa dan
+# Pustaka spelling, the plain register of Berita Harian). The reader is “anda”,
+# Richie is “saya”. Validation is “pengesahan input” in the title, the
+# description and the first heading, where it could be read as authentication,
+# and plain “pengesahan” once the form makes the sense clear. Error strings
+# quoted from the code stay in English, in curly quotes, with a Malay gloss in
+# brackets. The intake form and the submission form are one form, “borang
+# penyerahan”. The dashboard he “was excited about” is “yang saya nantikan”,
+# without “paling”: the project page says “most excited”, this post does not.
+title: Apa yang saya pelajari daripada sistem tiket tentang pengesahan input
+description: Projek Flask sebenar saya yang pertama mempunyai satu borang. Saya menyangka pengesahan input ialah bahagian yang membosankan. Di situlah bersarangnya setiap kegagalan yang menarik.
+date: 2026-06-30
+tags: [flask, python, ux]
+---
+
+Dalam modul Projek Pembangunan Web, saya membina bahagian sokongan dan tiket Singink — borang penyerahan, papan pemuka pentadbir, muat naik fail, semua sekali. Saya menyangka kerja yang menarik ialah papan pemuka. Bukan. Yang menarik ialah borangnya.
+
+## Pengesahan input di sebelah klien ialah satu kemudahan, bukan satu kawalan
+
+Versi pertama saya bergantung pada atribut HTML:
+
+```html
+<input name="subject" required minlength="5">
+```
+
+Ini memang berguna — ia memberikan maklum balas serta-merta tanpa perlu berulang-alik ke pelayan. Ia juga amat mudah dipintas. Sesiapa sahaja yang membuka alat pembangun, atau mana-mana skrip yang menghantar permintaan terus ke titik akhir, boleh membuatkan setiap satu kekangan itu lesap.
+
+Jadi, peraturan yang sama turut wujud di pelayan, tempat peraturan itu benar-benar dikuatkuasakan:
+
+```python
+subject = request.form.get('subject', '').strip()
+
+if not subject or len(subject) < 5:
+    flash('Subject must be at least 5 characters.', 'error')
+    return redirect(url_for('tickets.create_ticket'))
+```
+
+Perhatikan `.strip()` itu. Tanpanya, lima aksara ruang dikira sebagai baris subjek yang sah. Perkara ini saya pelajari daripada seorang rakan sekelas yang menguji borang saya dengan menekan bar ruang bertubi-tubi.
+
+## Mesej ralat ialah sebahagian daripada produk
+
+Mesej pertama saya ialah mesej yang disediakan oleh rangka kerja: *“Invalid input.”* (Input tidak sah). Tidak sah dari segi apa? Medan yang mana? Apa yang patut dilakukan oleh pengguna?
+
+Apabila mesej itu saya tulis semula supaya menyatakan apa yang perlu dilakukan seterusnya — *“Subject must be at least 5 characters”* (Subjek mesti sekurang-kurangnya 5 aksara), bukannya *“Invalid subject”* (Subjek tidak sah) — bilangan orang yang meninggalkan borang semasa ujian berkurangan, dan penurunan itu dapat diukur. Itu perubahan UX yang menyamar sebagai rentetan ralat.
+
+Peraturan yang saya pegang sekarang: mesej ralat harus membolehkan seseorang membetulkan masalah tanpa perlu meneka.
+
+## Kekalkan apa yang telah mereka taip
+
+Kegagalan yang paling menjengkelkan penguji saya bukanlah penolakan — tetapi penolakan yang turut memadamkan satu perenggan keterangan yang ditaip dengan teliti, kerana subjeknya terlalu pendek. Paparkan semula borang itu dengan input mereka kekal utuh. Menghilangkan hasil kerja seseorang demi menguatkuasakan peraturan bagi medan lain bukan pengesahan, tetapi hukuman.
+
+## Sahkan di sempadan, kemudian percayai apa yang di dalam
+
+Corak yang sering saya ulangi, dan kini saya gunakan dalam TypeScript sama kerap seperti dalam Python: semak semuanya di sempadan dan biarkan bahagian dalam sistem menganggap data itu sudah betul. Jika objek `Ticket` wujud, subjeknya sah — kerana jika tidak, objek itu tidak mungkin dapat dibina.
+
+Cara ini menghalang logik pengesahan daripada berselerak di setiap fungsi yang menyentuh data itu — keadaan yang akhirnya menyebabkan semakan panjang yang sama ditulis dalam empat cara yang sedikit berbeza.
+
+## Kesudahannya
+
+Setelah siap, sistem itu mengurangkan kerja sokongan yang dikendalikan secara manual sebanyak kira-kira 60% dalam senario ujian kami. Sumbangan papan pemuka yang saya nantikan itu hampir sifar. Penurunan itu datang daripada borang penyerahan yang mengumpul maklumat yang betul, dengan tepat, pada kali pertama — jadi tiket tiba dalam keadaan boleh terus diambil tindakan, bukannya memerlukan soalan susulan.
+
+Bahagian yang tidak glamor itulah yang penting.

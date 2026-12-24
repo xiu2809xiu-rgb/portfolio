@@ -1,242 +1,292 @@
-import type { ReactNode } from 'react';
 import type { DateTime } from 'luxon';
-import type { ApiError, ApiIssue, BookingStep, SlotState } from '@/components/booking/types';
-import { intlLocale } from '../../config';
+import type { ApiIssue } from '@/components/booking/types';
+import { calendarDate, intlLocale } from '../../config';
 import type { BookingStrings } from '../booking';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The /book page, in Malay: standard Malay as Singapore writes it (Dewan Bahasa
+  dan Pustaka spelling, the plain register of Berita Harian). The visitor is
+  "anda"; where the page speaks for Richie he is "saya", and on the
+  confirmation screen, which talks about him as the English does, he is "dia".
+
+    · Errors. The API answers in English, so like the Chinese page this one
+      never repeats the server's sentence. It picks its own by `error` code, and
+      by field and zod issue code for a form the server rejected. A rate limit
+      gets a Malay sentence too.
+    · The visitor is thanked by the whole name as typed. The first word is
+      the wrong one for many names written in Singapore: Muhammad, Nur and Siti
+      open a great many Malay names, and a Chinese name opens with the surname.
+    · Dates and times are assembled from numbers: the weekday names here, the
+      month names from `calendarDate`. What `Intl` prints for ms-SG depends on
+      the locale data of whichever engine runs it, and the calendar is rendered
+      on the server and again in the browser. Times keep the English page's
+      12-hour clock, written the Malay way with PG (pagi) and PTG (petang):
+      9:30 PG, 2:30 PTG, and 12:00 PTG at noon.
+    · A slot that is free is "kosong"; Richie being free is "lapang".
+      "Free/busy" is "lapang/sibuk", and a held slot is "dikhaskan".
+    · The placeholder name is a Malay one, Nur Aisyah, at the same company.com.
 */
 
-/**
- * Strings for /book: the page around the flow, the three steps, and every
- * message the flow can show when something goes wrong.
- *
- * Three things here are not plain strings, for reasons that only show up in
- * the second language:
- *
- *   · Errors. The API answers in English, with a stable `error` code beside the
- *     sentence. The English page shows the server's sentence, as it always has —
- *     it was written for this form and is more specific than the code. The
- *     Chinese page cannot show it, so it picks its own words by code, and by
- *     field for a form the server rejected.
- *   · Dates and times. Each language formats its own, so the Chinese page reads
- *     11 月 20 日星期五 09:00 rather than an English date with Chinese around it.
- *   · How to address the visitor. English thanks them by first name; a Chinese
- *     name is not a first name followed by a surname.
- *
- * Not here, and staying English on purpose: the owner's approval page under
- * /book/requests, the booking emails, and the calendar event a visitor saves.
- */
+/** Indexed by luxon's weekday, which counts from Monday as 1. */
+const MS_WEEKDAYS = ['Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu', 'Ahad'];
 
-/** Wraps part of a sentence in whatever element the component styles it with. */
-type Wrap = (text: string) => ReactNode;
-/** What the confirmation screen says was requested. */
-interface HeldRequest {
-  /** As the visitor typed it. */
-  name: string;
-  minutes: number;
-  /** The start, in the visitor's zone. */
-  when: string;
-  /** The same start in Richie's zone, when the two differ. */
-  ownerTime: string | null;
-}
+const weekday = (day: DateTime): string => MS_WEEKDAYS[day.weekday - 1];
+
+/** 20 November */
+const dayMonth = (day: DateTime): string => calendarDate('ms', { month: day.month, day: day.day });
+
+/** Jumaat, 20 November */
+const msDay = (day: DateTime): string => `${weekday(day)}, ${dayMonth(day)}`;
+
+/** 9:30 PG, 2:30 PTG. Noon is 12:00 PTG, midnight 12:00 PG. */
+const msClock = (at: DateTime): string =>
+  `${at.hour % 12 || 12}:${String(at.minute).padStart(2, '0')} ${at.hour < 12 ? 'PG' : 'PTG'}`;
+
 /**
- * Every English date on this page has always come out in en-US: the times set
- * it explicitly, and luxon's `toFormat` falls back to it wherever no locale is
- * given. `intlLocale.en` is en-SG, which would print "2:30 pm" for "2:30 PM",
- * so English keeps the locale it shipped with.
+ * Richie's zone is the one named on the server as well as in the browser —
+ * beside the calendar, and under the chosen slot — so its names are fixed here
+ * rather than looked up.
  */
-const EN = 'en-US';
+const FIXED_ZONES: Record<string, { short: string; full: string }> = {
+  'Asia/Singapore': { short: 'Singapura', full: 'Waktu Singapura' },
+};
+
+/** The place in a zone's id: Asia/Kuala_Lumpur gives Kuala Lumpur. */
+const place = (zone: string): string => (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
+
+const zoneShort = (zone: string): string => FIXED_ZONES[zone]?.short ?? place(zone);
+
+/**
+ * A zone's Malay name: Waktu Pasifik, Waktu United Kingdom. The generic name
+ * rather than the seasonal one, so a footnote does not change its wording when
+ * daylight saving starts. A visitor's own zone is only ever named in the
+ * browser, so `Intl` is safe to ask there. A browser without Malay names, or a
+ * zone it does not know, gets the place instead: Waktu London.
+ */
+function zoneFull(zone: string): string {
+  const fixed = FIXED_ZONES[zone];
+  if (fixed) return fixed.full;
+  try {
+    const formatter = new Intl.DateTimeFormat(intlLocale.ms, {
+      timeZone: zone,
+      timeZoneName: 'longGeneric',
+    });
+    const name = formatter.formatToParts(new Date()).find((part) => part.type === 'timeZoneName');
+    if (name && formatter.resolvedOptions().locale.startsWith('ms')) return name.value;
+  } catch {
+    /* A zone this engine does not know: fall through to its place name. */
+  }
+  return `Waktu ${place(zone)}`;
+}
+
+const msInvalidRequest = 'Ada maklumat yang tidak betul. Sila semak borang dan hantar semula.';
+
+/*
+  Chosen by field and zod's issue code, the two parts of a rejection that are not
+  English. `too_big` is a value over its limit; anything else wrong with a name
+  means it is missing or too short.
+*/
+const msField = ({ field, code }: ApiIssue): string => {
+  switch (field) {
+    case 'name':
+      return code === 'too_big'
+        ? 'Nama ini terlalu panjang. Sila pendekkan.'
+        : 'Sila masukkan nama anda.';
+    case 'email':
+      return 'Sila masukkan alamat e-mel yang sah.';
+    default:
+      return msInvalidRequest;
+  }
+};
 
 export const ms: BookingStrings = {
   meta: {
-    title: 'Book a session',
+    title: 'Tempah sesi',
     description:
-      'Pick a 15, 30, 45, or 60 minute slot on my calendar. Only my free/busy is shown — never what I am actually doing.',
+      'Pilih slot 15, 30, 45 atau 60 minit dalam kalendar saya. Hanya waktu lapang/sibuk saya yang dipaparkan — bukan apa yang sebenarnya sedang saya lakukan.',
   },
 
   page: {
-    /** `accent` wraps the words set in the lime gradient. */
-    heading: (accent: Wrap): ReactNode => <>Let’s find {accent('a time')}</>,
-    /** Promises only what the running calendar can keep: `live` is false in demo mode. */
-    lede: (live: boolean): string =>
-      `Internships, project questions, a code review, or just a conversation about building things. ${
+    heading: (accent) => <>Mari kita cari {accent('masa yang sesuai')}</>,
+    lede: (live) =>
+      `Latihan industri, pertanyaan tentang projek, semakan kod atau sekadar berbual tentang membina sesuatu. ${
         live
-          ? 'Pick a length and a slot. It is held for you straight away, and I’ll confirm it myself — you’ll hear back either way.'
-          : 'Pick a length and a slot — this calendar is in demo mode at the moment, so I’ll confirm by email.'
+          ? 'Pilih tempoh sesi dan slot. Slot itu terus dikhaskan untuk anda, dan saya akan mengesahkannya sendiri — walau apa pun keputusannya, anda akan dimaklumkan.'
+          : 'Pilih tempoh sesi dan slot — kalendar ini dalam mod demo buat masa ini, jadi saya akan mengesahkannya melalui e-mel.'
       }`,
     assurances: {
       held: {
-        title: 'Held while I answer',
-        body: 'Your slot is reserved the moment you submit, and I confirm it myself — usually the same day.',
+        title: 'Dikhaskan sementara saya menjawab',
+        body: 'Slot anda dikhaskan sebaik sahaja anda menghantarnya, dan saya mengesahkannya sendiri — biasanya pada hari yang sama.',
       },
-      /** Takes `held`'s place in demo mode. */
       byEmail: {
-        title: 'Confirmed by email',
-        body: 'The calendar is in demo mode right now, so I confirm each request by email myself.',
+        title: 'Disahkan melalui e-mel',
+        body: 'Kalendar ini dalam mod demo sekarang, jadi setiap permintaan saya sahkan sendiri melalui e-mel.',
       },
       freeBusy: {
-        title: 'Free/busy only',
-        body: 'The grid shows whether I am free — never event titles, guests, or what I am doing.',
+        title: 'Lapang/sibuk sahaja',
+        body: 'Grid ini hanya menunjukkan sama ada saya lapang — bukan tajuk acara, tetamu atau apa yang sedang saya lakukan.',
       },
       timezone: {
-        title: 'Your timezone',
-        body: 'Every slot is shown in my time and yours, so nobody does mental arithmetic.',
+        title: 'Zon waktu anda',
+        body: 'Setiap slot dipaparkan mengikut waktu saya dan waktu anda, jadi tiada sesiapa perlu mencongak.',
       },
     },
-    /** `link` is the mailto link, already rendered. */
-    emailInstead: (link: ReactNode): ReactNode => <>Prefer email? Reach me at {link}.</>,
+    emailInstead: (link) => <>Lebih suka e-mel? Hubungi saya di {link}.</>,
   },
 
   steps: {
-    progress: 'Booking progress',
+    progress: 'Kemajuan tempahan',
     names: {
-      when: 'When',
-      details: 'Details',
-      done: 'Done',
-    } satisfies Record<BookingStep, string>,
+      when: 'Masa',
+      details: 'Butiran',
+      done: 'Selesai',
+    },
   },
 
-  /** Step one, around the calendar. Durations are `commonDict.minutes`. */
   when: {
-    lengthGroup: 'Session length',
+    lengthGroup: 'Tempoh sesi',
     demoNotice:
-      'Showing demo availability. Once Google Calendar is connected this grid reflects my real free/busy — only whether I am free, never what I am doing.',
+      'Memaparkan slot demo. Setelah Google Calendar disambungkan, grid ini akan menunjukkan waktu lapang/sibuk saya yang sebenar — hanya sama ada saya lapang, bukan apa yang sedang saya lakukan.',
   },
 
   calendar: {
-    previousMonth: 'Previous month',
-    nextMonth: 'Next month',
-    grid: 'Choose a date',
-    /** A day cell's name for a screen reader. `freeSlots` is null when it cannot be booked. */
-    dayLabel: (date: string, freeSlots: number | null): string =>
-      freeSlots === null ? `${date} — unavailable` : `${date} — ${freeSlots} slots free`,
-    checking: 'Checking calendar…',
+    previousMonth: 'Bulan sebelumnya',
+    nextMonth: 'Bulan seterusnya',
+    grid: 'Pilih tarikh',
+    dayLabel: (date, freeSlots) =>
+      freeSlots === null ? `${date} — tidak tersedia` : `${date} — ${freeSlots} slot kosong`,
+    checking: 'Menyemak kalendar…',
   },
 
   slots: {
-    pickDate: 'Pick a date to see what is open.',
-    emptyDay: 'Nothing on this day — I keep weekends clear. Try a weekday.',
-    freeCount: (count: number) => `${count} free`,
-    list: 'Available times',
-    /** Under a slot, when the visitor is in another time zone. */
-    yourTime: (time: string) => `${time} your time`,
-    zoneNote: (owner: string, viewer: string) => `Times shown in ${owner} · your zone is ${viewer}`,
-    /** The legend, keyed by state. `description` is its tooltip. */
+    pickDate: 'Pilih tarikh untuk melihat slot yang kosong.',
+    emptyDay: 'Tiada slot pada tarikh ini — saya mengosongkan hujung minggu. Cuba pilih hari bekerja.',
+    freeCount: (count) => `${count} slot kosong`,
+    list: 'Masa yang tersedia',
+    yourTime: (time) => `${time} waktu anda`,
+    zoneNote: (owner, viewer) => `Masa dipaparkan mengikut ${owner} · zon waktu anda: ${viewer}`,
     legend: {
-      free: { label: 'Free', description: 'Open — pick it and it is yours.' },
-      busy: { label: 'Busy', description: 'Already booked or blocked on my calendar.' },
-      notice: { label: 'Too soon', description: 'Inside my minimum notice window.' },
-      past: { label: 'Past', description: 'This time has already gone.' },
-    } satisfies Record<SlotState, { label: string; description: string }>,
-    /** Tooltip on a slot that cannot be taken. */
+      free: {
+        label: 'Kosong',
+        description: 'Masih kosong — pilih slot ini dan ia menjadi milik anda.',
+      },
+      busy: { label: 'Sibuk', description: 'Sudah ditempah atau disekat dalam kalendar saya.' },
+      notice: { label: 'Terlalu hampir', description: 'Dalam tempoh notis minimum saya.' },
+      past: { label: 'Sudah berlalu', description: 'Masa ini sudah pun berlalu.' },
+    },
     unavailableReason: {
-      busy: 'Already booked',
-      past: 'This time has passed',
-      notice: 'Inside the minimum-notice window',
-    } satisfies Record<Exclude<SlotState, 'free'>, string>,
+      busy: 'Sudah ditempah',
+      past: 'Masa ini telah berlalu',
+      notice: 'Dalam tempoh notis minimum',
+    },
   },
 
   details: {
-    sessionLength: (minutes: number) => `${minutes} minute session`,
-    /** Under the chosen slot. `viewerWhen` is that moment in the visitor's zone, if it differs. */
-    zoneLine: (ownerZone: string, viewerWhen: string | null): string =>
-      `${ownerZone} time${viewerWhen ? ` · ${viewerWhen} your time` : ''}`,
-    nameLabel: 'Name',
-    namePlaceholder: 'Jamie Tan',
-    emailLabel: 'Email',
-    emailPlaceholder: 'jamie@company.com',
-    topicLabel: 'What is it about?',
-    topicPlaceholder: 'Internship opportunity',
-    /**
-     * One-tap topics. A pick is sent exactly as written, so Richie receives it in the language
-     * the visitor was reading.
-     */
-    topics: ['Internship opportunity', 'Project collaboration', 'Code review', 'Just a chat'],
-    noteLabel: 'Anything I should read first?',
-    notePlaceholder: 'A link, some context, or a question you want answered.',
-    /** The honeypot's label. Hidden from people; a bot reads it like any other field. */
-    honeypot: 'Company (leave blank)',
-    back: 'Change time',
-    submitting: 'Confirming…',
-    submit: 'Confirm booking',
+    sessionLength: (minutes) => `Sesi ${minutes} minit`,
+    zoneLine: (ownerZone, viewerWhen) =>
+      `Waktu ${ownerZone}${viewerWhen ? ` · ${viewerWhen} waktu anda` : ''}`,
+    nameLabel: 'Nama',
+    namePlaceholder: 'Nur Aisyah',
+    emailLabel: 'E-mel',
+    emailPlaceholder: 'aisyah@company.com',
+    topicLabel: 'Apa topiknya?',
+    topicPlaceholder: 'Peluang latihan industri',
+    /* Sent exactly as written, so Richie receives the topic in Malay. */
+    topics: ['Peluang latihan industri', 'Kerjasama projek', 'Semakan kod', 'Sekadar berbual'],
+    noteLabel: 'Ada apa-apa yang patut saya baca dahulu?',
+    notePlaceholder: 'Pautan, sedikit konteks atau soalan yang anda mahukan jawapannya.',
+    honeypot: 'Syarikat (biarkan kosong)',
+    back: 'Tukar masa',
+    submitting: 'Mengesahkan…',
+    submit: 'Sahkan tempahan',
     privacy:
-      'Your details are used to create the calendar invite and nothing else. No list, no newsletter, no third parties.',
+      'Butiran anda hanya digunakan untuk membuat jemputan kalendar, bukan untuk tujuan lain. Tiada senarai mel, tiada surat berita, tiada pihak ketiga.',
   },
 
-  /** In place of the calendar when availability cannot be read at all. */
   unavailable: {
-    heading: 'Calendar unavailable',
-    retry: 'Try again',
-    emailMe: 'Email me instead',
-    /** Subject line of the email that button starts. */
-    emailSubject: 'Booking a session',
+    heading: 'Kalendar tidak tersedia',
+    retry: 'Cuba lagi',
+    /* Not "E-mel saya", which reads as "my email". */
+    emailMe: 'Hantar e-mel kepada saya',
+    emailSubject: 'Tempahan sesi',
   },
 
   confirmation: {
-    heading: 'Your slot is held',
-    thanks: (strong: Wrap, { name, minutes, when, ownerTime }: HeldRequest): ReactNode => (
+    heading: 'Slot anda telah dikhaskan',
+    /*
+      The request is put in the passive, as the Chinese puts it without a
+      subject: a "saya" here would read as Richie, who is "dia" in the same
+      breath. The details follow a colon so that "dia" in the bracket comes
+      after his name. Nobody else can "menempah" that time: "mengambil masa"
+      is the idiom for something taking a long time.
+    */
+    thanks: (strong, { name, minutes, when, ownerTime }) => (
       <>
-        Thanks {name.split(/\s+/)[0]} — I’ve asked Richie about {minutes} minutes on {strong(when)}
-        {ownerTime ? ` (${ownerTime} his time)` : ''}. Nobody else can take that time while he
-        decides.
+        Terima kasih, {name.trim()}. Permintaan anda telah dihantar kepada Richie: {minutes} minit
+        pada {strong(when)}
+        {ownerTime ? ` (${ownerTime} waktu dia)` : ''}. Tiada orang lain boleh menempah masa itu
+        sementara dia membuat keputusan.
       </>
     ),
-    /** `by` is when the hold lapses, in the visitor's zone. */
-    hearBack: (strong: Wrap, by: string | null): ReactNode => (
+    hearBack: (strong, by) => (
       <>
-        He confirms each session himself, so you’ll hear back either way
-        {by ? <> by {strong(by)}</> : null}. The calendar invitation arrives once he says yes.
+        Dia sendiri mengesahkan setiap sesi, jadi walau apa pun keputusannya, anda akan menerima
+        jawapan{by ? <> selewat-lewatnya pada {strong(by)}</> : null}. Jemputan kalendar akan tiba
+        sebaik sahaja dia bersetuju.
       </>
     ),
-    demo: 'Demo mode — the slot is held on this site, but no calendar invite was sent because Google credentials are not configured yet.',
-    reference: 'Reference',
-    copyReference: 'Copy reference',
-    downloadIcs: 'Download .ics',
-    addToGoogle: 'Add to Google',
-    join: 'Join link',
-    bookAnother: 'Book another session',
+    demo: 'Mod demo — slot ini dikhaskan di laman ini, tetapi tiada jemputan kalendar dihantar kerana kelayakan Google belum dikonfigurasikan.',
+    reference: 'Rujukan',
+    copyReference: 'Salin rujukan',
+    downloadIcs: 'Muat turun .ics',
+    addToGoogle: 'Tambah ke Google',
+    join: 'Pautan mesyuarat',
+    bookAnother: 'Tempah sesi lain',
   },
 
   errors: {
-    /** No response arrived at all. */
-    network: 'Could not reach the server. Check your connection and try again.',
-    /**
-     * Loading availability failed. Upstream text is never shown here — Google's
-     * reasons read like "invalid_grant" — except a rate limit, which English has
-     * always repeated from the server.
-     */
+    network: 'Tidak dapat menghubungi pelayan. Sila semak sambungan anda dan cuba lagi.',
     availability: {
       calendarDown:
-        "I can't reach my calendar right now, so I can't show what's free. Try again in a minute, or just email me.",
-      rateLimited: (serverMessage: string): string => serverMessage,
-      generic: 'Could not load availability. Please try again.',
+        'Kalendar saya tidak dapat dihubungi buat masa ini, jadi slot yang kosong tidak dapat dipaparkan. Sila cuba semula sebentar lagi atau hantar sahaja e-mel kepada saya.',
+      rateLimited: () =>
+        'Terlalu banyak permintaan dalam masa yang singkat. Sila tunggu sebentar dan cuba lagi.',
+      generic: 'Slot yang tersedia tidak dapat dimuatkan. Sila cuba lagi.',
     },
-    /** The booking was refused. Shown above the form, and as a toast when the slot went. */
-    submit: (error: ApiError): string =>
-      error.message || 'Could not complete the booking. Please try again.',
-    /** One field the server rejected, shown under that field. */
-    field: (issue: ApiIssue): string => issue.message,
+    /* A refused form is explained by its first bad field, as the server's English sentence is. */
+    submit: (error) => {
+      const first = error.issues?.[0];
+      if (first) return msField(first);
+      switch (error.error) {
+        case 'invalid_request':
+          return msInvalidRequest;
+        case 'rate_limited':
+          return 'Terlalu banyak cubaan menempah. Sila cuba lagi dalam beberapa minit.';
+        case 'slot_unavailable':
+          return 'Slot ini tidak dapat ditempah sekarang. Sila pilih masa lain.';
+        case 'slot_already_booked':
+          return 'Slot ini baru sahaja ditempah oleh orang lain. Sila pilih slot lain dan cuba lagi.';
+        case 'calendar_unavailable':
+          return 'Kalendar saya tidak dapat dihubungi buat masa ini, jadi tempahan anda tidak dapat dihantar. Sila cuba lagi nanti atau hantar sahaja e-mel kepada saya.';
+        default:
+          return 'Tempahan tidak dapat diselesaikan. Sila cuba lagi.';
+      }
+    },
+    field: msField,
   },
 
-  /** Every date and time on the page. Each takes a DateTime already in the zone it describes. */
   format: {
-    monthTitle: (month: DateTime) => month.setLocale(EN).toFormat('LLLL yyyy'),
-    /** Column heads, Sunday first, as the grid is laid out. */
-    weekdayInitials: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
-    /** A day cell's date, for its screen-reader name. */
-    dayName: (day: DateTime) => day.setLocale(EN).toFormat('cccc d LLLL'),
-    /** Above the slots for one day. */
-    dayHeading: (day: DateTime) => day.setLocale(EN).toFormat('cccc, d LLLL'),
-    time: (at: DateTime) => at.setLocale(EN).toFormat('h:mm a'),
-    dateTime: (at: DateTime) => at.setLocale(EN).toFormat("cccc d LLLL 'at' h:mm a"),
-    fullDateTime: (at: DateTime) => at.setLocale(EN).toFormat("cccc d LLLL yyyy 'at' h:mm a"),
-    /** A zone in a few words: "Singapore". */
-    zoneShort: (zone: string) => zone.split('/')[1]?.replace('_', ' ') ?? zone,
-    /** A zone named in full: "Asia/Singapore". */
-    zoneFull: (zone: string) => zone.replace('_', ' '),
+    monthTitle: (month) => calendarDate('ms', { year: month.year, month: month.month }),
+    /* Sunday first, as the grid is laid out. Unique, as each is also a React key. */
+    weekdayInitials: ['Ah', 'Is', 'Se', 'Ra', 'Kh', 'Ju', 'Sa'],
+    dayName: (day) => `${weekday(day)} ${dayMonth(day)}`,
+    dayHeading: msDay,
+    time: msClock,
+    dateTime: (at) => `${msDay(at)}, pukul ${msClock(at)}`,
+    fullDateTime: (at) =>
+      `${weekday(at)}, ${calendarDate('ms', { year: at.year, month: at.month, day: at.day })}, pukul ${msClock(at)}`,
+    zoneShort,
+    zoneFull,
   },
 };

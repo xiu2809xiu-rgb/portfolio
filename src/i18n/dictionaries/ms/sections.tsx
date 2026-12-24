@@ -1,83 +1,76 @@
-import type { ReactNode } from 'react';
 import type { SectionsStrings } from '../sections';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The home page from Skills down to Contact, and the award card, in Malay:
+  standard Malay as Singapore writes it (Dewan Bahasa dan Pustaka spelling, the
+  plain register of Berita Harian). The reader is "anda", Richie is "saya", and
+  "kita" in the closing line takes the reader in.
+
+  Section names are the navigation's ("Hasil kerja", "Lencongan"). The detour
+  cards share sentences with /drive and /pitch and say them the same way: the
+  town is "Sebuah pekan dengan jalan lingkaran…", the pitch card quotes the
+  first pitch line as Malay has it (“jadi, ya, saya menulis perisian”), and
+  "Every claim on it is true" ends on "kelantangannya", its volume. Numbers the
+  English spells out are spelt out here too ("lima puluh kedudukan").
+
+  The award card is laid out like a trading card ("kad dagangan"); the problem
+  code PS1, the serial and "Holo" stay as printed on it. The testimonial is
+  someone else's words, so the Malay page notes that it is a translation.
 */
-
-/**
- * Strings for the home page from Skills down to Contact, and for the
- * holographic award card.
- *
- * What these sections list is content, not interface: the skill groups,
- * experience, process steps, achievements and the testimonial come from
- * `content/resume.ts`, the work carousel from `content/projects.ts`, and the
- * names of the two detours from the navigation. This file holds what frames
- * them — headings, ledes, buttons, and what a screen reader is told.
- *
- * Section numbers are not here. They are layout, set where each section sits on
- * the page, so reordering the page never means editing both languages.
- */
-
-/** Wraps part of a sentence in whatever element the component styles it with. */
-type Wrap = (text: string) => ReactNode;
 
 export const ms: SectionsStrings = {
   skills: {
-    title: 'Skills',
+    title: 'Kemahiran',
     description:
-      'What I build with. Where each of these was actually used is in the case studies.',
+      'Apa yang saya gunakan untuk membina. Kajian kes menunjukkan di mana setiap satunya benar-benar digunakan.',
   },
 
   work: {
     /** The section's name: the heading without motion, and the pinned section's label. */
-    title: 'Work',
-    eyebrow: (index: string) => `${index} — Work`,
-    scrollHint: 'Scroll to enter',
+    title: 'Hasil kerja',
+    eyebrow: (index) => `${index} — Hasil kerja`,
+    scrollHint: 'Tatal untuk masuk',
     /** The looping preview on a card. `name` is the project's title and subtitle. */
-    previewAlt: (name: string) => `${name} preview`,
+    previewAlt: (name) => `Pratonton ${name}`,
   },
 
   detours: {
-    eyebrow: 'Detours',
+    eyebrow: 'Lencongan',
     /** `accent` wraps the word set in the lime gradient. */
-    heading: (accent: Wrap): ReactNode => <>Two things that are {accent('not')} a portfolio</>,
-    lede: 'Built for the fun of it, and because a site that only lists work tells you nothing about how someone builds. Neither is on the critical path — both load only when opened.',
+    heading: (accent) => <>Dua perkara yang {accent('bukan')} portfolio</>,
+    lede: 'Dibina untuk berseronok, dan juga kerana laman web yang sekadar menyenaraikan hasil kerja tidak memberitahu anda apa-apa tentang cara seseorang membina sesuatu. Kedua-duanya tidak berada di laluan kritikal — masing-masing hanya dimuatkan apabila dibuka.',
     /** One card per page. Each card's title is the page's name in the navigation. */
     drive: {
-      eyebrow: 'Interactive',
-      body: 'A town with a ring road, a real day and night cycle, and my projects behind six gates. Written with its own suspension and tyre model, because the physics engine’s built-in one would not drive.',
-      meta: 'WASD · about 2 MB · loads only if you ask',
+      eyebrow: 'Interaktif',
+      body: 'Sebuah pekan dengan jalan lingkaran, kitaran siang dan malam yang sebenar, serta projek saya di sebalik enam pintu gerbang. Model suspensi dan tayarnya saya tulis sendiri, kerana model yang terbina dalam enjin fizik itu tidak boleh dipandu.',
+      meta: 'WASD · kira-kira 2 MB · hanya dimuatkan jika anda minta',
     },
     pitch: {
-      eyebrow: 'A joke with a CV inside it',
-      body: 'One slider, fifty positions, from “so, yeah, I write software” to a page actively shouting at you. Every claim on it is true — only the volume changes.',
-      meta: 'Drag the dial · find where it tips',
+      eyebrow: 'Jenaka yang berisi CV',
+      body: 'Satu penggelongsor, lima puluh kedudukan, dari “jadi, ya, saya menulis perisian” hingga halaman yang menjerit-jerit kepada anda. Setiap kenyataannya benar — hanya kelantangannya yang berubah.',
+      meta: 'Seret dail · cari di mana ia mula melampau',
     },
   },
 
   experience: {
-    title: 'Experience',
+    title: 'Pengalaman',
   },
 
   process: {
-    title: 'How I work',
+    title: 'Cara saya bekerja',
     description:
-      'Not a framework I can recite — the actual order things happen in, with a real instance under each step.',
+      'Bukan rangka kerja yang boleh saya hafal — tetapi urutan sebenar saya melakukan sesuatu, dengan contoh nyata di bawah setiap langkah.',
     /** The kicker on each card. `index` is the step's two-digit number. */
-    step: (index: string) => `Step ${index}`,
+    step: (index) => `Langkah ${index}`,
     /** What a screen reader calls the pinned region the cards scroll through. */
-    stackLabel: 'Scrolling card stack',
+    stackLabel: 'Timbunan kad yang beralih semasa ditatal',
   },
 
   achievements: {
-    title: 'Achievements',
-    description:
-      'Competitions, certifications, and the responsibilities I have been trusted with.',
+    title: 'Pencapaian',
+    description: 'Pertandingan, sijil dan tanggungjawab yang telah diamanahkan kepada saya.',
     /** One of the older entries under the list, as a single line. `name` styles the title. */
-    minorEntry: (name: Wrap, title: string, organisation: string, body: string): ReactNode => (
+    minorEntry: (name, title, organisation, body) => (
       <>
         {name(title)} — {organisation}. {body}
       </>
@@ -90,49 +83,46 @@ export const ms: SectionsStrings = {
    * cost, the serial and the illustrator credit.
    */
   awardCard: {
-    flip: 'Turn it over',
-    artAlt: 'The SmartRecap application',
-    placing: '1st place',
+    flip: 'Terbalikkan',
+    artAlt: 'Aplikasi SmartRecap',
+    placing: 'Tempat pertama',
     rarity: 'Holo',
-    set: 'Nanyang Polytechnic × AWS · 2026',
+    set: 'Politeknik Nanyang × AWS · 2026',
     frontend: {
-      name: 'Frontend, in full',
-      cost: '25 components',
-      body: 'Every page component in the product, built in a single overnight sitting.',
+      name: 'Front-end, sepenuhnya',
+      cost: '25 komponen',
+      body: 'Setiap komponen halaman dalam produk itu, dibina dalam satu sesi semalam suntuk.',
     },
     team: {
-      name: 'Team Stay Grounded',
+      name: 'Pasukan Stay Grounded',
       cost: 'PS1',
-      body: 'Problem Statement 1 — Automated Class Recap Generator.',
+      body: 'Pernyataan Masalah 1 — Penjana Rumusan Kelas Automatik.',
     },
     serial: 'Holo · 001/001',
-    credit: (name: string) => `Illus. ${name}`,
+    credit: (name) => `Ilustrasi: ${name}`,
     back: {
-      blurb: 'The full write-up — what the problem was, what I built, and what it cost.',
-      cta: 'Read the case study',
-      disclaimer: 'Not a real trading card',
+      blurb: 'Catatan lengkapnya — apa masalahnya, apa yang saya bina dan apa harga yang perlu dibayar.',
+      cta: 'Baca kajian kes',
+      disclaimer: 'Bukan kad dagangan sebenar',
     },
   },
 
   /** The card component's own fallback, for a caller that does not name the flip. */
   holoCard: {
-    flip: 'Flip the card over',
+    flip: 'Terbalikkan kad',
   },
 
   testimonials: {
-    title: 'What others say',
-    /**
-     * Shown under a quote that is not in the words it was given in. Empty in
-     * English, the language it was written in, and an empty note is not rendered.
-     */
-    translationNote: '',
+    title: 'Apa kata orang lain',
+    /** Shown under the quote, which was written in English. */
+    translationNote: 'Diterjemahkan daripada bahasa Inggeris.',
   },
 
   contact: {
-    eyebrow: (index: string) => `${index} — Contact`,
+    eyebrow: (index) => `${index} — Hubungi`,
     /** `accent` wraps the closing words, set in the serif. */
-    heading: (accent: Wrap): ReactNode => <>Let’s build {accent('something great.')}</>,
-    lede: 'Currently open to internships, collaborations, or just a good conversation about code. The fastest way to reach me is to put something in my calendar.',
-    resume: 'Résumé',
+    heading: (accent) => <>Mari kita bina {accent('sesuatu yang hebat.')}</>,
+    lede: 'Kini terbuka kepada latihan industri, kerjasama atau sekadar perbualan yang baik tentang kod. Cara paling pantas untuk menghubungi saya ialah dengan menempah masa dalam kalendar saya.',
+    resume: 'Resume',
   },
 };

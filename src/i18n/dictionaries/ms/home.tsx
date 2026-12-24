@@ -1,96 +1,90 @@
-import type { ReactNode } from 'react';
-import type { AvatarClipId } from '@/components/three/avatarClips';
 import type { HomeStrings } from '../home';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The hero, the stats band, About and the lanyard badge, in Malay: standard
+  Malay as Singapore writes it (Dewan Bahasa dan Pustaka spelling, the plain
+  register of Berita Harian). The reader is "anda", Richie is "saya".
+
+  The headline keeps three lines, head noun first as Malay orders it:
+  "Pembangun / full-stack, / pereka UX." The last line takes the gradient.
+  "full-stack" and "UX" stay in English, as Malay-speaking developers write
+  them. The hackathon keeps its own name, and "at the" hackathon is "dalam".
+
+  The five highlights are cut from the Malay bio in `content/ms/profile.ts`
+  and must match it character for character; change one, change both.
+
+  The avatar chips all take the same full verb form (Berehat, Melambai…), and
+  the ID badge is a "kad pas".
 */
-
-/**
- * Strings for the top half of the home page: the hero and the avatar beside it,
- * the numbers under it, About, and the lanyard badge.
- *
- * The facts these sentences frame — the role, the bio, the rotating
- * specialisation, the stats, the marquee — are content, and come from
- * `profileContent`. What is here is the page's own wording around them.
- */
-
-/** Wraps part of a sentence in whatever element the component styles it with. */
-type Wrap = (text: string) => ReactNode;
 
 export const ms: HomeStrings = {
   hero: {
     /**
      * The headline, one entry per line. Position decides the treatment: the last
      * line takes the lime gradient and any line between the first and the last
-     * is outlined, so a language can break the same claim into fewer lines and
-     * still end on the accent.
+     * is outlined.
      */
-    headline: ['Full-stack', 'developer,', 'UX designer.'],
+    headline: ['Pembangun', 'full-stack,', 'pereka UX.'],
     /** `specialism` is the rotating word; `accent` sets the hackathon apart. */
-    intro: (specialism: ReactNode, accent: Wrap): ReactNode => (
+    intro: (specialism, accent) => (
       <>
-        Diploma in Information Technology at Nanyang Polytechnic, specialising in {specialism}.
-        First place at the {accent('NYP × AWS Hackathon 2026')}. Seeking a 2027 software
-        engineering internship in Singapore.
+        Diploma Teknologi Maklumat di Politeknik Nanyang, mengkhusus dalam {specialism}. Tempat
+        pertama dalam {accent('NYP × AWS Hackathon 2026')}. Sedang mencari latihan industri
+        kejuruteraan perisian pada 2027 di Singapura.
       </>
     ),
-    viewWork: 'View my work',
-    resume: 'Résumé',
-    scroll: 'Scroll',
+    viewWork: 'Lihat hasil kerja saya',
+    resume: 'Resume',
+    scroll: 'Tatal',
   },
 
   stats: {
     /** Screen-reader name for the band of headline numbers. */
-    label: 'At a glance',
+    label: 'Sepintas lalu',
   },
 
   about: {
-    title: 'About',
-    exploring: 'Currently exploring',
+    title: 'Tentang saya',
+    exploring: 'Sedang diterokai',
     /**
      * Phrases brought into focus as the bio scrolls in. Each must exist verbatim
-     * in `profile.bio` in the same language — one that does not simply never
-     * highlights, so the two are edited together.
+     * in `profile.bio` in `content/ms/profile.ts` — one that does not simply
+     * never highlights, so the two are edited together.
      */
     highlights: [
-      'the interface, the API behind it, and the research',
-      'Full-Stack Development and Digital UX Design',
-      'Five of them were blocked by a map popup',
-      'first place at the NYP × AWS Hackathon 2026',
-      '2027 software engineering internship',
+      'antara muka, API di sebaliknya dan kajian',
+      'Pembangunan Full-Stack dan Reka Bentuk UX Digital',
+      'Lima daripada mereka tersekat oleh tetingkap timbul peta',
+      'tempat pertama dalam NYP × AWS Hackathon 2026',
+      'latihan industri kejuruteraan perisian pada 2027',
     ],
   },
 
   /** The 3D avatar beside the headline, and the chips that pick its animation. */
   avatar: {
     /** Shown in place of the canvas when the browser cannot give it WebGL. */
-    unavailable: (lineBreak: ReactNode): ReactNode => (
-      <>3D preview needs WebGL.{lineBreak}Your browser or GPU has it switched off.</>
+    unavailable: (lineBreak) => (
+      <>Pratonton 3D memerlukan WebGL.{lineBreak}Pelayar atau GPU anda telah mematikannya.</>
     ),
-    controlsLabel: 'Avatar animation',
+    controlsLabel: 'Animasi avatar',
     auto: 'Auto',
     /** Tooltip on the Auto chip. It names what pressing it will do. */
-    autoTitle: (cycling: boolean): string =>
-      cycling ? 'Stop cycling through animations' : 'Cycle through animations',
-    /** Keyed by clip id, so a clip added to `avatarClips.ts` fails to compile until it is named. */
+    autoTitle: (cycling) => (cycling ? 'Hentikan kitaran animasi' : 'Mainkan kitaran animasi'),
     clips: {
-      idle: 'Idle',
-      wave: 'Wave',
-      greet: 'Greet',
-      talk: 'Talk',
-      cheer: 'Cheer',
-      sway: 'Sway',
-      dance: 'Dance',
-    } satisfies Record<AvatarClipId, string>,
+      idle: 'Berehat',
+      wave: 'Melambai',
+      greet: 'Menyapa',
+      talk: 'Bercakap',
+      cheer: 'Bersorak',
+      sway: 'Bergoyang',
+      dance: 'Menari',
+    },
   },
 
   /** The draggable ID badge in the contact section. */
   badge: {
-    dragHint: 'Drag the badge',
+    dragHint: 'Seret kad pas',
     /** The still image that touch and reduced-motion visitors get instead. */
-    alt: 'Richie Koh — Software Developer, Nanyang Polytechnic',
+    alt: 'Richie Koh — Pembangun Perisian, Politeknik Nanyang',
   },
 };

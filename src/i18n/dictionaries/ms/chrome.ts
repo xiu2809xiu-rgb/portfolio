@@ -1,9 +1,15 @@
 import type { ChromeStrings } from '../chrome';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The command palette, the sound control and the reboot overlay, in Malay:
+  standard Malay as Singapore writes it (Dewan Bahasa dan Pustaka spelling, the
+  plain register of Berita Harian). The reader is "anda", Richie is "saya".
+
+  Buttons and commands take the bare verb ("Salin e-mel", "Jeda muzik"), never
+  the meN- form. "Command Palette" keeps the English's title case where the
+  English has it, for the dialog primitive's fallback title. The ellipsis is
+  one character, even where the English types three dots. "Playback" is "main
+  balik" and Low Power Mode is "Mod Kuasa Rendah", Apple's own Malay name for it.
 */
 
 export const ms: ChromeStrings = {
@@ -13,76 +19,73 @@ export const ms: ChromeStrings = {
    * description for screen readers.
    */
   primitives: {
-    close: 'Close',
-    commandTitle: 'Command Palette',
-    commandDescription: 'Search for a command to run...',
+    close: 'Tutup',
+    commandTitle: 'Palet Arahan',
+    commandDescription: 'Cari arahan untuk dijalankan…',
   },
 
   palette: {
-    open: 'Open command palette',
-    title: 'Command palette',
-    description: 'Search and jump anywhere on this site',
-    placeholder: 'Jump to a page, project, or post…',
-    empty: 'Nothing matches that.',
+    open: 'Buka palet arahan',
+    title: 'Palet arahan',
+    description: 'Cari dan lompat ke mana-mana bahagian laman ini',
+    placeholder: 'Lompat ke halaman, projek atau artikel…',
+    empty: 'Tiada apa-apa yang sepadan.',
     /** Screen-reader name of the list under the input. */
-    results: 'Suggestions',
+    results: 'Cadangan',
 
     groups: {
-      goTo: 'Go to',
-      caseStudies: 'Case studies',
-      writing: 'Writing',
-      actions: 'Actions',
+      goTo: 'Pergi ke',
+      caseStudies: 'Kajian kes',
+      writing: 'Tulisan',
+      actions: 'Tindakan',
     },
 
-    copyEmail: 'Copy email',
-    downloadResume: 'Download résumé',
-    rssFeed: 'RSS feed',
-    sendEmail: 'Send an email',
+    copyEmail: 'Salin e-mel',
+    downloadResume: 'Muat turun resume',
+    rssFeed: 'Suapan RSS',
+    sendEmail: 'Hantar e-mel',
 
-    emailCopied: 'Email address copied',
-    copyFailed: 'Could not copy',
-    copyFailedDetail: 'Your browser blocked clipboard access.',
+    emailCopied: 'Alamat e-mel disalin',
+    copyFailed: 'Tidak dapat menyalin',
+    copyFailedDetail: 'Pelayar anda menyekat akses ke papan keratan.',
 
-    /**
-     * Words each fixed entry answers to, beyond its label.
-     *
-     * The one thing in a dictionary that is not picked by the page's language:
-     * the palette matches every entry against both lists at once. Someone who
-     * reads both languages types whichever word comes to mind first, so `作品`
-     * has to find Work on the English site and `work` has to find 作品 on the
-     * Chinese one.
-     */
+    /*
+      Malay words only, each set off by a space so it scores as the start of a
+      word. The palette matches every language's list on every site, so a word
+      spelt the same in English (blog, resume, rss, 3d) is already found
+      through the English list and is not repeated here.
+    */
     search: {
-      home: 'home start',
-      work: 'work projects case studies',
-      blog: 'blog writing posts articles',
-      uses: 'uses tools setup gear stack',
-      book: 'book schedule calendar meeting call',
-      drive: 'drive car game 3d physics play explore town',
-      pitch: 'pitch hard sell slider hire me joke',
-      copyEmail: 'copy email address contact',
-      resume: 'resume cv download pdf',
-      rss: 'rss feed subscribe',
-      github: 'github code repos source',
-      linkedin: 'linkedin profile professional',
-      sendEmail: 'email mail write message',
+      home: 'utama laman mula permulaan',
+      work: 'hasil kerja projek kajian kes karya',
+      blog: 'tulisan artikel catatan penulisan',
+      uses: 'peralatan alatan perkakasan persediaan gabungan teknologi',
+      book: 'tempah tempahan jadual kalendar mesyuarat panggilan temu janji sesi',
+      drive: 'pandu memandu kereta permainan fizik main teroka pekan',
+      pitch: 'promosi diri agresif penggelongsor ambil bekerja jenaka lawak',
+      copyEmail: 'salin e-mel alamat hubungi',
+      resume: 'riwayat hidup muat turun',
+      rss: 'suapan langgan langganan',
+      github: 'kod repositori sumber',
+      linkedin: 'profil profesional kerjaya',
+      sendEmail: 'e-mel mel tulis mesej hantar',
     },
   },
 
   audio: {
-    muteSfx: 'Mute interface sounds',
-    unmuteSfx: 'Unmute interface sounds',
-    pauseMusic: 'Pause music',
-    playMusic: 'Play background music',
-    nextTrack: 'Next track',
-    blocked: 'Playback was blocked',
+    muteSfx: 'Senyapkan bunyi antara muka',
+    unmuteSfx: 'Hidupkan bunyi antara muka',
+    pauseMusic: 'Jeda muzik',
+    playMusic: 'Mainkan muzik latar',
+    nextTrack: 'Lagu seterusnya',
+    blocked: 'Main balik disekat',
     blockedDetail:
-      'Your browser refused to start audio. Low Power Mode on iOS is the usual cause.',
+      'Pelayar anda enggan memulakan audio. Biasanya ini berpunca daripada Mod Kuasa Rendah pada iOS.',
   },
 
   reboot: {
-    /** The overlay's name for a screen reader. The log itself is in `content/reboot.ts`. */
-    label: 'Rebuilding the site',
-    skip: 'Click anywhere to skip',
+    /** The overlay's name for a screen reader. The log itself is in `content/ms/reboot.ts`. */
+    label: 'Membina semula laman ini',
+    skip: 'Klik di mana-mana untuk melangkau',
   },
 };

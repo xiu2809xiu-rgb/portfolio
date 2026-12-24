@@ -1,54 +1,63 @@
 import type { CommonStrings } from '../common';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The chrome on every page, in Malay: standard Malay as Singapore writes it
+  (Dewan Bahasa dan Pustaka spelling, the plain register of Berita Harian).
+  The reader is "anda", Richie is "saya".
+
+  "Book me" is "Tempah masa saya": "Tempah saya" would read as "my booking".
+  "Book a session" is "Tempah sesi", the same words the booking page uses for
+  its title. The site description keeps the hackathon's own name as it is and
+  says the internship the way the hero and the bio do, in the same order
+  ("latihan industri kejuruteraan perisian pada 2027 di Singapura"). The footer
+  line is built around the role and place the profile gives
+  ("Pembangun Perisian Junior di Singapura."). Lists drop the English comma
+  before "dan".
 */
 
 export const ms: CommonStrings = {
-  skipToContent: 'Skip to content',
-  /** A short duration, as shown beside a post: "4 min". */
-  minutes: (count: number) => `${count} min`,
+  skipToContent: 'Langkau ke kandungan',
+  /** A short duration, as shown beside a post: "4 minit". */
+  minutes: (count) => `${count} minit`,
 
   /** Screen-reader names for the toast region and a toast's close button. */
   toast: {
-    region: 'Notifications',
-    close: 'Close toast',
+    region: 'Pemberitahuan',
+    close: 'Tutup pemberitahuan',
   },
 
   site: {
     /** `<title>` on the home page, and the default share-card title. */
-    name: (fullName: string, role: string) => `${fullName} — ${role}`,
+    name: (fullName, role) => `${fullName} — ${role}`,
     description:
-      'Full-stack developer and UX designer at Nanyang Polytechnic. First place at the NYP × AWS Hackathon 2026. Case studies, writing, and a calendar you can book directly. Seeking a 2027 software engineering internship in Singapore.',
+      'Pembangun full-stack dan pereka UX di Politeknik Nanyang. Tempat pertama dalam NYP × AWS Hackathon 2026. Kajian kes, tulisan dan kalendar yang terbuka untuk tempahan terus. Sedang mencari latihan industri kejuruteraan perisian pada 2027 di Singapura.',
     keywords: [
       'Richie Koh',
       'Koh Shan Shun',
-      'software developer portfolio',
-      'Nanyang Polytechnic',
-      'Singapore developer',
-      'Flask developer',
-      'Next.js portfolio',
-      'full-stack developer',
-      'UX design',
-      'software engineering internship',
+      'portfolio pembangun perisian',
+      'Politeknik Nanyang',
+      'pembangun perisian Singapura',
+      'pembangun Flask',
+      'portfolio Next.js',
+      'pembangun full-stack',
+      'reka bentuk UX',
+      'latihan industri kejuruteraan perisian',
       'SmartRecap',
     ],
-    rssTitle: (fullName: string) => `${fullName} — Writing`,
-    manifestDescription: 'Portfolio, case studies, writing, and a calendar you can book.',
+    rssTitle: (fullName) => `${fullName} — Tulisan`,
+    manifestDescription: 'Portfolio, kajian kes, tulisan dan kalendar yang terbuka untuk tempahan.',
   },
 
   header: {
-    homeAria: (fullName: string) => `${fullName} — home`,
-    rebuild: 'Rebuild the site',
-    openMenu: 'Open menu',
-    closeMenu: 'Close menu',
-    drive: 'Drive',
-    book: 'Book me',
-    bookSession: 'Book a session',
-    driveCardTitle: 'Take the car out',
-    driveCardMeta: 'A drivable world · loads only if you ask',
+    homeAria: (fullName) => `${fullName} — laman utama`,
+    rebuild: 'Bina semula laman ini',
+    openMenu: 'Buka menu',
+    closeMenu: 'Tutup menu',
+    drive: 'Pandu',
+    book: 'Tempah masa saya',
+    bookSession: 'Tempah sesi',
+    driveCardTitle: 'Bawa kereta bersiar-siar',
+    driveCardMeta: 'Dunia yang boleh dipandu · hanya dimuatkan jika anda minta',
   },
 
   /**
@@ -58,29 +67,30 @@ export const ms: CommonStrings = {
    * screen-reader names of the button and the list.
    */
   languageSwitch: {
-    change: 'Change language',
-    menu: 'Languages',
+    change: 'Tukar bahasa',
+    menu: 'Bahasa',
   },
 
   footer: {
-    blurb: (role: string, location: string) =>
-      `${role} in ${location}. Currently open to internships and collaborations.`,
-    navAria: 'Footer',
-    site: 'Site',
-    elsewhere: 'Elsewhere',
-    detours: 'Detours',
+    blurb: (role, location) =>
+      `${role} di ${location}. Kini terbuka kepada latihan industri dan kerjasama.`,
+    /* "Pengaki" is the standard Malay term for a page footer. */
+    navAria: 'Navigasi pengaki',
+    site: 'Laman ini',
+    elsewhere: 'Di tempat lain',
+    detours: 'Lencongan',
     /** Heading over the list of the site's languages. */
-    languages: 'Language',
-    builtWith: (year: number, name: string) =>
-      `© ${year} ${name}. Built with Next.js, Three.js, and too much tea.`,
-    available: 'Available for work',
+    languages: 'Bahasa',
+    builtWith: (year, name) =>
+      `© ${year} ${name}. Dibina dengan Next.js, Three.js dan terlalu banyak teh.`,
+    available: 'Sedia untuk bekerja',
   },
 
   notFound: {
-    metaTitle: 'Page not found',
-    metaDescription: 'That page does not exist.',
-    heading: 'This page doesn’t exist',
-    body: 'The link may be out of date, or I may have moved something. Here is everything that does exist:',
-    backHome: 'Back home',
+    metaTitle: 'Halaman tidak ditemui',
+    metaDescription: 'Halaman itu tidak wujud.',
+    heading: 'Halaman ini tidak wujud',
+    body: 'Pautan itu mungkin sudah lapuk, atau saya mungkin telah mengalihkan sesuatu. Inilah semua yang memang wujud:',
+    backHome: 'Kembali ke laman utama',
   },
 };

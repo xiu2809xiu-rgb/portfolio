@@ -1,63 +1,59 @@
-import type { ReactNode } from 'react';
 import type { WorkStrings } from '../work';
 
 /*
-  PLACEHOLDER — a copy of the English, so the site compiles while this file is
-  translated. Replace every string; keep every key, every function's
-  parameters and every non-text value (hrefs, ids, numbers) as they are.
+  The work index, the case-study frame and the screenshot gallery, in Malay:
+  standard Malay as Singapore writes it (Dewan Bahasa dan Pustaka spelling, the
+  plain register of Berita Harian). The reader is "anda", Richie is "saya".
+
+  "Work" is "Hasil kerja" everywhere ("Kerja" alone reads as a job), and a case
+  study is a "kajian kes". "Shipped" is "dilancarkan": made available to real
+  users. "Deploy" has no settled Malay computing term, so "from wireframe to
+  deploy" says what happened ("dari wireframe hingga dilancarkan"); "wireframe"
+  stays in English, as Malay-speaking designers say it. CCA is spelt out once,
+  in the description, as "kegiatan kokurikulum (CCA)". Headings with a project
+  name put the head noun first ("Demo SmartRecap", "Seterusnya: CertAIn").
 */
-
-/**
- * Strings for the work index, the case-study pages and the screenshot gallery.
- *
- * The projects themselves — summaries, metrics, the case-study prose — are
- * content, in `src/content/projects.ts` and its Chinese twin. This is the frame:
- * the headings each case study is laid out under, and the controls around it.
- */
-
-/** Wraps part of a sentence in whatever element the page styles it with. */
-type Wrap = (text: string) => ReactNode;
 
 export const ms: WorkStrings = {
   meta: {
-    title: 'Work',
+    title: 'Hasil kerja',
     description:
-      'Case studies from shipped work — SmartRecap (1st place, NYP × AWS Hackathon 2026), CertAIn, Singink, SwapLah, ABC Retail, and a CCA website built from wireframe to deploy.',
+      'Kajian kes daripada hasil kerja yang telah dilancarkan — SmartRecap (tempat pertama, NYP × AWS Hackathon 2026), CertAIn, Singink, SwapLah, ABC Retail dan laman web kegiatan kokurikulum (CCA) yang dibina dari wireframe hingga dilancarkan.',
   },
 
   index: {
-    heading: (accent: Wrap): ReactNode => <>Things I have {accent('actually shipped')}</>,
-    lede: 'Full case studies. Each covers the problem I was handed, what I built, the trade-offs I made, and what changed as a result — not just a screenshot and a tech list.',
+    heading: (accent) => <>Hasil kerja yang {accent('benar-benar saya lancarkan')}</>,
+    lede: 'Kajian kes yang lengkap. Setiap satu merangkumi masalah yang diserahkan kepada saya, apa yang saya bina, kompromi yang saya buat dan perubahan yang terhasil — bukan sekadar tangkapan skrin dan senarai teknologi.',
   },
 
   status: {
-    completed: 'Completed',
-    inProgress: 'In progress',
+    completed: 'Selesai',
+    inProgress: 'Sedang berjalan',
   },
 
   /** Section headings on a case study, in the order they appear. */
   caseStudy: {
-    allWork: 'All work',
-    whatItDoes: 'What it does',
-    builtWith: 'Built with',
-    walkthrough: 'Walkthrough',
-    walkthroughHint: 'Scroll to follow the build, screen by screen.',
-    theCaseStudy: 'The case study',
-    architecture: 'Architecture',
-    code: 'A slice of the code',
+    allWork: 'Semua hasil kerja',
+    whatItDoes: 'Fungsinya',
+    builtWith: 'Dibina dengan',
+    walkthrough: 'Jelajah skrin demi skrin',
+    walkthroughHint: 'Tatal untuk mengikuti pembinaannya, skrin demi skrin.',
+    theCaseStudy: 'Kajian kes',
+    architecture: 'Seni bina',
+    code: 'Sedikit petikan kod',
     demo: 'Demo',
     /** The video's accessible name. */
-    demoTitle: (project: string) => `${project} demo`,
-    takeaways: 'What I took away',
-    next: (project: string) => `Next: ${project}`,
+    demoTitle: (project) => `Demo ${project}`,
+    takeaways: 'Apa yang saya pelajari',
+    next: (project) => `Seterusnya: ${project}`,
   },
 
   gallery: {
-    expand: 'Expand',
+    expand: 'Besarkan',
     /** Name of the row of thumbnails. */
-    screenshots: 'Screenshots',
-    close: 'Close',
-    previous: 'Previous screenshot',
-    next: 'Next screenshot',
+    screenshots: 'Tangkapan skrin',
+    close: 'Tutup',
+    previous: 'Tangkapan skrin sebelumnya',
+    next: 'Tangkapan skrin seterusnya',
   },
 };

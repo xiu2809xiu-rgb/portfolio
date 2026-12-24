@@ -1,0 +1,96 @@
+---
+# The post, in Malay: standard Malay as Singapore writes it (Dewan Bahasa dan
+# Pustaka spelling, the plain register of Berita Harian). The reader is “anda”,
+# Richie is “saya”. To double-book is “menerima tempahan bertindih”. Claiming a
+# slot is “mengkhaskan”, the word the booking page uses for a held slot, so the
+# heading, the code comment and the last section all mean the same act. An
+# instant is “titik masa”. “Strictly less-than” puts “kurang daripada” in
+# quotes, so it reads as the operator and not as “less than the strict one”.
+# “When the clocks change” is named as daylight saving (“jam dilaraskan untuk
+# waktu jimat siang”), as Singapore does not change its clocks. The three
+# guards are separated by semicolons so that each reads as one clause.
+# Code, inline code and the times in the prose are exactly as in English.
+title: Membina sistem tempahan yang tidak mungkin menerima tempahan bertindih
+description: Dua orang mengklik slot 10:00 yang sama, berselang setengah saat. Hanya seorang yang patut mendapatnya. Beginilah cara saya memastikan jaminan itu ditepati.
+date: 2026-08-18
+tags: [seni bina, typescript, penjadualan]
+---
+
+Halaman tempahan di laman ini nampak mudah: pilih tempoh, pilih slot, selesai. Yang menarik ialah kegagalan yang dilupakan oleh semua orang semasa mereka bentuk sistem — **dua orang memilih slot yang sama hampir serentak**.
+
+Mudah sahaja menulis versi yang salah, dan kesalahannya tidak akan anda sedari selama berbulan-bulan.
+
+## Versi yang kelihatan betul
+
+```typescript
+const slots = await getAvailableSlots(date);
+// ... user picks one, fills in a form, submits ...
+await calendar.createEvent(chosenSlot);
+```
+
+Pepijatnya terletak pada jurang antara membaca slot yang tersedia dengan menulis tempahan. Seorang pengunjung melihat grid slot, menghabiskan sembilan puluh saat menaip alamat e-melnya, lalu menghantar borang. Dalam sembilan puluh saat itu, orang lain boleh mengambil slot tersebut. Tiada apa-apa dalam kod itu yang menyedarinya.
+
+Penyelesaiannya ialah satu peraturan yang kini saya amalkan di mana-mana: **apa sahaja yang anda tunjukkan kepada pengguna sudah basi apabila mereka bertindak berdasarkannya**. Slot yang tersedia hanyalah petunjuk untuk UI, sama sekali bukan surat kebenaran.
+
+## Semak semula di pelayan, semasa tempahan dihantar
+
+Setiap permintaan tempahan mengira semula slot yang tersedia dari awal sebelum menulis apa-apa:
+
+```typescript
+const { ok, state } = await this.availability.isBookable(slot);
+if (!ok) {
+  if (state === 'busy') throw new SlotAlreadyBookedError();
+  throw new SlotUnavailableError('That slot is no longer available.');
+}
+```
+
+Pendapat klien tentang slot yang kosong tidak pernah dipercayai. Anggapan klien tentang masa sesi itu *tamat* pun tidak dipercayai — masa tamat dikira daripada tempoh sesi, jadi tiada sesiapa dapat menghantar tempahan lima belas minit yang diam-diam mengambil masa tiga jam.
+
+## Khaskan slot sebelum memanggil kalendar
+
+Susunan langkah lebih penting daripada sangkaan ramai. Urutan yang paling mudah terfikir — buat acara kalendar, kemudian simpan baris — sebenarnya terbalik:
+
+```typescript
+// Claim the slot first. A concurrent request loses the race here,
+// not on the calendar, where two events for one slot would be far worse.
+await this.repository.save(booking);
+
+try {
+  const { eventId } = await this.calendar.createEvent(booking);
+  booking.attachCalendarEvent(eventId);
+  await this.repository.save(booking);
+} catch (error) {
+  await this.repository.markCancelled(booking.reference).catch(() => undefined);
+  throw error;
+}
+```
+
+Dengan menulis baris dahulu, permintaan yang kalah dalam perlumbaan akan gagal pada penulisan tempatan yang murah, bukannya selepas panggilan rangkaian yang perlahan ke Google. Jika panggilan kalendar pula gagal, baris itu ditarik balik — jadi laman ini tidak akan memaparkan pengesahan bagi sesi yang tidak wujud.
+
+## Selang separuh terbuka, supaya tempahan berturut-turut tidak gagal
+
+Inilah butiran yang pernah menjerat semua orang:
+
+```typescript
+overlaps(other: TimeSlot): boolean {
+  return this.start < other.end && other.start < this.end;
+}
+```
+
+Kedua-dua perbandingan menggunakan “kurang daripada” yang ketat. Jika anda menggunakan `<=`, tempahan 10:00–10:30 akan bertembung dengan 10:30–11:00 dan anda tidak akan dapat menempah dua sesi berturut-turut. Apabila setiap selang dianggap sebagai `[start, end)`, slot berturut-turut dapat berfungsi dan pertindihan yang sebenar tetap dapat dikesan.
+
+## Simpan titik masa, paparkan mengikut zon waktu
+
+Semua masa disimpan sebagai titik masa UTC. Zon waktu semata-mata urusan paparan, dan dikenakan di pinggir sistem:
+
+```typescript
+slot.start.setZone(viewerTimezone).toFormat('h:mm a')
+```
+
+Bandingkan masa mengikut waktu jam dinding tempatan, dan anda akan mendapat pepijat yang hanya muncul dua kali setahun, ketika jam dilaraskan untuk waktu jimat siang, dan hanya bagi sebahagian pengguna anda.
+
+## Apa yang diperoleh
+
+Kini proses tempahan mempunyai tiga lapisan perlindungan yang berdiri sendiri: grid tidak akan menawarkan slot yang sibuk; pelayan menyemak semula sebelum menulis; dan penulisan itu sendirilah yang mengkhaskan slot tersebut. Jika mana-mana satu gagal, masih ada dua lagi.
+
+Begitulah bentuk kebanyakan usaha menjamin kebolehpercayaan — bukan satu mekanisme yang bijak, tetapi beberapa mekanisme membosankan yang gagal secara berasingan.

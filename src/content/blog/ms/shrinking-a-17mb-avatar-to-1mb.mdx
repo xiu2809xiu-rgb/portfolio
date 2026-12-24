@@ -1,0 +1,94 @@
+---
+# The post, in Malay: standard Malay as Singapore writes it (Dewan Bahasa dan
+# Pustaka spelling, the plain register of Berita Harian). The reader is “anda”,
+# Richie is “saya”. Mesh, metallic-roughness and roughness stay in Latin letters,
+# as a 3D developer writes them (roughness is the same map as metallic-roughness,
+# so the two must look alike); the other maps are Malay (peta normal, warna asas).
+# “Bind pose” and “near-lossless” are glossed in brackets the first time. “Your
+# mileage will differ” is said plainly, by its meaning. Sizes, resolutions and
+# percentages are exactly as in English, decimal point included.
+title: Mengecilkan avatar 17 MB hingga tinggal 1.2 MB
+description: Model 3D saya bersaiz 17 MB dan tentu akan mencairkan telefon. Mencari puncanya memerlukan satu arahan; membaikinya memerlukan skrip 40 baris.
+date: 2026-08-22
+tags: [3d, prestasi, webgl]
+---
+
+Saya mempunyai model 3D diri sendiri yang dijana daripada foto, lengkap dengan rangka tulang, dan saya mahu meletakkannya di bahagian hero laman ini. Failnya bersaiz **17 MB**. Itu bukan aset hero — itu alasan untuk menutup tab.
+
+## Ukur sebelum mengoptimumkan
+
+Naluri pertama ialah terus memampatkan mesh. Itu tentu satu kesilapan. Satu arahan memberitahu saya sebabnya:
+
+```bash
+npx @gltf-transform/cli inspect avatar.glb
+```
+
+| Aset | Saiz | Resolusi |
+| --- | --- | --- |
+| Mesh (11,379 bucu) | 648 KB | — |
+| Peta normal | 887 KB | 4096 × 4096 |
+| Warna asas | 2.83 MB | 4096 × 4096 |
+| Metallic-roughness | **12.24 MB** | 4096 × 4096 |
+
+Geometrinya sudah pun kecil. Satu peta metallic-roughness 4K berformat **PNG** sahaja sudah merangkumi 72% daripada fail — dan setiap tekstur 4K memakan kira-kira 90 MB VRAM sebaik sahaja dimuat naik ke GPU. Ketiga-tiganya bermakna kira-kira **268 MB memori GPU** untuk satu watak yang menduduki satu sudut skrin.
+
+Memampatkan mesh hanya akan menjimatkan beberapa ratus kilobait dan tidak menyelesaikan apa-apa.
+
+## Peta yang berbeza wajar diberi bajet yang berbeza
+
+Perkara utama yang saya sedari: ketiga-tiga tekstur ini tidak sama penting. Warna asas ialah apa yang benar-benar dilihat orang. Data roughness berfrekuensi rendah dan tidak cerewet — tiada sesiapa pun pernah menyedari pantulan spekular yang sedikit kabur.
+
+```javascript
+const SLOT_RULES = [
+  { match: /basecolor|albedo/i, size: 1024, quality: 84 },
+  { match: /normal/i,           size: 1024, quality: 80 },
+  { match: /_rm$|roughness/i,   size: 512,  quality: 72 },
+];
+```
+
+Kemudian ubah saiz, kodkan semula sebagai WebP dan tulis kembali:
+
+```javascript
+const out = await sharp(Buffer.from(tex.getImage()), { failOn: 'none' })
+  .toColourspace('srgb')
+  .resize(rule.size, rule.size, { fit: 'fill' })
+  .webp({ quality: rule.quality, effort: 6 })
+  .toBuffer();
+
+tex.setImage(new Uint8Array(out)).setMimeType('image/webp');
+```
+
+Tetapan `failOn: 'none'` itu bukan hiasan. Arahan `resize` milik CLI gltf-transform sendiri ranap pada aset ini dengan ralat penegasan ruang warna libvips, dan sebab itulah saya akhirnya menulis langkah pemprosesan ini secara manual, bukannya merangkaikan beberapa arahan CLI.
+
+## Hasil
+
+| | Sebelum | Selepas |
+| --- | --- | --- |
+| Saiz fail | 16.36 MB | **1.24 MB** |
+| Warna asas | 2.70 MB | 0.11 MB |
+| Metallic-roughness | 11.67 MB | 0.03 MB |
+| Animasi | 7 klip | 7 klip |
+
+**92.4% lebih kecil**, dengan ketujuh-tujuh klip animasi kekal utuh.
+
+Nisbah pemampatan ini nampak sukar dipercayai sehinggalah anda melihat atlas teksturnya: penjana itu menghasilkan kawasan warna rata yang besar, iaitu keadaan yang hampir terbaik bagi WebP. Hasil anda akan berbeza bagi tekstur yang dilukis dengan tangan.
+
+## Pepijat yang lebih memakan masa daripada pemampatan
+
+Model itu kini dimuatkan dengan pantas, lalu dipaparkan — kaku dalam pose T yang sempurna. Mixer animasi berjalan. Klipnya ada. Tiada apa-apa yang bergerak.
+
+Puncanya satu baris yang saya tulis tanpa berfikir panjang:
+
+```javascript
+const model = scene.clone(true); // ← this is the bug
+```
+
+`Object3D.clone()` tidak mengikat semula `SkinnedMesh` kepada rangka tulang yang diklon. Klon itu kekal dipaparkan dalam pose ikatannya (bind pose) selama-lamanya, sementara mixer animasi dengan riang menganimasikan tulang yang tidak dihiraukan oleh apa-apa pun. Sama ada gunakan `SkeletonUtils.clone()`, atau — jika anda hanya memasang model itu sekali — jangan klon sama sekali.
+
+## Pesanan kepada diri saya yang dahulu
+
+Lakukan pemprofilan dahulu. Saya hampir menghabiskan masa sepetang untuk pemampatan Draco bagi mesh yang menyumbang 4% daripada masalah, sedangkan penyelesaian sebenarnya ialah menyedari bahawa peta roughness tidak perlu selebar 4096 piksel.
+
+## Kemas kini, 26 Ogos 2026
+
+Saya terlajak. Pada 1024 px, warna asas pada wajah jelas kelihatan kabur, jadi saya mengukur pada resolusi mana setiap peta benar-benar berhenti memperoleh butiran, kemudian membina semula peta warna asas dan peta normal pada 2048 px dengan WebP hampir tanpa kehilangan (near-lossless). Avatar yang digunakan di laman ini sekarang bersaiz **2.09 MB** — empat kali ganda butiran tekstur versi 1.24 MB di atas, dan masih 87% lebih kecil daripada fail asal.
