@@ -18,7 +18,7 @@ import { AvatarModel } from './AvatarModel';
   and one failed fetch took the whole page down with it. At 0.55 intensity the
   light only fills and tints a rough, mostly matte figure, which reads the map
   through its blurriest levels anyway; at a sixteenth of the pixels it comes to
-  about 90 KB and lights the model the same.
+  about 105 KB and lights the model the same.
 */
 const LIGHT_MAP_URL = '/models/studio_small_03_256.hdr';
 

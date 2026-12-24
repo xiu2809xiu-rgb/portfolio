@@ -12,9 +12,9 @@ import type { HomeStrings } from '../home';
   உருவாக்குநர். It ends on UX வடிவமைப்பாளர், the phrase the English accents.
 
   The rotating specialism is a slot in the hero sentence, so no case ending can
-  follow it; the sentence is built as சிறப்புப் பிரிவு: {specialism('.')}. The
-  hackathon is accented as a name, with போட்டியில் after it outside the wrap,
-  so the wrap never cuts a Tamil word.
+  follow it; the sentence is built as சிறப்புப் பிரிவு: {specialism('.')}, the
+  slot carrying the full stop. The hackathon is accented as a name, with
+  போட்டியில் after it outside the wrap, so the wrap never cuts a Tamil word.
 
   The five About highlights are the exact phrases `content/ta/profile.ts` uses
   in the bio; they are matched by substring, so the two files change together.
