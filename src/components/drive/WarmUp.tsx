@@ -59,11 +59,14 @@ const FIRST_LIMIT_MS = 8000;
  *
  * Then the group is shown here, still under the loading screen, and `onReady`
  * waits for a frame to have drawn it. That first frame is the slowest of the
- * drive even now — the world's buffers and textures go up to the GPU in it,
- * and the shadow's own shaders compile — and the page used to take its
- * loading screen away as it was told, before the world had been drawn: for as
- * long as that frame took, the screen showed the empty sky with the HUD over
- * it.
+ * drive even now, as the world's buffers and textures go up to the GPU in it,
+ * and the page used to take its loading screen away as it was told, before
+ * the world had been drawn: for as long as that frame took, the screen showed
+ * the empty sky with the HUD over it. It compiles no shader of its own any
+ * more: the sun's shadow pass is compiled with the world's (shadowsOf), and
+ * the two shaders three blurs a soft shadow with compile in the first frame
+ * with the sun's shadow, which in a drive started by day is the very first,
+ * while the world is still held back.
  */
 export function HoldUntilCompiled({
   world,
