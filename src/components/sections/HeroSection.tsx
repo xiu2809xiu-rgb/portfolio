@@ -3,16 +3,16 @@
 import dynamic from 'next/dynamic';
 import { Link } from '@/i18n/Link';
 import { ArrowRight, ArrowUpRight, Download } from 'lucide-react';
-import { motion } from 'motion/react';
 import { InViewMount } from '@/components/common/InViewMount';
 import { AvatarStage } from '@/components/three/AvatarStage';
-import StaggeredText from '@/components/react-bits/staggered-text';
 import { profileContent } from '@/content/localized/profile';
 import type { Locale } from '@/i18n/config';
 import { commonDict } from '@/i18n/dictionaries/common';
 import { homeDict } from '@/i18n/dictionaries/home';
 import { useLocale, useT } from '@/i18n/LocaleProvider';
 import { useStillness } from '@/lib/use-stillness';
+import { cn } from '@/lib/utils';
+import styles from './HeroSection.module.css';
 import { RotatingWord } from './RotatingWord';
 
 /* WebGL-heavy and useless during SSR, so it loads on the client only. */
@@ -35,13 +35,11 @@ interface HeroSetting {
   and, cut a character at a time, the overflow can strand a comma on a line of
   its own — while at 0.95 the lines touch.
 
-  Both languages enter a phrase at a time. Splitting Chinese by character was
-  tried, and it broke in a way that is easy to miss: the last line is painted
-  with `background-clip: text`, and Chromium only carries that clip through to
-  the pieces while the line is the flex row StaggeredText builds for words. Put
-  back into text flow as one inline-block per character, the line painted
-  nothing at all — half the headline was simply missing. Chinese has spaces
-  around its Latin words, so "words" cuts 也做 UX 设计 into three sensible pieces.
+  Each line enters whole. The last line is painted with `background-clip:
+  text`, and splitting it into pieces that move on their own broke that in
+  Chromium one way or another: as one inline-block per character the line
+  painted nothing at all, and as a row of words the gradient ignored the
+  words' fade and showed before the rest of the headline.
 
   Its accent is colour alone. Chinese has no italic, and a Song face dropped into
   a sans sentence reads as a font that failed to load rather than as emphasis.
@@ -72,17 +70,10 @@ const SETTING: Record<Locale, HeroSetting> = {
   },
 };
 
-/*
-  StaggeredText's `delay` for each line, first to last. It reads the value as
-  milliseconds between pieces, not as a start time — so these do not cascade the
-  lines, and every piece of a line arrives together in either language.
-*/
-const LINE_DELAYS = [0.25, 0.4, 0.55];
-
 /** The treatment `homeDict.hero.headline` describes: plain, outlined, then the gradient. */
 function lineTone(index: number, count: number): string {
-  if (index === count - 1) return 'block text-gradient-lime';
-  return index === 0 ? 'block' : 'text-stroke block';
+  if (index === count - 1) return 'text-gradient-lime';
+  return index === 0 ? '' : 'text-stroke';
 }
 
 export function HeroSection() {
@@ -100,22 +91,24 @@ export function HeroSection() {
       <div className="absolute inset-0 -z-10">
         {/* Unmounts once the hero scrolls away, freeing its WebGL context. */}
         <InViewMount rootMargin="200px">
-          <AuroraBeam
-            color="#b4ff39"
-            midColor="#39ffd8"
-            deepColor="#0b1f14"
-            backgroundColor="#05070a"
-            speed={0.35}
-            sheets={3}
-            amplitude={0.5}
-            opacity={0.55}
-            grain={0.06}
-            adaptiveQuality
-            targetFps={45}
-            // Reduced motion: one still frame of it, drawn once.
-            paused={still}
-            className="size-full"
-          />
+          <div className={cn('size-full', styles.aurora)}>
+            <AuroraBeam
+              color="#b4ff39"
+              midColor="#39ffd8"
+              deepColor="#0b1f14"
+              backgroundColor="#05070a"
+              speed={0.35}
+              sheets={3}
+              amplitude={0.5}
+              opacity={0.55}
+              grain={0.06}
+              adaptiveQuality
+              targetFps={45}
+              // Reduced motion: one still frame of it, drawn once.
+              paused={still}
+              className="size-full"
+            />
+          </div>
         </InViewMount>
         {/* Keeps the headline readable wherever the aurora happens to be bright. */}
         <div className="absolute inset-0 bg-gradient-to-b from-[#05070a]/40 via-[#05070a]/55 to-[#05070a]" />
@@ -123,52 +116,34 @@ export function HeroSection() {
 
       <div className="wrap grid w-full items-center gap-12 pb-20 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
         <div>
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.15 }}
-            className="eyebrow mb-6 flex items-center gap-2"
-          >
+          <p className={cn(styles.eyebrow, 'eyebrow mb-6 flex items-center gap-2')}>
             <span className="relative flex size-1.5">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-lime opacity-70" />
               <span className="relative inline-flex size-1.5 rounded-full bg-lime" />
             </span>
             {profile.role} · {profile.location}
-          </motion.p>
+          </p>
 
           <h1 className={`font-heading font-extrabold ${setting.headline}`}>
             {t.headline.map((line, index) => (
-              <StaggeredText
-                key={line}
-                text={line}
-                as="span"
-                className={lineTone(index, t.headline.length)}
-                segmentBy="words"
-                delay={LINE_DELAYS[index]}
-                duration={0.8}
-                direction="bottom"
-                blur
-              />
+              <span key={line} className={cn('block', styles.line, lineTone(index, t.headline.length))}>
+                {line}
+              </span>
             ))}
           </h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.9 }}
-            className="mt-7 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg"
+          <p
+            className={cn(
+              styles.copy,
+              'mt-7 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg',
+            )}
           >
             {t.intro(<RotatingWord words={heroRotation} className="text-lime" />, (text) => (
               <em className={setting.accent}>{text}</em>
             ))}
-          </motion.p>
+          </p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 1.05 }}
-            className="mt-9 flex flex-wrap items-center gap-3"
-          >
+          <div className={cn(styles.actions, 'mt-9 flex flex-wrap items-center gap-3')}>
             <Link
               href="/work"
               className="group inline-flex items-center gap-2 rounded-full bg-lime px-6 py-3.5 font-mono text-xs uppercase tracking-widest text-black transition-transform hover:scale-[1.03]"
@@ -193,17 +168,12 @@ export function HeroSection() {
               <Download className="size-4" />
               <span className="link-underline">{t.resume}</span>
             </a>
-          </motion.div>
+          </div>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 1, delay: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="flex justify-center lg:justify-end"
-        >
+        <div className={cn(styles.stage, 'flex justify-center lg:justify-end')}>
           <AvatarStage />
-        </motion.div>
+        </div>
       </div>
 
       <div className="pointer-events-none absolute bottom-6 left-1/2 hidden -translate-x-1/2 md:block">
