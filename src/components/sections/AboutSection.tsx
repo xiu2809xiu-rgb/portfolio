@@ -36,7 +36,18 @@ export function AboutSection() {
 
         <div className="grid gap-10 lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-16">
           <Reveal>
-            <div className="relative">
+            {/*
+              Capped below lg, where the column is the full width of the page: a
+              4:5 portrait across a tablet would be taller than its screen.
+            */}
+            <div className="relative max-w-sm lg:max-w-none">
+              {/*
+                The ratio is what gives the box a height. Its only child is the
+                canvas, which is absolutely positioned, so without one the box
+                collapses to nothing, the reveal never fires and the photo is
+                never even requested. 4:5 is also the loading placeholder's
+                shape, so nothing moves when the canvas replaces it.
+              */}
               <PixelReveal
                 imageSrc={profile.photo}
                 width="100%"
@@ -48,7 +59,7 @@ export function AboutSection() {
                 autoTrigger
                 triggerOnce
                 borderRadius={16}
-                className="w-full"
+                className="aspect-[4/5] w-full"
               />
               <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-hairline bg-black/60 px-3 py-1.5 font-mono text-[0.6rem] uppercase tracking-widest backdrop-blur">
                 <MapPin className="size-3 text-lime" />
