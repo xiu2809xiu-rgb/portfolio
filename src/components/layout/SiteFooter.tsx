@@ -41,15 +41,29 @@ export function SiteFooter({ locale }: { locale: Locale }) {
               <ul className="space-y-2.5">
                 {footerNav.map((item) => (
                   <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="link-underline text-sm text-muted-foreground transition-colors hover:text-foreground"
-                      {...(item.external
-                        ? { target: '_blank', rel: 'noreferrer noopener' }
-                        : {})}
-                    >
-                      {item.label}
-                    </Link>
+                    {/*
+                      The résumé is a PDF, not a page. Through next/link it was
+                      prefetched as a route whenever the footer scrolled into
+                      view, downloading the whole file on every page; as a
+                      plain link it loads only when someone opens it.
+                    */}
+                    {item.external ? (
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="link-underline text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {item.label}
+                      </a>
+                    ) : (
+                      <Link
+                        href={item.href}
+                        className="link-underline text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        {item.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
