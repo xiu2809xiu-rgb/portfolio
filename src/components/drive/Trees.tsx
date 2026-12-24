@@ -184,17 +184,25 @@ function crown(
 /**
  * A tree's shape and the stand-in that draws its shadow, in one buffer.
  *
- * The sun's shadow does not need branches thinner than one of its texels, a
- * dozen sides to a trunk, or the bands at the very top and bottom of a blob
- * of leaves, and it was drawing all of them for every tree in the world. The
- * stand-in is the same blobs, cones and trunk in the same places without
- * those: about two fifths of the triangles. Its outline is the tree's once
- * the sun is about halfway up the sky, and about a tenth smaller in area when
- * the sun is low. Every point of it is a point of the tree, so it lies inside
- * the tree, and the tree does not shade its own sunlit side where the two
- * differ. Each piece is closed, as the tree's are: on the tier with hard
- * shadows three draws the shadow from the far sides of shapes, and cones left
- * open underneath let the sun through to the ground beside the trunk.
+ * The sun's shadow can do without branches about as thin as one of its
+ * texels, a dozen sides to a trunk, or the bands nearest the top and bottom of
+ * a blob of leaves, and it was drawing all of them for every tree in the
+ * world. The stand-in is the same blobs, cones and trunk in the same places
+ * without those: about two fifths of the triangles. Its outline is the tree's
+ * while the sun is more than about 45 degrees up, which in this world is only
+ * from about half past nine to half past two on the drive's clock. The rest of
+ * the day, the start of every drive included, what was left out would have
+ * drawn part of the outline, and the trees' shadows on the ground measure
+ * about 3% smaller in all, up to 5% with the sun barely up. Keeping every
+ * other point of the blobs' top and bottom bands would win back about one
+ * point of that, for a quarter more triangles in the trees' shadow, so they
+ * stay out.
+ *
+ * Every point of the stand-in is a point of the tree, so it lies inside the
+ * tree, and the tree does not shade its own sunlit side where the two differ.
+ * Each piece is closed, as the tree's are: on the tier with hard shadows three
+ * draws the shadow from the far sides of shapes, and cones left open
+ * underneath let the sun through to the ground beside the trunk.
  *
  * It sways in the wind with the tree, since the wind is a function of the
  * height in the shape, and it follows the tree's own placement, as one
@@ -209,8 +217,10 @@ interface Shape {
 
 /**
  * A blob of leaves for the shadow: the tree's own, with the bands nearest its
- * top and bottom left out. The sun sees a blob's outline, and that is drawn by
- * its widest bands; the two left out barely reach past them.
+ * top and bottom left out. The sun sees a blob's outline. From high in the sky
+ * that is drawn by the blob's widest bands, which are all kept; from lower,
+ * the top and bottom of it are drawn by the two bands left out, and without
+ * them it is up to a tenth smaller (see Shape).
  */
 const CASTER_BANDS = [60, 90, 120].map((degrees) => (degrees * Math.PI) / 180);
 
