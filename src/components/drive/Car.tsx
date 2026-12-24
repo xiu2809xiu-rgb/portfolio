@@ -8,6 +8,8 @@ import {
   RigidBody,
   useBeforePhysicsStep,
   useRapier,
+  type ContactForcePayload,
+  type RapierCollider,
   type RapierRigidBody,
 } from '@react-three/rapier';
 import { vehicleById, type Vehicle } from '@/content/drive-vehicles';
@@ -99,6 +101,28 @@ const SERVICE_BRAKE_UNTIL = 1;
 /** Below this speed, in metres a second, the brakes ease off, or at rest they would rock the car across zero. */
 const BRAKE_FADE_SPEED = 0.5;
 
+/*
+  The tyres' slip, for the sound: a tyre asked for more than its grip is
+  sliding, and slip is how far past its grip, times how fast its patch moves
+  over the road, sideways or, held by the handbrake, along it. Full at this
+  speed in metres a second.
+*/
+const SLIP_FULL_SPEED = 4;
+/*
+  The front tyres count for half. Turned to full lock at speed they push wide
+  and scrub, which on a keyboard is every corner; it is the back letting go,
+  under power or the handbrake, that should be heard.
+*/
+const FRONT_SLIP_SHARE = 0.5;
+
+/*
+  A knock the body takes is passed to the sound from this force, in newtons:
+  about what it takes to stop the 400kg car from 1 km/h in a single step.
+  Leaning on a wall at full throttle pushes with a quarter of that, and sends
+  nothing.
+*/
+const KNOCK_MIN_FORCE = 8000;
+
 /** The ball swept from the car to the camera: how far the lens stays from anything solid. */
 const SIGHT_CLEARANCE = 0.35;
 
@@ -177,6 +201,8 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
         handle.current.body = null;
         handle.current.speedKph = 0;
         handle.current.grounded = 0;
+        handle.current.slip = 0;
+        handle.current.braking = false;
         handle.current.sight = null;
       }
     },
@@ -204,6 +230,24 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       return hit ? hit.time_of_impact : 1;
     };
   }, [world, rapier]);
+
+  /*
+    Knocks, for the sound: the hardest push the body takes from anything it
+    meets, kept until the sound has read it. Rapier reports one only past
+    KNOCK_MIN_FORCE, so leaning on a wall or a crate sends nothing. Called
+    from Rapier's step, like the physics below; the handle is there to be
+    written to outside of rendering, which the compiler's rule cannot see.
+  */
+  const chassis = useRef<RapierCollider>(null);
+  useEffect(() => {
+    chassis.current?.setContactForceEventThreshold(KNOCK_MIN_FORCE);
+  }, []);
+  /* eslint-disable react-hooks/immutability */
+  const knock = (payload: ContactForcePayload) => {
+    const car = handle.current;
+    if (car) car.impact = Math.max(car.impact, payload.totalForceMagnitude);
+  };
+  /* eslint-enable react-hooks/immutability */
 
   /* Per-wheel state, written in the physics step and read when rendering. */
   const wheels = useRef(
@@ -322,6 +366,8 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
     v.down.set(0, -1, 0).applyQuaternion(v.quat);
 
     let grounded = 0;
+    /* The hardest-sliding tyre's slip, this step; see SLIP_FULL_SPEED. */
+    let slip = 0;
 
     /* The pedal against the way the car is rolling is a brake, until it has all but stopped. */
     const serviceBrake =
@@ -444,6 +490,9 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
         const scale = budget / demand;
         lateralImpulse *= scale;
         longitudinalImpulse *= scale;
+        const sliding = Math.hypot(lateralSpeed, handbrake ? rollSpeed : 0);
+        const share = isFront ? FRONT_SLIP_SHARE : 1;
+        slip = Math.max(slip, share * (1 - scale) * Math.min(sliding / SLIP_FULL_SPEED, 1));
       }
 
       v.impulse
@@ -470,6 +519,8 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       handle.current.body = body;
       handle.current.speedKph = Math.abs(forwardSpeed) * 3.6;
       handle.current.grounded = grounded;
+      handle.current.slip = slip;
+      handle.current.braking = serviceBrake > 0;
       handle.current.sight = sight;
       /* Where it stands and the way its nose points, laid flat; kept for a drive taken up again. */
       const pose = (handle.current.pose ??= { x: 0, z: 0, yaw: 0 });
@@ -525,11 +576,13 @@ export function Car({ input, spawn = [0, 1, 0], handle, clock, vehicleId, onScre
       name="car"
     >
       <CuboidCollider
+        ref={chassis}
         args={[CHASSIS.halfWidth, CHASSIS.halfHeight, CHASSIS.halfLength]}
         density={0}
         /* Low: the tyres are meant to provide grip, not the box scraping along. */
         friction={0.2}
         restitution={0.05}
+        onContactForce={knock}
       />
 
       <CarBody key={vehicle.id} clock={clock} vehicle={vehicle} input={input} onScreen={onScreen} />

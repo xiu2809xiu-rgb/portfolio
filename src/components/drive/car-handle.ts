@@ -35,6 +35,15 @@ export interface CarHandle {
   body: RapierRigidBody | null;
   speedKph: number;
   grounded: number;
+  /** How hard the tyres are sliding, 0 to 1, for the sound. Written by every physics step. */
+  slip: number;
+  /** Whether the pedal is braking the car rather than driving it, so the engine is not revved by it. */
+  braking: boolean;
+  /**
+   * The hardest knock the body has taken since the sound last looked, in
+   * newtons. The sound reads it and sets it back to 0.
+   */
+  impact: number;
   /**
    * Where the car stood at the last physics step, kept after the car has gone,
    * so that a drive can be taken up again where it was left.
@@ -52,6 +61,9 @@ export function makeCarHandle(resumeAt: CarPose | null = null): CarHandle {
     body: null,
     speedKph: 0,
     grounded: 0,
+    slip: 0,
+    braking: false,
+    impact: 0,
     pose: null,
     resumeAt,
     sight: null,

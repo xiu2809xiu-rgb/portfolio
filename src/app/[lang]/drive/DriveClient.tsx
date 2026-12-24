@@ -365,7 +365,7 @@ export function DriveClient() {
       clock.daylight = daylightAt(clock.elevation);
       handle.current.resumeAt = kept.car;
     }
-    const engine = new EngineAudio(vehicleById(vehicleId).engine);
+    const engine = new EngineAudio(vehicleById(vehicleId), { car: handle, zone: zoneRef });
     engine.start();
     engine.setMuted(!soundOn);
     audioRef.current = engine;
