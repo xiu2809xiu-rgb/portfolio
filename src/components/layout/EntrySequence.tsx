@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { profileContent } from '@/content/localized/profile';
 import { useT } from '@/i18n/LocaleProvider';
+import { markIntroSeen } from './intro-guard';
 
 /** Nothing to subscribe to: the answer below never changes once it is known. */
 const noSubscription = () => () => {};
@@ -75,6 +76,18 @@ export function EntrySequence() {
     () => true,
   );
   const [present, setPresent] = useState(fromServer);
+
+  /*
+    The guard marks the visit as started before the first paint, but it is an
+    inline script, and it only runs on a page whose HTML the server sent whole.
+    A 404 arrives as Next's empty error shell and is drawn by the browser, so
+    the guard never ran there; marking it from here makes that page count as
+    the start of the visit like any other. Everywhere else this repeats what
+    the guard has already done.
+  */
+  useEffect(() => {
+    markIntroSeen();
+  }, []);
 
   useEffect(() => {
     if (!present) return;

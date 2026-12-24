@@ -2,7 +2,8 @@ import { defaultLocale, locales } from '@/i18n/config';
 
 /**
  * The intro curtain's one question — "should it show?" — answered by an inline
- * script that runs before first paint.
+ * script that runs before first paint, and the mark of a started visit that the
+ * answer depends on.
  *
  * This file deliberately has no 'use client' directive, and the script must
  * stay here rather than beside the component that uses its answer.
@@ -30,6 +31,18 @@ import { defaultLocale, locales } from '@/i18n/config';
 const SEEN_KEY = 'rk:intro-seen';
 
 /**
+ * Remembers, for this tab, that the visit has started. The script below does
+ * the same before first paint; this is for the page it cannot run on.
+ */
+export function markIntroSeen(): void {
+  try {
+    sessionStorage.setItem(SEEN_KEY, '1');
+  } catch {
+    // Some private modes throw: nothing is remembered, and the home page greets every time.
+  }
+}
+
+/**
  * The home page in every language: `/`, `/zh`, `/ms`, `/ta`. The curtain is
  * the front door's greeting; someone arriving at a case study from a link in a
  * message came for that page, and a curtain in front of it is only a delay.
@@ -50,7 +63,9 @@ const HOME = new RegExp(
  * study and later loads the home page does not get the greeting halfway
  * through. sessionStorage is per tab, so a new tab is a new visit; where it is
  * unavailable (some private modes throw) the home page simply greets every
- * time, as it always did.
+ * time, as it always did. The 404 is drawn by the browser from an empty shell
+ * this script is not part of, so EntrySequence marks that visit instead, with
+ * {@link markIntroSeen}.
  *
  * Where scripts do not run at all, the layout's <noscript> styles hide the
  * curtain instead.
