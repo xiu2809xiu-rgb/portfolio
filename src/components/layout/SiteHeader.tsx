@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Car, Menu, X } from 'lucide-react';
 import { navigationContent } from '@/content/localized/navigation';
 import { profileContent } from '@/content/localized/profile';
@@ -12,13 +12,22 @@ import { LanguageSwitch } from './LanguageSwitch';
 import { RebootSequence } from './RebootSequence';
 import { cn } from '@/lib/utils';
 
+/** What Tab can land on inside the header and the open menu. */
+const FOCUSABLE = 'a[href], button:not([disabled]), summary, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
 /**
  * Sticky site header.
  *
  * Goes opaque once the page scrolls so the hero reads cleanly at the top but
- * navigation stays legible over content further down. The mobile sheet is a
- * plain overlay rather than a Radix Dialog — it needs no focus trapping beyond
- * what is here, and this avoids the layout shift the scroll-lock introduces.
+ * navigation stays legible over content further down.
+ *
+ * The menu on narrower screens is a plain overlay rather than a Radix Dialog,
+ * which would lock scrolling with a layout shift. While it is open it behaves
+ * as a modal all the same: the rest of the page is inert (out of the tab order,
+ * beyond a screen reader's swipe, unclickable), Tab cycles through the header
+ * and the menu, Escape closes it and puts focus back on the button, and
+ * following any link in it closes it, including a link to a section of the
+ * page you are on, which changes no route.
  */
 export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
@@ -27,6 +36,9 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
   const [rebooting, setRebooting] = useState(false);
   // Bumped per run so RebootSequence remounts with fresh state.
   const [rebootRun, setRebootRun] = useState(0);
+  const headerRef = useRef<HTMLElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   /*
     The path without its language prefix. English pages are served through a
     rewrite, so the raw pathname is `/en/work` while prerendering and `/work` in
@@ -60,11 +72,66 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
     return () => cancelAnimationFrame(frame);
   }, [pathname]);
 
-  // Lock the page behind the open mobile menu.
+  /* While the menu is open, it is the page. */
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : '';
+    const header = headerRef.current;
+    const sheet = sheetRef.current;
+    if (!open || !header || !sheet) return;
+
+    document.body.style.overflow = 'hidden';
+
+    // Only what this effect made inert is released again, in case anything
+    // else on the page had a reason of its own to be inert.
+    const silenced: HTMLElement[] = [];
+    for (const child of document.body.children) {
+      if (!(child instanceof HTMLElement) || child === header || child === sheet) continue;
+      if (child.inert || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(child.tagName)) continue;
+      child.inert = true;
+      silenced.push(child);
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      // The language menu closes itself on Escape first, and says so.
+      if (event.defaultPrevented) return;
+
+      if (event.key === 'Escape') {
+        setOpen(false);
+        toggleRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      // Round from the last stop in the menu back to the first in the header.
+      const stops = [header, sheet].flatMap((root) =>
+        [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+          (el) => el.getClientRects().length > 0,
+        ),
+      );
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    // Widening the window past the full row of links leaves no menu to show.
+    const wide = window.matchMedia('(min-width: 64rem)');
+    const onWide = () => {
+      if (wide.matches) setOpen(false);
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    wide.addEventListener('change', onWide);
     return () => {
       document.body.style.overflow = '';
+      for (const child of silenced) child.inert = false;
+      document.removeEventListener('keydown', onKeyDown);
+      wide.removeEventListener('change', onWide);
     };
   }, [open]);
 
@@ -117,11 +184,15 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
       />
 
       <header
+        ref={headerRef}
         className={cn(
           'fixed inset-x-0 top-0 z-50 transition-all duration-500',
-          scrolled
-            ? 'border-b border-hairline bg-[#05070a]/80 backdrop-blur-xl'
-            : 'border-b border-transparent',
+          /* Solid over the open menu, whose links scroll up underneath it. */
+          open
+            ? 'border-b border-hairline bg-[#05070a]'
+            : scrolled
+              ? 'border-b border-hairline bg-[#05070a]/80 backdrop-blur-xl'
+              : 'border-b border-transparent',
         )}
       >
         <nav className="wrap flex h-16 items-center justify-between gap-4 md:h-20">
@@ -215,6 +286,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
             </Link>
 
             <button
+              ref={toggleRef}
               type="button"
               onClick={() => setOpen((value) => !value)}
               className="inline-flex size-10 items-center justify-center rounded-full border border-hairline text-foreground transition-colors hover:border-lime/40 lg:hidden"
@@ -228,11 +300,20 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
         </nav>
       </header>
 
+      {/*
+        Scrolls on its own when it is taller than the screen, as it is on a
+        phone held sideways, and tightens up below 500px of height so most of
+        it fits without scrolling. Any link followed from it closes it.
+      */}
       <div
+        ref={sheetRef}
         id="mobile-nav"
         hidden={!open}
+        onClick={(event) => {
+          if ((event.target as Element).closest('a')) setOpen(false);
+        }}
         className={cn(
-          'fixed inset-0 z-40 flex flex-col bg-[#05070a]/97 px-6 pb-10 pt-24 backdrop-blur-2xl lg:hidden',
+          'fixed inset-0 z-40 flex flex-col overflow-y-auto overscroll-contain bg-[#05070a]/97 px-6 pb-10 pt-24 backdrop-blur-2xl lg:hidden [@media(max-height:500px)]:pb-6 [@media(max-height:500px)]:pt-20',
           open ? 'animate-in fade-in duration-300' : '',
         )}
       >
@@ -241,7 +322,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className="flex items-baseline gap-4 border-b border-hairline py-4 font-heading text-3xl font-semibold tracking-tight transition-colors hover:text-lime"
+                className="flex items-baseline gap-4 border-b border-hairline py-4 font-heading text-3xl font-semibold tracking-tight transition-colors hover:text-lime [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:text-2xl"
               >
                 <span className="font-mono text-xs text-muted-foreground">
                   {String(index + 1).padStart(2, '0')}
