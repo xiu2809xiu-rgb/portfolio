@@ -138,9 +138,10 @@ export function HeroSection() {
               'mt-7 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg',
             )}
           >
-            {t.intro(<RotatingWord words={heroRotation} className="text-lime" />, (text) => (
-              <em className={setting.accent}>{text}</em>
-            ))}
+            {t.intro(
+              (stop) => <RotatingWord words={heroRotation} after={stop} className="text-lime" />,
+              (text) => <em className={setting.accent}>{text}</em>,
+            )}
           </p>
 
           <div className={cn(styles.actions, 'mt-9 flex flex-wrap items-center gap-3')}>

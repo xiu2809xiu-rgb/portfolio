@@ -1,0 +1,55 @@
+/*
+  Every phrase is laid out in the same grid cell, so the cell is always as wide
+  as the widest of them and the sentence around it keeps its line breaks. With
+  only the current phrase laid out, the cell took that phrase's width: each
+  change re-wrapped the paragraph and moved the buttons under it, every 2.6
+  seconds, while someone was reading.
+
+  Only the current phrase and the one leaving are painted. A phrase enters from
+  below and leaves upwards; the cell clips both (`overflow-hidden` on it).
+*/
+.word {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.word[data-state='waiting'] {
+  visibility: hidden;
+}
+
+.word[data-state='in'] {
+  animation: word-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.word[data-state='out'] {
+  animation: word-out 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes word-out {
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+/*
+  The phrase does not change for these visitors, so only the one shown is laid
+  out: the cell is its width, with no gap before the full stop. In CSS rather
+  than script, so it is right in the first paint.
+*/
+@media (prefers-reduced-motion: reduce) {
+  .word {
+    animation: none;
+  }
+
+  .word[aria-hidden='true'] {
+    display: none;
+  }
+}

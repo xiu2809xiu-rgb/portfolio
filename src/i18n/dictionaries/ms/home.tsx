@@ -25,10 +25,13 @@ export const ms: HomeStrings = {
      * is outlined.
      */
     headline: ['Pembangun', 'full-stack,', 'pereka UX.'],
-    /** `specialism` is the rotating word; `accent` sets the hackathon apart. */
+    /**
+     * `specialism` is the rotating phrase, handed the full stop that ends its
+     * sentence (see the English); `accent` sets the hackathon apart.
+     */
     intro: (specialism, accent) => (
       <>
-        Diploma Teknologi Maklumat di Politeknik Nanyang, mengkhusus dalam {specialism}. Tempat
+        Diploma Teknologi Maklumat di Politeknik Nanyang, mengkhusus dalam {specialism('.')} Tempat
         pertama dalam {accent('NYP × AWS Hackathon 2026')}. Sedang mencari latihan industri
         kejuruteraan perisian pada 2027 di Singapura.
       </>
