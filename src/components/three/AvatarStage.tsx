@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Environment, PerspectiveCamera } from '@react-three/drei';
+import { Environment, PerspectiveCamera } from '@react-three/drei';
 import { Pause, Play } from 'lucide-react';
 import * as THREE from 'three';
 import { homeDict } from '@/i18n/dictionaries/home';
@@ -150,7 +150,13 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
             onError={() => setFailed(true)}
             className="!absolute inset-0"
           >
-            <PerspectiveCamera makeDefault position={[0, 0.15, 3.1]} fov={38} />
+            {/*
+              Far enough back, and low enough, that the shoes stay inside the
+              card in every clip: at [0, 0.15, 3.1] the soles touched the
+              bottom edge in all seven. The headroom above is the speech
+              bubble's, and it grows a little.
+            */}
+            <PerspectiveCamera makeDefault position={[0, 0.06, 3.5]} fov={38} />
 
             <ambientLight intensity={0.55} />
             <directionalLight
@@ -173,15 +179,6 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
               {/* `studio` has broader, softer sources than `city`, which reads
                   better on skin than city's hard window reflections. */}
               <Environment preset="studio" environmentIntensity={0.55} />
-              <ContactShadows
-                position={[0, -1.35, 0]}
-                opacity={0.5}
-                scale={7}
-                blur={2.4}
-                far={2}
-                resolution={1024}
-                color="#000000"
-              />
             </Suspense>
           </Canvas>
         ) : null}
