@@ -11,12 +11,13 @@ import { useAudio } from './AudioProvider';
  * The sound and music toggles.
  *
  * In the header's actions, beside the language menu, wherever the header has
- * room for its full row of links; inside the menu everywhere else. SiteHeader
- * places both copies and shows one. They used to float over the bottom-left
- * corner of every page, and below about 1380px that corner is where lines of
- * text begin: the control covered their first letters as they scrolled past,
- * and on a phone it covered the start of every line. Audio is a preference,
- * not something to watch, so it goes where people look for settings.
+ * room for its full row of links; at the top of the menu everywhere else.
+ * SiteHeader places both copies and shows one. They used to float over the
+ * bottom-left corner of every page, and below about 1380px that corner is
+ * where lines of text begin: the control covered their first letters as they
+ * scrolled past, and on a phone it covered the start of every line. Audio is a
+ * preference, not something to watch, so it goes where people look for
+ * settings.
  *
  * The header's copy is the two toggles and nothing more. That row is full in
  * every language, in Malay and Tamil to within a few pixels, and the

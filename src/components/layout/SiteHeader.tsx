@@ -336,8 +336,15 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
 
       {/*
         Scrolls on its own when it is taller than the screen, as it is on a
-        phone held sideways, and tightens up below 500px of height so most of
+        phone held sideways, and its rows tighten on shorter screens so more of
         it fits without scrolling. Any link followed from it closes it.
+
+        The sound toggles come first, top right, under the close button. At
+        the foot they were below the fold on most phones once the browser's own
+        bars were counted, and they are the only way to silence click sounds
+        that are on until someone turns them off. The side padding is the
+        header's own (.wrap), so they line up with the button above them and
+        the list with the wordmark.
       */}
       <div
         ref={sheetRef}
@@ -348,17 +355,25 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
           if ((event.target as Element).closest('a')) setOpen(false);
         }}
         className={cn(
-          'fixed inset-0 z-40 flex flex-col overflow-y-auto overscroll-contain bg-[#05070a]/97 px-6 pb-10 pt-24 backdrop-blur-2xl [@media(max-height:500px)]:pb-6 [@media(max-height:500px)]:pt-20',
+          'fixed inset-0 z-40 flex flex-col overflow-y-auto overscroll-contain bg-[#05070a]/97 px-5 pb-10 pt-[4.75rem] backdrop-blur-2xl md:px-8 md:pt-[5.75rem] [@media(max-height:500px)]:pb-6',
           nav.compact,
           open ? 'animate-in fade-in duration-300' : '',
         )}
       >
-        <ul className="flex flex-col gap-1">
+        <div className="flex justify-end">
+          <SoundControls placement="menu" />
+        </div>
+
+        <ul className="mt-3 flex flex-col gap-1">
           {primaryNav.map((item, index) => (
             <li key={item.href}>
               <Link
                 href={item.href}
-                className="flex items-baseline gap-4 border-b border-hairline py-4 font-heading text-3xl font-semibold tracking-tight transition-colors hover:text-lime [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:text-2xl"
+                /*
+                  Two steps down, as ranges so the two never overlap: Tailwind
+                  orders arbitrary media variants by name, not by size.
+                */
+                className="flex items-baseline gap-4 border-b border-hairline py-4 font-heading text-3xl font-semibold tracking-tight transition-colors hover:text-lime [@media(min-height:501px)_and_(max-height:860px)]:py-3 [@media(max-height:500px)]:py-2 [@media(max-height:500px)]:text-2xl"
               >
                 <span className="font-mono text-xs text-muted-foreground">
                   {String(index + 1).padStart(2, '0')}
@@ -391,12 +406,9 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
           {t.bookSession}
         </Link>
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-4 pt-8 font-mono text-xs text-muted-foreground">
-          <span>
-            {profile.location} · {profile.email}
-          </span>
-          <SoundControls placement="menu" />
-        </div>
+        <p className="mt-auto pt-8 font-mono text-xs text-muted-foreground">
+          {profile.location} · {profile.email}
+        </p>
       </div>
     </>
   );
