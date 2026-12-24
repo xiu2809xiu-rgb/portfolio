@@ -42,7 +42,7 @@ export function RotatingWord({ words, after, intervalMs = 2600, className }: Rot
   const previous = turn === 0 ? -1 : (turn - 1) % words.length;
 
   return (
-    <span className="relative inline-grid overflow-hidden align-bottom">
+    <span className="relative inline-grid max-w-full overflow-hidden align-bottom">
       {words.map((word, index) => (
         <span
           key={word}

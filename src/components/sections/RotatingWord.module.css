@@ -5,12 +5,19 @@
   change re-wrapped the paragraph and moved the buttons under it, every 2.6
   seconds, while someone was reading.
 
+  A phrase may wrap inside the cell, and the cell is never wider than its
+  column. Held to one line, Tamil's longer phrase and its full stop (348px)
+  were wider than the 320px column of a 360px phone: the whole hero sat 8px
+  past the edge of the screen, and the phrase was cut off at its last word.
+  Where the column has room, nothing wraps. Where it has not, the cell is as
+  tall as the phrase that needs two lines, whichever phrase is showing, so the
+  shorter one leaves a line free under it rather than moving the text.
+
   Only the current phrase and the one leaving are painted. A phrase enters from
   below and leaves upwards; the cell clips both (`overflow-hidden` on it).
 */
 .word {
   grid-area: 1 / 1;
-  white-space: nowrap;
 }
 
 .word[data-state='waiting'] {
