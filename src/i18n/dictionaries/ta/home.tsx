@@ -12,9 +12,9 @@ import type { HomeStrings } from '../home';
   உருவாக்குநர். It ends on UX வடிவமைப்பாளர், the phrase the English accents.
 
   The rotating specialism is a slot in the hero sentence, so no case ending can
-  follow it; the sentence is built as சிறப்புப் பிரிவு: {specialism}. The
-  hackathon is accented as a name, with போட்டியில் after it outside the wrap,
-  so the wrap never cuts a Tamil word.
+  follow it; the sentence is built as சிறப்புப் பிரிவு: {specialism('.')}, the
+  slot carrying the full stop. The hackathon is accented as a name, with
+  போட்டியில் after it outside the wrap, so the wrap never cuts a Tamil word.
 
   The five About highlights are the exact phrases `content/ta/profile.ts` uses
   in the bio; they are matched by substring, so the two files change together.
@@ -30,11 +30,14 @@ export const ta: HomeStrings = {
      * and any line between the first and the last is outlined.
      */
     headline: ['முழு அடுக்கு', 'உருவாக்குநர்,', 'UX வடிவமைப்பாளர்.'],
-    /** `specialism` is the rotating word; `accent` sets the hackathon apart. */
-    intro: (specialism: ReactNode, accent: Wrap): ReactNode => (
+    /**
+     * `specialism` is the rotating phrase, handed the full stop that ends its
+     * sentence (see the English); `accent` sets the hackathon apart.
+     */
+    intro: (specialism: (stop: string) => ReactNode, accent: Wrap): ReactNode => (
       <>
         நன்யாங் பலதுறைத் தொழிற்கல்லூரியில் தகவல் தொழில்நுட்பப் பட்டயப் படிப்பில் பயில்கிறேன்;
-        சிறப்புப் பிரிவு: {specialism}. {accent('NYP × AWS ஹேக்கத்தான் 2026')} போட்டியில்
+        சிறப்புப் பிரிவு: {specialism('.')} {accent('NYP × AWS ஹேக்கத்தான் 2026')} போட்டியில்
         முதலிடம். சிங்கப்பூரில் 2027ஆம் ஆண்டுக்கான மென்பொருள் பொறியியல் உள்ளகப் பயிற்சியைத்
         தேடுகிறேன்.
       </>

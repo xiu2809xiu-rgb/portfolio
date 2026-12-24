@@ -1,16 +1,31 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Environment, PerspectiveCamera } from '@react-three/drei';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import * as THREE from 'three';
 import { homeDict } from '@/i18n/dictionaries/home';
 import { useT } from '@/i18n/LocaleProvider';
+import { useStillness } from '@/lib/use-stillness';
 import { cn } from '@/lib/utils';
 import { AVATAR_CLIPS, DEFAULT_CLIP } from './avatarClips';
-import { AvatarModel } from './AvatarModel';
 import { AvatarParticleName } from './AvatarParticleName';
+import { SceneBoundary } from './SceneBoundary';
+
+/* three, React Three Fiber and the model's loaders: the heaviest script on the page. */
+const AvatarScene = dynamic(() => import('./AvatarScene').then((mod) => mod.AvatarScene), {
+  ssr: false,
+});
+
+/**
+ * The avatar as it first appears in its Idle clip, drawn by the scene itself
+ * with the same camera and lights. Shown wherever the 3D is not: to visitors
+ * who asked for reduced motion, and if WebGL or a 3D file fails.
+ */
+const STILL = '/img/avatar/idle.webp';
+
+/** How long the browser may stay busy before the 3D loads anyway. */
+const IDLE_TIMEOUT_MS = 2500;
 
 interface AvatarStageProps {
   className?: string;
@@ -18,70 +33,65 @@ interface AvatarStageProps {
   controls?: boolean;
 }
 
-/** Whether this browser can give a page WebGL at all; asked once a page load. */
-let webgl: boolean | undefined;
-
 /**
- * Cheap WebGL probe — cheaper than mounting a Canvas and catching its throw.
+ * The 3D avatar beside the headline, with its name and clip switcher.
  *
- * Asked once and remembered, and the context it makes is let go at once. It
- * used to be asked by every first render of the stage, and a visit to the home
- * page from another page renders the stage over and over while the page's
- * pieces arrive, each try thrown away: dozens of contexts in a second or two,
- * each kept until it was collected, and Chrome warning that it had too many
- * and was dropping the oldest, which could as well be one the page draws with.
- */
-function hasWebGL(): boolean {
-  if (webgl === undefined) {
-    try {
-      const canvas = document.createElement('canvas');
-      const context = (canvas.getContext('webgl2') ??
-        canvas.getContext('webgl') ??
-        canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
-      webgl = context !== null;
-      context?.getExtension('WEBGL_lose_context')?.loseContext();
-    } catch {
-      webgl = false;
-    }
-  }
-  return webgl;
-}
-
-/**
- * Canvas wrapper for the 3D avatar.
+ * Rendered on the server like the rest of the hero, at its final size: the
+ * card, the name and the chips are all in the first paint, so nothing moves
+ * when the 3D arrives. The scene itself (AvatarScene) is loaded on its own:
  *
- * Everything expensive is deferred: the canvas only mounts once it scrolls into
- * view (via IntersectionObserver) and the frameloop parks on `demand` whenever it
- * leaves, so an off-screen avatar costs nothing. WebGL failures and reduced-motion
- * both fall back to a still photograph rather than an empty box.
+ *   - after the page has painted and the browser is idle, so it does not
+ *     compete with the page's own script for the main thread;
+ *   - only while the stage is near the screen, and once loaded it stays,
+ *     drawing nothing while it is away;
+ *   - never for visitors who asked for reduced motion, who get the still
+ *     instead, as do visitors whose browser cannot draw it.
+ *
+ * Until the scene has compiled and drawn its first frame it stays invisible
+ * behind a spinner, then fades in.
  */
 export function AvatarStage({ className, controls = true }: AvatarStageProps) {
   const t = useT(homeDict).avatar;
+  const still = useStillness();
   const hostRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [near, setNear] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [ready, setReady] = useState(false);
+  /** `webgl`: this browser cannot draw it; `failed`: a file or the GPU let it down. */
+  const [broken, setBroken] = useState<false | 'webgl' | 'failed'>(false);
   const [clip, setClip] = useState(DEFAULT_CLIP.track);
-  const [failed, setFailed] = useState(false);
   /** Cycles through the clips until someone picks one by hand. */
   const [autoplay, setAutoplay] = useState(true);
-
-  /**
-   * In a lazy initialiser rather than an effect: the stage is imported with
-   * `ssr: false`, so `document` exists on the very first render and the answer
-   * never changes for the life of the page.
-   */
-  const [supported] = useState(hasWebGL);
 
   useEffect(() => {
     const node = hostRef.current;
     if (!node) return;
 
     const observer = new IntersectionObserver(
-      (entries) => setVisible(entries[0]?.isIntersecting ?? false),
+      (entries) => setNear(entries[0]?.isIntersecting ?? false),
       { rootMargin: '200px' },
     );
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  /*
+    The scene waits for the browser to be idle once the page is up. Its script
+    and the first look at the GPU used to land in the same second as the page's
+    own hydration, and a click then could wait half a second for an answer.
+  */
+  useEffect(() => {
+    if (typeof window.requestIdleCallback !== 'function') {
+      const timer = window.setTimeout(() => setIdle(true), 300);
+      return () => window.clearTimeout(timer);
+    }
+    const handle = window.requestIdleCallback(() => setIdle(true), { timeout: IDLE_TIMEOUT_MS });
+    return () => window.cancelIdleCallback(handle);
+  }, []);
+
+  /* Once loaded, the scene stays mounted and only stops drawing while away. */
+  if (near && idle && !still && !loaded) setLoaded(true);
 
   /**
    * Advance to the next clip when the current one has had time to play through.
@@ -92,7 +102,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
    * nobody is watching.
    */
   useEffect(() => {
-    if (!autoplay || !visible || failed) return;
+    if (!autoplay || !near || !ready || still) return;
 
     const current = AVATAR_CLIPS.find((item) => item.track === clip) ?? DEFAULT_CLIP;
     // A beat on top of the clip length so it lands before cutting away.
@@ -105,7 +115,7 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
     }, holdMs);
 
     return () => clearTimeout(timer);
-  }, [autoplay, visible, failed, clip]);
+  }, [autoplay, near, ready, still, clip]);
 
   /** A manual pick takes over — nobody wants the demo reel fighting their choice. */
   const selectClip = (track: string) => {
@@ -113,13 +123,39 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
     setClip(track);
   };
 
-  const usable = supported && !failed;
+  const onReady = useCallback(() => setReady(true), []);
+  const onUnsupported = useCallback(() => setBroken('webgl'), []);
+  const onError = useCallback(() => setBroken((value) => value || 'failed'), []);
+
+  const live = loaded && !still && !broken;
+  /*
+    A scene that goes away takes its first frame with it. Mounted again, when
+    reduced motion is switched off in an open page, it starts behind the
+    spinner until it has drawn, rather than as an empty card.
+  */
+  if (!live && ready) setReady(false);
 
   return (
-    <div className={cn('flex flex-col items-center gap-4', className)}>
+    <div
+      /*
+        The column sets its own width rather than taking it from its widest
+        child, which was the row of chips: with the chips hidden the card
+        shrank to the width of the name under it.
+
+        No wider than 46% of the screen's height, so on a short screen (a
+        laptop browser window, a phone held sideways) the card is not taller
+        than the screen it is on. Tall screens get the full 24rem.
+      */
+      className={cn(
+        'flex w-full max-w-[22rem] flex-col items-center gap-4 sm:max-w-[min(24rem,46svh)]',
+        className,
+      )}
+    >
       <div
         ref={hostRef}
-        className="relative aspect-[3/4] w-full max-w-[22rem] overflow-hidden rounded-3xl border border-hairline bg-gradient-to-b from-white/[0.04] to-transparent sm:max-w-sm"
+        // What the card shows, for screenshots and tests that wait for the model.
+        data-avatar={broken || still ? 'still' : ready ? 'ready' : 'loading'}
+        className="relative aspect-[3/4] w-full overflow-hidden rounded-3xl border border-hairline bg-gradient-to-b from-white/[0.04] to-transparent"
       >
         {/* Lime floor glow behind the model. */}
         <div
@@ -127,73 +163,43 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
           className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-[radial-gradient(ellipse_at_bottom,rgba(180,255,57,0.16),transparent_70%)]"
         />
 
-        {usable && visible ? (
-          <Canvas
-            /*
-              Full retina. The avatar is the centrepiece and sits in a ~350px
-              box, so the extra pixels cost little and are the difference between
-              crisp and soft on a high-DPI screen.
-            */
-            dpr={[1, 2]}
-            shadows="soft"
-            frameloop={visible ? 'always' : 'demand'}
-            gl={{
-              antialias: true,
-              alpha: true,
-              powerPreference: 'high-performance',
-              // ACES filmic keeps the lime rim light from clipping to white where
-              // it hits the shoulders, and holds detail in the dark trousers.
-              toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 1.15,
-            }}
-            onCreated={({ gl }) => gl.setClearAlpha(0)}
-            onError={() => setFailed(true)}
-            className="!absolute inset-0"
+        {/*
+          The still. Decided in CSS for reduced motion, so it is right in the
+          first paint; lazily loaded, so visitors who never see it never fetch
+          it. Decorative, like the canvas it stands in for: the name is below.
+        */}
+        <Image
+          src={STILL}
+          alt=""
+          aria-hidden
+          fill
+          sizes="(min-width: 640px) 24rem, 22rem"
+          className={cn('object-contain', broken ? 'block' : 'hidden motion-reduce:block')}
+        />
+
+        {live ? (
+          <div
+            data-avatar-scene
+            className={cn(
+              'absolute inset-0 transition-opacity duration-700 ease-out',
+              ready ? 'opacity-100' : 'opacity-0',
+            )}
           >
-            <PerspectiveCamera makeDefault position={[0, 0.15, 3.1]} fov={38} />
-
-            <ambientLight intensity={0.55} />
-            <directionalLight
-              position={[3, 4, 3]}
-              intensity={2.1}
-              castShadow
-              shadow-mapSize={[2048, 2048]}
-              shadow-bias={-0.0005}
-            />
-            {/* Rim lights, kept low and placed behind the shoulders rather than
-                above: aimed higher they wash the top of the hair green instead of
-                just catching the silhouette edge. */}
-            <directionalLight position={[-3, 0.4, -2.5]} intensity={0.75} color="#b4ff39" />
-            <directionalLight position={[2.5, 0.2, -3]} intensity={0.4} color="#39ffd8" />
-            {/* Soft fill under the chin so the face is not lost in shadow. */}
-            <directionalLight position={[0, -1.5, 2]} intensity={0.35} color="#ffffff" />
-
-            <Suspense fallback={null}>
-              <AvatarModel clip={clip} />
-              {/* `studio` has broader, softer sources than `city`, which reads
-                  better on skin than city's hard window reflections. */}
-              <Environment preset="studio" environmentIntensity={0.55} />
-              <ContactShadows
-                position={[0, -1.35, 0]}
-                opacity={0.5}
-                scale={7}
-                blur={2.4}
-                far={2}
-                resolution={1024}
-                color="#000000"
+            <SceneBoundary onError={onError}>
+              <AvatarScene
+                clip={clip}
+                active={near}
+                shown={ready}
+                onReady={onReady}
+                onUnsupported={onUnsupported}
+                onLost={onError}
               />
-            </Suspense>
-          </Canvas>
-        ) : null}
-
-        {!usable ? (
-          <div className="absolute inset-0 grid place-items-center px-6 text-center">
-            <p className="font-mono text-xs text-muted-foreground">{t.unavailable(<br />)}</p>
+            </SceneBoundary>
           </div>
         ) : null}
 
-        {usable && !visible ? (
-          <div className="absolute inset-0 grid place-items-center">
+        {!broken && !ready ? (
+          <div className="absolute inset-0 grid place-items-center motion-reduce:hidden">
             <div className="size-6 animate-spin rounded-full border-2 border-hairline border-t-lime" />
           </div>
         ) : null}
@@ -207,9 +213,16 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
       {/* Particle wordmark, sitting between the model and its clip switcher. */}
       <AvatarParticleName className="-mt-2" />
 
-      {controls && usable ? (
+      {broken === 'webgl' ? (
+        <p className="text-center font-mono text-xs text-muted-foreground">
+          {t.unavailable(<br />)}
+        </p>
+      ) : null}
+
+      {controls && !broken ? (
+        /* No animation to pick under reduced motion: hidden in CSS, so the first paint is already right. */
         <div
-          className="flex max-w-[22rem] flex-wrap items-center justify-center gap-1.5 sm:max-w-sm"
+          className="flex flex-wrap items-center justify-center gap-1.5 motion-reduce:hidden"
           role="group"
           aria-label={t.controlsLabel}
         >

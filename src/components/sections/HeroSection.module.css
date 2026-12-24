@@ -1,0 +1,113 @@
+/*
+  The hero's entrance, in CSS rather than from script.
+
+  It used to be motion's `initial` state, which the server writes into the HTML
+  as inline styles: opacity 0 on the eyebrow, every headline word, the intro and
+  the buttons, and a 10px blur on the words. None of it could be seen until the
+  page's script had loaded and hydrated, four to five seconds on a mid-range
+  phone, although the HTML had arrived in about one. These animations start
+  with the first paint instead, whatever the script is doing.
+
+  The intro and the buttons never start invisible. They rise into place from a
+  faint start, so the browser counts the intro, the largest text on a phone
+  screen, as painted at once.
+
+  Reduced motion gets the finished state at once. The site-wide rule only
+  shortens durations, and these start late on purpose.
+*/
+.eyebrow {
+  animation: hero-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+/*
+  The headline, a line at a time: up from below as it fades in.
+
+  Opacity and transform only, which the compositor runs by itself. The lines
+  used to come into focus from a 10px blur as well, and a blur can only be
+  animated on the main thread: while the page's script was running, the
+  headline held its first frame, invisible, though the intro under it went on.
+  With the main thread blocked for 3 s after the first paint, the headline was
+  in none of the frames drawn during the block; without the blur, in all of
+  them.
+*/
+.line {
+  animation: hero-line 0.8s linear both;
+}
+
+.line:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.line:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.copy {
+  animation: hero-settle 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+.actions {
+  animation: hero-settle 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+}
+
+.stage {
+  animation: hero-stage 1s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+}
+
+/* The aurora fades in when it mounts rather than appearing at full strength. */
+.aurora {
+  animation: hero-fade 1.4s ease-out both;
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes hero-line {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  50% {
+    opacity: 0.7;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-settle {
+  from {
+    opacity: 0.35;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes hero-stage {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eyebrow,
+  .line,
+  .copy,
+  .actions,
+  .stage,
+  .aurora {
+    animation: none;
+  }
+}

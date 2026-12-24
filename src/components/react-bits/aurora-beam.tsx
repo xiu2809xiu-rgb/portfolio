@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -68,7 +69,7 @@ export interface AuroraBeamProps {
   cursorInteraction?: boolean;
   /** How far the pointer sways the curtains, 0 to 1 */
   cursorSway?: number;
-  /** Freeze the animation */
+  /** Freeze the animation: the canvas then draws only when it has to, not every frame */
   paused?: boolean;
   /** Scale back resolution when the frame budget slips */
   adaptiveQuality?: boolean;
@@ -495,6 +496,31 @@ const BeamField = ({
   );
 };
 
+/*
+  Hands the beam's shader to the GPU driver and waits, without blocking, until
+  it is compiled; the canvas draws nothing until then. Drawn at once, the first
+  frame compiled it there and then and the page waited for the driver, a long
+  task in the middle of the page's own start-up.
+*/
+const CompileFirst = ({ onReady }: { onReady: () => void }) => {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+
+  useLayoutEffect(() => {
+    let live = true;
+    const done = () => {
+      if (live) onReady();
+    };
+    gl.compileAsync(scene, camera).then(done, done);
+    return () => {
+      live = false;
+    };
+  }, [gl, scene, camera, onReady]);
+
+  return null;
+};
+
 export const AuroraBeam = ({
   speed = 1,
   sheets = 5,
@@ -533,6 +559,8 @@ export const AuroraBeam = ({
   const shell = useRef<HTMLDivElement>(null);
   const pointer = useRef<PointerState>({ x: 0.5, y: 0.5 });
   const [awake, setAwake] = useState(true);
+  const [compiled, setCompiled] = useState(false);
+  const onCompiled = useCallback(() => setCompiled(true), []);
 
   const screenDpr = useSyncExternalStore(
     subscribeToScreen,
@@ -588,13 +616,18 @@ export const AuroraBeam = ({
         <Canvas
           orthographic
           dpr={ceiling}
-          frameloop={awake ? "always" : "demand"}
+          /*
+            Paused, it draws once and again only when the canvas changes size:
+            a still frame. The site pauses it for reduced motion.
+          */
+          frameloop={!compiled ? "never" : awake && !paused ? "always" : "demand"}
           gl={{
             antialias: false,
             alpha: true,
             powerPreference: "high-performance",
           }}
         >
+          <CompileFirst onReady={onCompiled} />
           <BeamField
             speed={speed}
             sheets={sheets}

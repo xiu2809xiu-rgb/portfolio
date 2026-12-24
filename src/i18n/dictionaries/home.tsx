@@ -25,10 +25,15 @@ const en = {
      * still end on the accent.
      */
     headline: ['Full-stack', 'developer,', 'UX designer.'],
-    /** `specialism` is the rotating word; `accent` sets the hackathon apart. */
-    intro: (specialism: ReactNode, accent: Wrap): ReactNode => (
+    /**
+     * `specialism` is the rotating phrase. It is handed the full stop that ends
+     * its sentence and sets it inside the phrase's own box, so the stop stays
+     * against whichever phrase is showing rather than where the longest one
+     * ends. `accent` sets the hackathon apart.
+     */
+    intro: (specialism: (stop: string) => ReactNode, accent: Wrap): ReactNode => (
       <>
-        Diploma in Information Technology at Nanyang Polytechnic, specialising in {specialism}.
+        Diploma in Information Technology at Nanyang Polytechnic, specialising in {specialism('.')}{' '}
         First place at the {accent('NYP × AWS Hackathon 2026')}. Seeking a 2027 software
         engineering internship in Singapore.
       </>
@@ -99,7 +104,7 @@ const zh: typeof en = {
     headline: ['全栈开发者，', '也做 UX 设计'],
     intro: (specialism, accent) => (
       <>
-        在南洋理工学院修读资讯科技专业文凭，专攻{specialism}。
+        在南洋理工学院修读资讯科技专业文凭，专攻{specialism('。')}
         {accent('2026 年 NYP × AWS 黑客松')}冠军。正在找 2027 年在新加坡的软件工程实习。
       </>
     ),

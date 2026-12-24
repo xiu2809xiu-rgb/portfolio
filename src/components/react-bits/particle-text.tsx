@@ -141,7 +141,13 @@ const ParticleText: React.FC<ParticleTextProps> = ({
       const offscreen = document.createElement("canvas");
       offscreen.width = canvas.width;
       offscreen.height = canvas.height;
-      const offCtx = offscreen.getContext("2d");
+      /*
+        Drawn once and read straight back, so kept in memory rather than on the
+        GPU. A GPU canvas makes getImageData wait for the GPU to finish all it
+        has been given, and on the home page that was the 3D scenes' shaders:
+        a second of frozen page while the word was laid out.
+      */
+      const offCtx = offscreen.getContext("2d", { willReadFrequently: true });
       if (!offCtx) return;
 
       offCtx.font = `${fontWeight} ${scaledFontSize}px ${fontFamily}`;
@@ -244,7 +250,15 @@ const ParticleText: React.FC<ParticleTextProps> = ({
 
     animate();
 
+    /*
+      The observer also reports the size it starts with, which initParticles
+      has just been built for; only a real change rebuilds the word.
+    */
+    let built = `${container.clientWidth}x${container.clientHeight}`;
     resizeObserverRef.current = new ResizeObserver(() => {
+      const size = `${container.clientWidth}x${container.clientHeight}`;
+      if (size === built) return;
+      built = size;
       initParticles();
     });
     resizeObserverRef.current.observe(container);
