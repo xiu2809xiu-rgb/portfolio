@@ -53,6 +53,9 @@ const SMALL_HIDDEN = '[@media(max-width:767px),(max-height:500px)]:hidden';
 /** The time slider's step: about seven minutes of the day, which the clock runs through in 1.2 s. */
 const SLIDER_STEP = 0.005;
 
+/** What gives way on a touch screen 340px tall or less: a small phone on its side, or a larger one at a large page zoom. */
+const SHORT_HIDDEN = '[@media(max-height:340px)]:hidden';
+
 /*
   On a small screen, and anywhere the pointer is a finger, the scrubber's line
   is drawn in the middle of a 44px box, so a thumb has something to hit; the
@@ -292,7 +295,13 @@ export function Hud({
         space left, so it sits exactly where it always has.
       */}
       <div className={NEXT_COLUMN}>
-        <div className={NEXT_PANEL}>
+        {/*
+          On a touch screen 340px tall or less, the chapter at a gate takes
+          this panel's place: one under the other, the two reached down over
+          the steering and the car. The next stop comes back as the car
+          leaves the gate.
+        */}
+        <div className={cn(NEXT_PANEL, touch && here && SHORT_HIDDEN)}>
           {next ? (
             <>
               {/*
@@ -465,6 +474,13 @@ export function Hud({
  * the kicker is set a little tighter instead, so that on the smallest phone
  * every one fits in two lines.
  *
+ * On the shortest screens, 340px tall or less, it takes the next stop's place
+ * at the top and keeps to the name and Open: the kicker goes, as the blurb
+ * already has. Under the next stop, it reached down over the steering and the
+ * car. Below 300px across, the blurb goes from a phone held upright too:
+ * there it reached over the round buttons and the car. What goes is on the
+ * chapter's own page.
+ *
  * Open answers a tap from a second finger too, with a thumb still on the
  * steering or a pedal: see useFingerTap. A long press keeps the link's own
  * menu, which the rest of the drive turns off, so a chapter can be opened in
@@ -483,10 +499,10 @@ function TouchChapter({ here }: { here: District }) {
       )}
     >
       <div className="min-w-0">
-        <p className="line-clamp-2 font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime [@media(max-height:500px)]:tracking-[0.15em]">
+        <p className={cn('line-clamp-2 font-mono text-[0.58rem] uppercase tracking-[0.25em] text-lime [@media(max-height:500px)]:tracking-[0.15em]', SHORT_HIDDEN)}>
           {here.kicker}
         </p>
-        <h2 className="mt-1 line-clamp-2 font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base">
+        <h2 className="mt-1 line-clamp-2 font-heading text-lg font-extrabold tracking-tight text-white [@media(max-height:500px)]:mt-0.5 [@media(max-height:500px)]:text-base [@media(max-height:340px)]:mt-0">
           {here.name}
         </h2>
       </div>
@@ -497,7 +513,7 @@ function TouchChapter({ here }: { here: District }) {
       >
         {t.hud.openTouch}
       </Link>
-      <p className="col-span-2 mt-2 text-[0.8rem] leading-snug text-white/70 [@media(max-height:500px)]:hidden">
+      <p className="col-span-2 mt-2 text-[0.8rem] leading-snug text-white/70 max-[300px]:hidden [@media(max-height:500px)]:hidden">
         {here.blurb}
       </p>
     </div>
