@@ -6,9 +6,8 @@ import BlurHighlight from '@/components/react-bits/blur-highlight';
 import { Reveal } from '@/components/common/Reveal';
 import { SectionHeading } from '@/components/common/SectionHeading';
 import { profileContent } from '@/content/localized/profile';
-import type { Locale } from '@/i18n/config';
 import { homeDict } from '@/i18n/dictionaries/home';
-import { useLocale, useT } from '@/i18n/LocaleProvider';
+import { useT } from '@/i18n/LocaleProvider';
 
 const PixelReveal = dynamic(() => import('@/components/react-bits/pixel-reveal'), {
   ssr: false,
@@ -18,14 +17,15 @@ const PixelReveal = dynamic(() => import('@/components/react-bits/pixel-reveal')
 });
 
 /*
-  BlurHighlight flattens whatever it is given into one run of text, so the bio
-  is handed over already joined — with a space after an English full stop, and
-  with nothing after a Chinese one, which carries its own space.
+  The bio sharpens once and then stays sharp. BlurHighlight's own default
+  re-blurs its text whenever less than half of it sits inside the middle 60% of
+  the screen, which is most of the time a paragraph spends being read, and on a
+  phone all of it: the whole Tamil bio is taller than that band, so it could
+  never count as being in view.
 */
-const SENTENCE_GAP: Record<Locale, string> = { en: ' ', zh: '', ms: ' ', ta: ' ' };
+const BIO_REVEAL = { once: true, amount: 0.3 };
 
 export function AboutSection() {
-  const locale = useLocale();
   const t = useT(homeDict).about;
   const { profile } = useT(profileContent);
 
@@ -70,15 +70,28 @@ export function AboutSection() {
 
           <div>
             <Reveal delay={0.1}>
-              <BlurHighlight
-                highlightedBits={t.highlights}
-                highlightColor="rgba(180,255,57,0.22)"
-                blurAmount={3}
-                inactiveOpacity={0.45}
-                className="space-y-5 text-base leading-relaxed text-muted-foreground sm:text-lg"
-              >
-                {profile.bio.join(SENTENCE_GAP[locale])}
-              </BlurHighlight>
+              {/*
+                One BlurHighlight per paragraph. It flattens whatever it is given
+                into a single run of text, so the bio handed over whole read as
+                one block of nine lines. Each highlight phrase sits inside one
+                paragraph in every language, so every paragraph is given the
+                whole list and finds its own.
+              */}
+              <div className="space-y-5 text-base leading-relaxed text-muted-foreground sm:text-lg">
+                {profile.bio.map((paragraph) => (
+                  <p key={paragraph}>
+                    <BlurHighlight
+                      highlightedBits={t.highlights}
+                      highlightColor="rgba(180,255,57,0.22)"
+                      blurAmount={3}
+                      inactiveOpacity={0.45}
+                      viewportOptions={BIO_REVEAL}
+                    >
+                      {paragraph}
+                    </BlurHighlight>
+                  </p>
+                ))}
+              </div>
             </Reveal>
 
             <Reveal delay={0.25}>
