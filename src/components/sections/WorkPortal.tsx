@@ -267,7 +267,13 @@ export function WorkPortal() {
           <ul className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((project, index) => (
               <li key={project.slug}>
-                <ProjectCard project={project} index={index} load={load} playing={false} />
+                <ProjectCard
+                  project={project}
+                  index={index}
+                  load={load}
+                  playing={false}
+                  animated={false}
+                />
               </li>
             ))}
           </ul>
@@ -375,6 +381,7 @@ export function WorkPortal() {
                   index={index}
                   load={load}
                   playing={inView}
+                  animated
                   onFocus={revealCard}
                 />
               </li>
@@ -490,9 +497,14 @@ function Copy({
  * the file loads and the fallback is a real frame rather than a grey box.
  *
  * The screenshots are wider than the card, and each has its product's name at
- * the top left, so that is the corner the crop keeps: a centred crop cut the
- * Singink logo to "nk". The reel's own frames are cut to the card's shape when
- * the reel is built, so here the anchor places the poster and the fallback.
+ * the top left. Where the poster is the card's only picture, with reduced
+ * motion or when the reel fails, the crop keeps that corner: a centred crop
+ * cut the Singink logo to "nk". Where the reel runs, the poster is cut the way
+ * the reel is. scripts/build-previews.mjs cuts each reel's frames to the
+ * card's shape from the middle of its screenshots, so a poster kept at the
+ * left shifted sideways, 70px on a desktop card, the moment its reel took
+ * over. The two have to agree: if the reels are ever cut from the left, the
+ * poster goes with them.
  */
 function ProjectPreview({
   src,
@@ -500,6 +512,7 @@ function ProjectPreview({
   alt,
   load,
   playing,
+  animated,
 }: {
   src: string;
   poster?: string;
@@ -507,6 +520,8 @@ function ProjectPreview({
   /** Whether the section is near enough for the reel and its poster to load. */
   load: boolean;
   playing: boolean;
+  /** Whether the reel runs here at all; with reduced motion it never does. */
+  animated: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
@@ -564,7 +579,10 @@ function ProjectPreview({
       preload="none"
       aria-label={alt}
       onError={() => setFailed(true)}
-      className="absolute inset-0 size-full object-cover object-top-left"
+      className={cn(
+        'absolute inset-0 size-full object-cover',
+        animated ? 'object-top' : 'object-top-left',
+      )}
     />
   );
 }
@@ -574,12 +592,14 @@ function ProjectCard({
   index,
   load,
   playing,
+  animated,
   onFocus,
 }: {
   project: Project;
   index: number;
   load: boolean;
   playing: boolean;
+  animated: boolean;
   onFocus?: (event: FocusEvent<HTMLAnchorElement>) => void;
 }) {
   const t = useT(sectionsDict).work;
@@ -607,6 +627,7 @@ function ProjectCard({
             alt={t.previewAlt(projectName(project))}
             load={load}
             playing={playing}
+            animated={animated}
           />
         ) : shot ? (
           <Image
