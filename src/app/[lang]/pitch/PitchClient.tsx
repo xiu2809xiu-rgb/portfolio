@@ -85,6 +85,12 @@ export function PitchClient() {
         shown.overheat && 'animate-[pitch-overheat_1100ms_ease-in-out_infinite]',
       )}
     >
+      {/*
+        The page's name, for anyone navigating by headings. The line in the
+        middle changes with the dial, so it cannot be the heading itself.
+      */}
+      <h1 className="sr-only">{t.meta.title}</h1>
+
       {/* Everything except the dial tips over near the end. */}
       <div
         className="absolute inset-0 transition-transform duration-700"
