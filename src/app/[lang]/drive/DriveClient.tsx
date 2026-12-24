@@ -242,6 +242,16 @@ export function DriveClient() {
   const hostRef = useRef<HTMLDivElement>(null);
   const handle = useRef<CarHandle>(makeCarHandle());
   /*
+    The handle the scene on screen was built with, in a ref of its own; the
+    one above follows the newest car, for the HUD, the sound and what is
+    kept. A scene being replaced runs on until React takes it down: after a
+    context lost out of sight, for a frame or more once the new handle is
+    made. While both scenes read the one ref, the old car took the place
+    the new car was to be built at for its own, and the new car began back
+    at the start. Null until the first Start.
+  */
+  const [sceneHandle, setSceneHandle] = useState<React.RefObject<CarHandle> | null>(null);
+  /*
     The clock and the current district live in refs shared with the scene. They
     change continuously, and putting either in React state would re-render this
     tree — and with it the canvas — many times a second.
@@ -254,12 +264,14 @@ export function DriveClient() {
 
   const rebuild = useCallback((tier: QualityId) => {
     /*
-      Clear the shared handle before the new scene mounts. It outlives the
-      rebuild, so it would otherwise still point at a rigid body Rapier has
-      already freed — and the first reader to touch it traps in wasm. The new
-      car is built where the old one stood, or where it was going to be.
+      A new handle for the new scene, before it mounts, in the page's ref
+      and in one of the scene's own. The page's ref outlives the rebuild;
+      left as it was, it would still point at a rigid body Rapier has
+      already freed — and the first reader to touch it traps in wasm. The
+      new car is built where the old one stood, or where it was going to be.
     */
     handle.current = makeCarHandle(whereLeft(handle.current));
+    setSceneHandle({ current: handle.current });
     if (zoneRef.current) zoneRef.current.active = null;
     setSceneQuality(tier);
     setLost(false);
@@ -400,6 +412,7 @@ export function DriveClient() {
     engine.setMuted(!soundOn);
     audioRef.current = engine;
     setAudio(engine);
+    setSceneHandle({ current: handle.current });
     setSceneQuality(qualityId);
     /* A key of its own for each drive's scene, so it starts unshown. A drive
        ended by Reduce Motion kept the key it had, already marked shown, and
@@ -602,17 +615,19 @@ export function DriveClient() {
               )
             }
           >
-            <DriveScene
-              handle={handle}
-              clockRef={clockRef}
-              zoneRef={zoneRef}
-              vehicleId={vehicleId}
-              audio={audio}
-              qualityId={sceneQuality}
-              onContextLost={handleContextLost}
-              onTierUnsupported={handleTierUnsupported}
-              onShown={handleShown}
-            />
+            {sceneHandle ? (
+              <DriveScene
+                handle={sceneHandle}
+                clockRef={clockRef}
+                zoneRef={zoneRef}
+                vehicleId={vehicleId}
+                audio={audio}
+                qualityId={sceneQuality}
+                onContextLost={handleContextLost}
+                onTierUnsupported={handleTierUnsupported}
+                onShown={handleShown}
+              />
+            ) : null}
             {/* Over the canvas while the world's shaders compile: the same
                 loading state as while the scene downloads, so it reads as
                 one wait. The way back and the mute button stay above it. */}
