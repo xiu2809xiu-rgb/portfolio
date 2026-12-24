@@ -180,6 +180,10 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
     <html
       lang={htmlLang[locale]}
       className={`dark ${outfit.variable} ${spaceMono.variable} ${crimson.variable}`}
+      // globals.css scrolls smoothly for in-page jumps; this asks Next to switch
+      // that off while it changes page, so a new page starts at its top at once
+      // and a jump to a section on another page is not aimed before it arrives.
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <head>
