@@ -152,7 +152,8 @@ unavailable.
 
 ## Editing content
 
-Nothing user-facing is hard-coded in a component.
+Nothing user-facing is hard-coded in a component. The files below are the English; each
+has its translations alongside (see [Languages](#languages)).
 
 | What | Where |
 | --- | --- |
@@ -176,6 +177,33 @@ draft: false
 ```
 
 Drafts render in development and are hidden in production.
+
+---
+
+## Languages
+
+The site is written in four of Singapore's languages: English at the unprefixed URLs
+(`/work`), Chinese under `/zh`, Malay under `/ms` and Tamil under `/ta`. Every page exists
+in all four, and a change to anything a reader sees lands in all four in the same commit.
+
+| What | English | Translations |
+| --- | --- | --- |
+| Interface strings | `src/i18n/dictionaries/<area>.ts(x)` | Chinese beside the English in the same file; `ms/` and `ta/` subfolders |
+| Content | `src/content/<module>.ts` | `src/content/zh/`, `ms/`, `ta/` |
+| Blog posts | `src/content/blog/<slug>.mdx` | `src/content/blog/zh/`, `ms/`, `ta/` |
+
+A key added in English and missing in another language fails the type check. The rest is
+checked by scripts:
+
+```bash
+node scripts/_i18n-lint.mjs                        # typography in Chinese, Malay and Tamil
+npx tsx scripts/_i18n-parity.mts --strict          # matching structure; no English left in ms/ta
+node scripts/_i18n-leaks.mjs <url> <out> ms        # English left on rendered pages (zh, ms or ta)
+```
+
+English on purpose, in every language: booking emails and calendar files, share images,
+the résumé PDF, the owner-only booking approval page and the lettering on the lanyard
+badge.
 
 ---
 
