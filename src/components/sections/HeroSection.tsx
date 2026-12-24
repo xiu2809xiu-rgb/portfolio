@@ -70,10 +70,17 @@ const SETTING: Record<Locale, HeroSetting> = {
   },
 };
 
+/*
+  The outlined line: no fill, the stroke carries it. At 1px and 35% white the
+  stroke came to 2.8:1 against the page, less over the aurora; at 1.5px and 65%
+  it is about 7:1 and still reads as an outline beside the solid line above.
+*/
+const OUTLINED = 'text-transparent [-webkit-text-stroke:1.5px_rgb(233_236_239/0.65)]';
+
 /** The treatment `homeDict.hero.headline` describes: plain, outlined, then the gradient. */
 function lineTone(index: number, count: number): string {
   if (index === count - 1) return 'text-gradient-lime';
-  return index === 0 ? '' : 'text-stroke';
+  return index === 0 ? '' : OUTLINED;
 }
 
 export function HeroSection() {
