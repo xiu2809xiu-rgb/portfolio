@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent } from 'react';
 import Image from 'next/image';
 import { Link } from '@/i18n/Link';
 import { ArrowUpRight } from 'lucide-react';
@@ -51,6 +51,7 @@ export function WorkPortal() {
   const reduced = useStillness();
   const hostRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLUListElement>(null);
+  const headingId = useId();
 
   /*
     Every reel runs at once, which is the point of the section — but only while
@@ -95,6 +96,8 @@ export function WorkPortal() {
   const letterScale = useTransform(scrollYProgress, [0, 0.22, 0.55, 1], [0.42, 0.58, 1.18, 1.18]);
   const lettersX = useTransform(scrollYProgress, [0, 0.52, 1], ['0%', '0%', '-22%']);
   const lettersFade = useTransform(scrollYProgress, [0, 0.52, 0.66, 1], [1, 1, 0.08, 0.08]);
+  // The section's number arrives as the letters give way to the track.
+  const labelOpacity = useTransform(scrollYProgress, [0, 0.48, 0.56, 1], [0, 0, 1, 1]);
 
   // ── Phase C: the track ───────────────────────────────────────────────────
   /*
@@ -204,8 +207,18 @@ export function WorkPortal() {
       className="relative scroll-mt-24"
       // Four screens of scroll: roughly one per phase, plus one for the track.
       style={{ height: '420vh' }}
-      aria-label={t.title}
+      aria-labelledby={headingId}
     >
+      {/*
+        The giant letters are the section's title to the eye, but they are
+        decoration to everything else. Without a real heading the projects were
+        missing from the page's outline, and heading navigation went straight
+        from Skills to the next section.
+      */}
+      <h2 id={headingId} className="sr-only">
+        {t.title}
+      </h2>
+
       {/*
         Clipped rather than hidden. An `overflow: hidden` box is still a scroll
         container, so focusing a card off to the side made the browser scroll
@@ -287,6 +300,20 @@ export function WorkPortal() {
             ))}
           </motion.ul>
         </motion.div>
+
+        {/*
+          The number every other section prints above its title, so the page
+          counts 01, 02, 03, 04 rather than skipping one. Set under the header,
+          on the content column's edge, and only once the panel has gone dark:
+          over the lime field it would be grey on green.
+        */}
+        <motion.p
+          aria-hidden
+          style={{ opacity: labelOpacity }}
+          className="pointer-events-none absolute inset-x-0 top-20 md:top-24"
+        >
+          <span className="wrap eyebrow block">{t.eyebrow('03')}</span>
+        </motion.p>
 
         {/* Progress rail, so the pinned section reads as finite */}
         <motion.div
