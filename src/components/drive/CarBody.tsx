@@ -11,7 +11,7 @@ import { WHEEL } from './car-dimensions';
 import { BONNET_REACH } from './Cockpit';
 import { COCKPIT_VIEW, VIEWS } from './views';
 import { asShown, compileNow, meshesUnder, whenReady, type Compiling } from './compile-ahead';
-import { canPrefilter, useSkyReflection } from './sky-reflection';
+import { reflectionOf, useSkyReflection } from './sky-reflection';
 import type { DayNight } from './useDayNight';
 import type { DriveInputRef } from './useDriveControls';
 
@@ -1065,9 +1065,9 @@ function usePrecompiled(
     const since = gl.info.render.frame;
     const compile = () => {
       if (!live || shown) return;
-      /* After a frame: see above. A GPU that cannot draw the reflection is
-         never given one to wait for. */
-      if (gl.info.render.frame === since || (!reflecting.envMap && canPrefilter(gl))) {
+      /* After a frame: see above. The reflection is bound in the first, before
+         anything is painted into it, except where it is unavailable. */
+      if (gl.info.render.frame === since || (!reflecting.envMap && reflectionOf(gl) !== 'unavailable')) {
         frame = requestAnimationFrame(compile);
         return;
       }
