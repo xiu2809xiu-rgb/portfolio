@@ -24,7 +24,10 @@ export interface ParallaxPillItem {
    */
   x: number;
   y: number;
-  /** Pill width as a percentage of the container width (1–100) */
+  /**
+   * Least pill width, as a percentage of the container width (1–100). A label
+   * that needs more room widens its pill rather than being cut.
+   */
   width: number;
   /** Resting rotation in degrees */
   rotate?: number;
@@ -272,7 +275,15 @@ const Pill: React.FC<PillProps> = ({
         position: "absolute",
         left: `${pill.x}%`,
         top: `${pill.y}%`,
-        width: `${pill.width}%`,
+        /*
+          The width is a share of the container, but the padding and the label
+          are fixed sizes, so on a phone the share left no room for the label at
+          all ("T…", or nothing). The share is now the least a pill is given,
+          and the label always gets the room it needs. The pill is centred on
+          its point, so a wider one grows evenly both ways.
+        */
+        width: "max-content",
+        minWidth: `${pill.width}%`,
         height: pillHeight,
         x: tx,
         y: ty,

@@ -20,7 +20,9 @@ const TEXT = '#e9ecef';
  *
  * Widths are hand-fitted to each label: the component left-aligns text inside
  * the pill, so an over-wide pill leaves an obvious empty tail. Roughly
- * `chars × 0.9% + 4%` at the 15px label size.
+ * `chars × 0.9% + 4%` at the 15px label size. They are fitted to the desktop
+ * width; on a narrower screen the label is wider than its share, and the pill
+ * grows to hold it.
  */
 const PILLS: ParallaxPillItem[] = [
   { label: 'Python', background: LIME, color: INK, x: 24, y: 16, width: 10, rotate: -4, parallax: 1.2 },
