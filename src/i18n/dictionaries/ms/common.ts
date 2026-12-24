@@ -50,6 +50,8 @@ export const ms: CommonStrings = {
 
   header: {
     homeAria: (fullName) => `${fullName} — laman utama`,
+    /* Beside the footer's "Navigasi pengaki". */
+    navAria: 'Navigasi utama',
     rebuild: 'Bina semula laman ini',
     openMenu: 'Buka menu',
     closeMenu: 'Tutup menu',

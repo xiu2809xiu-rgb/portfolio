@@ -54,6 +54,8 @@ export const ta: CommonStrings = {
 
   header: {
     homeAria: (fullName: string) => `${fullName} — முகப்புப் பக்கம்`,
+    /* வழிசெலுத்தல், the word Tamil interfaces use for navigation; முதன்மை, "main". */
+    navAria: 'முதன்மை வழிசெலுத்தல்',
     rebuild: 'தளத்தை மீண்டும் உருவாக்குங்கள்',
     openMenu: 'பட்டியைத் திறங்கள்',
     closeMenu: 'பட்டியை மூடுங்கள்',

@@ -58,6 +58,8 @@ const en = {
 
   header: {
     homeAria: (fullName: string) => `${fullName} — home`,
+    /** Screen-reader name of the header's navigation, told apart from the footer's. */
+    navAria: 'Main',
     rebuild: 'Rebuild the site',
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
@@ -137,6 +139,7 @@ const zh: typeof en = {
 
   header: {
     homeAria: (fullName) => `${fullName}，回到首页`,
+    navAria: '主导航',
     rebuild: '重启本站',
     openMenu: '打开菜单',
     closeMenu: '关闭菜单',

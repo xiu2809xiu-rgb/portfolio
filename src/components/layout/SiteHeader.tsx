@@ -170,7 +170,8 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
 
   const isActive = (href: string) => {
     if (href.startsWith('/#')) return currentSection === href.slice(1);
-    if (href === '/') return pathname === '/' && !currentSection;
+    // The hero is the top of the home page, which is what Home points at.
+    if (href === '/') return pathname === '/' && (!currentSection || currentSection === '#hero');
     return pathname.startsWith(href);
   };
 
@@ -195,7 +196,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
               : 'border-b border-transparent',
         )}
       >
-        <nav className="wrap flex h-16 items-center justify-between gap-4 md:h-20">
+        <nav aria-label={t.navAria} className="wrap flex h-16 items-center justify-between gap-4 md:h-20">
           {/*
             On the home page the wordmark has nowhere to navigate, so it runs the
             reboot sequence instead of being a link to the page you are on.
@@ -225,21 +226,23 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
           )}
 
           <ul className="hidden items-center gap-7 lg:flex">
-            {primaryNav.map((item) => (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className={cn(
-                    'link-underline font-mono text-xs uppercase tracking-widest transition-colors',
-                    isActive(item.href)
-                      ? 'text-lime'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            ))}
+            {primaryNav.map((item) => {
+              const active = isActive(item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? (item.href.startsWith('/#') ? 'location' : 'page') : undefined}
+                    className={cn(
+                      'link-underline font-mono text-xs uppercase tracking-widest transition-colors',
+                      active ? 'text-lime' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="flex items-center gap-2">
