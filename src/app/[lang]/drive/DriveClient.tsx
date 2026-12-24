@@ -190,6 +190,15 @@ function useZoomedIn(): boolean {
   return useSyncExternalStore(subscribeToZoom, zoomedIn, () => false);
 }
 
+/*
+  What the page speaks from, left out when everything behind the drive is
+  made inert: Next's announcer, which names the page just arrived at a moment
+  after the drive has made the rest inert, and the toasts. They take no
+  focus, and a screen reader hears nothing from an inert one: arriving at the
+  drive went unannounced.
+*/
+const LIVE_REGIONS = 'next-route-announcer, [aria-live]';
+
 /* ── The drive kept for the tab ──────────────────────────────────────────── */
 
 /*
@@ -371,13 +380,14 @@ export function DriveClient() {
     went to links under it, and once driving, Tab went on from the time slider
     to the footer's, with the focus nowhere to be seen. Everything in the body
     but the drive is made inert while it is here, and given back as it goes.
-    What was inert already is left as it was.
+    What was inert already is left as it was, and so are the live regions
+    (see LIVE_REGIONS).
   */
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const behind = Array.from(document.body.children).filter(
-      (child) => !child.contains(host) && !child.hasAttribute('inert'),
+      (child) => !child.contains(host) && !child.hasAttribute('inert') && !child.matches(LIVE_REGIONS),
     );
     for (const element of behind) element.setAttribute('inert', '');
     return () => {
