@@ -23,7 +23,10 @@ interface RotatingWordProps {
  * Rendered inline inside a sentence, as an inline grid with every phrase in its
  * one cell (RotatingWord.module.css): the box is always as wide as the widest
  * phrase, so the sentence around it never re-wraps as the phrase changes. Only
- * the current phrase is exposed to assistive technology.
+ * the current phrase is text, and only it is exposed to assistive technology;
+ * the others are drawn from CSS. With all of them as text, the markup read
+ * "Full-Stack Development.Digital UX Design." to anything that ignores the
+ * stylesheet, and a copied sentence carried both.
  *
  * For reduced-motion visitors it shows the first phrase and stops.
  */
@@ -43,19 +46,29 @@ export function RotatingWord({ words, after, intervalMs = 2600, className }: Rot
 
   return (
     <span className="relative inline-grid max-w-full overflow-hidden align-bottom">
-      {words.map((word, index) => (
-        <span
-          key={word}
-          aria-hidden={index !== current}
-          data-state={
-            index === current ? (turn === 0 ? 'shown' : 'in') : index === previous ? 'out' : 'waiting'
-          }
-          className={styles.word}
-        >
-          <span className={className}>{word}</span>
-          {after}
-        </span>
-      ))}
+      {words.map((word, index) => {
+        const shown = index === current;
+        return (
+          <span
+            key={word}
+            aria-hidden={!shown}
+            data-state={shown ? (turn === 0 ? 'shown' : 'in') : index === previous ? 'out' : 'waiting'}
+            className={styles.word}
+          >
+            {shown ? (
+              <>
+                <span className={className}>{word}</span>
+                {after}
+              </>
+            ) : (
+              <>
+                <span className={className} data-text={word} />
+                {after ? <span data-text={after} /> : null}
+              </>
+            )}
+          </span>
+        );
+      })}
     </span>
   );
 }

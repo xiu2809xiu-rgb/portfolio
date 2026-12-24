@@ -13,11 +13,20 @@
   tall as the phrase that needs two lines, whichever phrase is showing, so the
   shorter one leaves a line free under it rather than moving the text.
 
+  Only the current phrase is text. The others are drawn from their `data-text`
+  (RotatingWord.tsx): they size the cell and play their exit like the real
+  thing, but a reader view, a copied selection or a search of the page meets
+  one phrase, as the sentence has it.
+
   Only the current phrase and the one leaving are painted. A phrase enters from
   below and leaves upwards; the cell clips both (`overflow-hidden` on it).
 */
 .word {
   grid-area: 1 / 1;
+}
+
+.word [data-text]::before {
+  content: attr(data-text);
 }
 
 .word[data-state='waiting'] {
