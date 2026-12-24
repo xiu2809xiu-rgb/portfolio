@@ -20,6 +20,12 @@ interface SectionHeadingProps {
  * one-word "Achievements" ran out to 485px, and a heading that cannot wrap
  * widens the whole page, so the browser zooms out and undoes the larger text
  * the reader asked for.
+ *
+ * The space before the hairline is drawn as the start of the hairline, not
+ * left as a gap, so a long title can use it once the hairline has shrunk to
+ * nothing. As a gap it kept 1rem empty beside the title even then, and on a
+ * 320px phone the Tamil Process heading's பணியாற்றும், 241px wide, was split
+ * across two lines to fit the 234px left.
  */
 export function SectionHeading({
   index,
@@ -30,12 +36,12 @@ export function SectionHeading({
 }: SectionHeadingProps) {
   return (
     <div className={cn('mb-10 md:mb-14', className)}>
-      <div className="flex items-center gap-4">
-        {index ? <span className="eyebrow shrink-0">{index}</span> : null}
+      <div className="flex items-center">
+        {index ? <span className="eyebrow mr-4 shrink-0">{index}</span> : null}
         <Tag className="min-w-0 font-heading text-3xl font-extrabold tracking-tight [overflow-wrap:anywhere] sm:text-4xl md:text-5xl">
           {title}
         </Tag>
-        <div className="h-px flex-1 bg-gradient-to-r from-hairline to-transparent" />
+        <div className="h-px flex-1 bg-[linear-gradient(to_right,transparent_1rem,var(--color-hairline)_1rem,transparent)]" />
       </div>
       {description ? (
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground">
