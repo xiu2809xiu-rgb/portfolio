@@ -78,13 +78,23 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     [sfxEnabled],
   );
 
-  /** Global click sounds, by delegation. */
+  /**
+   * Global click sounds, by delegation.
+   *
+   * A mouse press sounds the moment the button goes down. A finger or a pen
+   * waits for the click: on a touch screen every scroll begins with a press,
+   * and a page of cards is mostly links, so sounding on the press played a
+   * click at the start of nearly every swipe. The browser only fires the click
+   * for a real tap, never for a press that turned into a scroll.
+   *
+   * Keyboard activation stays silent, as it always was: it fires a click with
+   * no press before it, and `detail` 0.
+   */
   useEffect(() => {
     if (!sfxEnabled) return;
 
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      const interactive = target?.closest?.(
+    const playFor = (target: EventTarget | null) => {
+      const interactive = (target as Element | null)?.closest?.(
         'a, button, [role="button"], [role="option"], [role="tab"], summary',
       );
       if (!interactive) return;
@@ -93,9 +103,32 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       soundEngine.play('click');
     };
 
+    // When the last touch or pen press began, so its click can be recognised.
+    let pressedAt = 0;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') {
+        pressedAt = 0;
+        playFor(event.target);
+        return;
+      }
+      pressedAt = event.timeStamp;
+    };
+
+    const onClick = (event: MouseEvent) => {
+      if (!pressedAt || event.detail === 0) return;
+      // A tap's click follows its press within a few hundred milliseconds.
+      const recent = event.timeStamp - pressedAt < 1500;
+      pressedAt = 0;
+      if (recent) playFor(event.target);
+    };
+
     document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
-    return () =>
+    document.addEventListener('click', onClick, { capture: true, passive: true });
+    return () => {
       document.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      document.removeEventListener('click', onClick, { capture: true });
+    };
   }, [sfxEnabled]);
 
   const toggleSfx = useCallback(() => {
