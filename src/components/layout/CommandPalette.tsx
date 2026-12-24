@@ -108,7 +108,7 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
         onFocus={warmUp}
         aria-label={t.open}
         aria-keyshortcuts={apple ? 'Meta+K' : 'Control+K'}
-        className="hidden items-center gap-2 rounded-full border border-hairline px-3 py-2 font-mono text-[0.65rem] uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground md:inline-flex"
+        className="hidden h-[2.125rem] items-center gap-2 rounded-full border border-hairline px-3 font-mono text-[0.65rem] uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground md:inline-flex"
       >
         <Terminal className="size-3.5" />
         <kbd className="rounded border border-hairline px-1.5 py-0.5 font-mono text-[0.6rem] tracking-normal">
