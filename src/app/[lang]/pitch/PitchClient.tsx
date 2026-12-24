@@ -74,7 +74,7 @@ export function PitchClient() {
     <div
       className={cn(
         'fixed inset-0 z-[60] overflow-hidden transition-colors duration-500',
-        light ? 'bg-white text-black' : 'bg-[#05070a] text-white',
+        light ? 'bg-white text-black [&_:focus-visible]:outline-black' : 'bg-[#05070a] text-white',
         shown.overheat && 'animate-[pitch-overheat_1100ms_ease-in-out_infinite]',
       )}
     >

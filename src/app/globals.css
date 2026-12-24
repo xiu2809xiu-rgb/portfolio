@@ -133,7 +133,12 @@
 
   --border: var(--brand-hairline);
   --input: rgb(255 255 255 / 0.1);
-  --ring: rgb(180 255 57 / 0.5);
+  /*
+    Opaque. The primitives draw their focus rings at half of this
+    (`ring-ring/50`), and with the token itself at half strength the ring came
+    out a quarter-strength lime, about 2:1 against the page.
+  */
+  --ring: var(--brand-lime);
 
   --chart-1: var(--brand-lime);
   --chart-2: var(--brand-aqua);
@@ -165,6 +170,19 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+
+  /*
+    One keyboard focus ring for the whole site: solid lime, two pixels, set off
+    from the element so it reads against a lime button as well as the dark page
+    (16:1 on ink). Left to the browser, focus was Chrome's thin auto ring in a
+    quarter-strength lime, about 2:1, and easy to lose entirely. Components
+    that draw their own ring (`outline-none` with a `ring-*` utility) override
+    this from the utilities layer.
+  */
+  :focus-visible {
+    outline: 2px solid var(--brand-lime);
+    outline-offset: 2px;
   }
 
   html {
@@ -445,6 +463,11 @@
   .pitch-range:focus-visible {
     outline: 2px solid var(--brand-lime);
     outline-offset: 6px;
+  }
+
+  /* Lime on the white infomercial stage is close to invisible. */
+  .pitch-range.pitch-range-light:focus-visible {
+    outline-color: #000000;
   }
 
   /* ── Toasts ───────────────────────────────────────────────────────────────
