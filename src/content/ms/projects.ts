@@ -95,14 +95,14 @@ export const projects: readonly Project[] = [
     summary:
       'Mengubah slaid kuliah, PDF dan dokumen Word menjadi rumusan berstruktur dan kuiz ulang kaji, dengan setiap kenyataan merujuk tepat kepada slaid asalnya.',
     features: [
-      '📎 Menerima slaid, PDF & DOCX',
-      '🔗 Rujukan hingga ke peringkat slaid',
-      '🧪 Kuiz ulang kaji yang dijana',
-      '🧭 Panduan 3D saluran pemprosesan',
-      '🐍 IDE Python dalam pelayar',
-      '⏲️ Tamat masa sesi apabila tiada aktiviti',
-      '📄 25 komponen halaman',
-      '🚫 Menggugurkan kenyataan yang tidak dapat dijejak',
+      'Menerima slaid, PDF & DOCX',
+      'Rujukan hingga ke peringkat slaid',
+      'Kuiz ulang kaji yang dijana',
+      'Panduan 3D saluran pemprosesan',
+      'IDE Python dalam pelayar',
+      'Tamat masa sesi apabila tiada aktiviti',
+      '25 komponen halaman',
+      'Menggugurkan kenyataan yang tidak dapat dijejak',
     ],
     screenshots: overlay(smartrecap.screenshots, [
       { title: 'Halaman utama' },
@@ -182,15 +182,15 @@ export const projects: readonly Project[] = [
     summary:
       'Sistem daftar masuk acara yang dibina untuk klien industri supaya terus berfungsi apabila rangkaian di tempat acara gagal — daftar masuk melalui NFC, QR dan pengecaman wajah pada peranti, berserta kiraan kehadiran masa nyata dan peta tempat acara.',
     features: [
-      '📶 Reka bentuk mengutamakan luar talian',
-      '💳 Kad NFC PVC bertimbul',
-      '🔳 QR sebagai sandaran',
-      '🙂 Daftar masuk melalui pengecaman wajah pada peranti',
-      '📊 Kiraan kehadiran masa nyata',
-      '🔀 Togol enjin tempatan / awan',
-      '🗺️ Peta tempat acara',
-      '🎫 Setem acara',
-      '🧪 Kajian kebolehgunaan dengan 9 peserta',
+      'Reka bentuk mengutamakan luar talian',
+      'Kad NFC PVC bertimbul',
+      'QR sebagai sandaran',
+      'Daftar masuk melalui pengecaman wajah pada peranti',
+      'Kiraan kehadiran masa nyata',
+      'Togol enjin tempatan / awan',
+      'Peta tempat acara',
+      'Setem acara',
+      'Kajian kebolehgunaan dengan 9 peserta',
     ],
     caseStudy: overlay(certain.caseStudy, [
       {
@@ -228,14 +228,14 @@ export const projects: readonly Project[] = [
     summary:
       'Bahagian sokongan pelanggan platform e-dagang Singink — penyerahan tiket dengan pengesahan input, balasan dalam rangkaian perbualan, lampiran fail dan papan pemuka pentadbir dengan analitik langsung.',
     features: [
-      '🎫 CRUD tiket',
-      '📊 Papan pemuka pentadbir',
-      '🔍 Penapisan mengikut status',
-      '💬 Sistem balasan',
-      '📎 Lampiran fail',
-      '🔒 Pengesahan identiti sesi',
-      '📈 Carta analitik',
-      '❓ Carian Soalan Lazim',
+      'CRUD tiket',
+      'Papan pemuka pentadbir',
+      'Penapisan mengikut status',
+      'Sistem balasan',
+      'Lampiran fail',
+      'Pengesahan identiti sesi',
+      'Carta analitik',
+      'Carian Soalan Lazim',
     ],
     screenshots: overlay(singink.screenshots, [
       { title: 'Pusat Sokongan' },
@@ -299,10 +299,10 @@ export const projects: readonly Project[] = [
     ]),
     architecture: {
       flow: [
-        '🌐 Pelayar (HTML/CSS/JS)',
-        '⚙️ Flask + Jinja2',
-        '🛠️ SQLAlchemy ORM',
-        '🗄️ Pangkalan data SQLite',
+        'Pelayar (HTML/CSS/JS)',
+        'Flask + Jinja2',
+        'SQLAlchemy ORM',
+        'Pangkalan data SQLite',
       ],
       description:
         'Seni bina MVC dengan Blueprint Flask untuk penghalaan bermodul, templat Jinja2 untuk pemaparan di sebelah pelayan dan SQLAlchemy untuk abstraksi pangkalan data. Bootstrap 5 digunakan untuk komponen UI yang responsif.',
@@ -325,14 +325,14 @@ export const projects: readonly Project[] = [
     summary:
       'Kelab itu tidak mempunyai laman sendiri di web — jadual dan keputusan pertandingan berada dalam sembang kumpulan. Saya mereka bentuk dan membina laman itu, dari wireframe hingga dilancarkan.',
     features: [
-      '🏠 Bahagian hero & halaman utama',
-      '🏆 Jadual pencapaian',
-      '📅 Kalendar acara',
-      '📷 Suapan Instagram',
-      '👥 Sorotan ahli',
-      '📱 Reka bentuk responsif',
-      '🎨 UI akordion',
-      '🔗 Pautan media sosial',
+      'Bahagian hero & halaman utama',
+      'Jadual pencapaian',
+      'Kalendar acara',
+      'Suapan Instagram',
+      'Sorotan ahli',
+      'Reka bentuk responsif',
+      'UI akordion',
+      'Pautan media sosial',
     ],
     screenshots: overlay(tableTennis.screenshots, [
       { title: 'Bahagian Hero Laman Utama' },
@@ -389,7 +389,7 @@ export const projects: readonly Project[] = [
       { label: 'Integrasi API' },
     ]),
     architecture: {
-      flow: ['🎨 Wireframe Figma', '🌐 HTML5 / CSS3 / JS', '📐 Grid Bootstrap 5', '📱 Pelancaran responsif'],
+      flow: ['Wireframe Figma', 'HTML5 / CSS3 / JS', 'Grid Bootstrap 5', 'Pelancaran responsif'],
       description:
         'Front-end statik yang dibina dengan HTML5 semantik, animasi CSS3 dan grid Bootstrap 5. Benaman pihak ketiga mengendalikan suapan Instagram dan Google Calendar.',
     },
@@ -411,14 +411,14 @@ export const projects: readonly Project[] = [
     summary:
       'Pasaran koperasi pelajar yang dibina dalam modul Agile dan DevOps, serta diuruskan melalui GitLab. Saya bertanggungjawab sepenuhnya atas pengurusan pengguna, dari awal hingga akhir.',
     features: [
-      '🔐 Pendaftaran & log masuk',
-      '👤 Pengurusan profil',
-      '⏲️ Tamat masa sesi',
-      '🚧 Sekatan akses',
-      '🔑 Pencincangan kata laluan dengan Werkzeug',
-      '📋 GitLab Epic & cerita pengguna',
-      '🔁 Dokumentasi CI/CD',
-      '🧾 Pelan ujian & definisi selesai',
+      'Pendaftaran & log masuk',
+      'Pengurusan profil',
+      'Tamat masa sesi',
+      'Sekatan akses',
+      'Pencincangan kata laluan dengan Werkzeug',
+      'GitLab Epic & cerita pengguna',
+      'Dokumentasi CI/CD',
+      'Pelan ujian & definisi selesai',
     ],
     caseStudy: overlay(swaplah.caseStudy, [
       {
@@ -456,14 +456,14 @@ export const projects: readonly Project[] = [
     summary:
       'Prototaip kedai dalam talian yang dijana dengan Kiro, persekitaran pembangunan agentik AWS — kemudian disemak secara manual seperti mana-mana draf pertama. Semakan manual menemui tujuh kecacatan yang tidak dikesan oleh ujian yang dijana. Logik yang terbukti betul dikekalkan; setiap komponen dibina semula.',
     features: [
-      '📝 Penjanaan dipacu spesifikasi dalam Kiro',
-      '🔍 Tujuh kecacatan ditemui secara manual',
-      '♻️ Lapisan logik tulen dikekalkan seperti yang dijana',
-      '🧱 Kesemua sepuluh komponen dibina semula',
-      '🛒 Penapis kategori & harga',
-      '💱 Togol mata wang SGD / MYR',
-      '🧊 Pentas produk 3D pada desktop',
-      '🔒 S3 peribadi di belakang CloudFront',
+      'Penjanaan dipacu spesifikasi dalam Kiro',
+      'Tujuh kecacatan ditemui secara manual',
+      'Lapisan logik tulen dikekalkan seperti yang dijana',
+      'Kesemua sepuluh komponen dibina semula',
+      'Penapis kategori & harga',
+      'Togol mata wang SGD / MYR',
+      'Pentas produk 3D pada desktop',
+      'S3 peribadi di belakang CloudFront',
     ],
     caseStudy: overlay(abcRetail.caseStudy, [
       {

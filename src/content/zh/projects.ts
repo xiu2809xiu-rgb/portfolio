@@ -78,14 +78,14 @@ export const projects: readonly Project[] = [
     summary:
       '把上课用的幻灯片、PDF 和 Word 文档变成结构清晰的课堂回顾和复习测验，每条内容都标明出自哪一页。',
     features: [
-      '📎 导入幻灯片、PDF 和 DOCX',
-      '🔗 引用精确到页',
-      '🧪 自动生成复习测验',
-      '🧭 3D 流水线导览',
-      '🐍 浏览器里的 Python IDE',
-      '⏲️ 闲置超时自动登出',
-      '📄 25 个页面组件',
-      '🚫 剔除无法溯源的内容',
+      '导入幻灯片、PDF 和 DOCX',
+      '引用精确到页',
+      '自动生成复习测验',
+      '3D 流水线导览',
+      '浏览器里的 Python IDE',
+      '闲置超时自动登出',
+      '25 个页面组件',
+      '剔除无法溯源的内容',
     ],
     screenshots: overlay(smartrecap.screenshots, [
       { title: '首页' },
@@ -165,15 +165,15 @@ export const projects: readonly Project[] = [
     summary:
       '为一家企业客户开发的活动签到系统，会场网络靠不住时照样能用——支持 NFC、二维码和设备端人脸签到，还有实时人数统计和会场地图。',
     features: [
-      '📶 从一开始就离线优先',
-      '💳 凸字 PVC NFC 卡',
-      '🔳 二维码兜底',
-      '🙂 设备端人脸签到',
-      '📊 实时人数统计',
-      '🔀 本地 / 云端引擎切换',
-      '🗺️ 会场地图',
-      '🎫 活动集章',
-      '🧪 9 人可用性测试',
+      '从一开始就离线优先',
+      '凸字 PVC NFC 卡',
+      '二维码兜底',
+      '设备端人脸签到',
+      '实时人数统计',
+      '本地 / 云端引擎切换',
+      '会场地图',
+      '活动集章',
+      '9 人可用性测试',
     ],
     caseStudy: overlay(certain.caseStudy, [
       {
@@ -211,14 +211,14 @@ export const projects: readonly Project[] = [
     summary:
       'Singink 电商平台的客服模块——带校验的工单提交、对话式回复、文件附件，还有一个带实时数据分析的管理后台。',
     features: [
-      '🎫 工单增删改查',
-      '📊 管理后台',
-      '🔍 按状态筛选',
-      '💬 回复功能',
-      '📎 文件附件',
-      '🔒 会话认证',
-      '📈 统计图表',
-      '❓ 常见问题搜索',
+      '工单增删改查',
+      '管理后台',
+      '按状态筛选',
+      '回复功能',
+      '文件附件',
+      '会话认证',
+      '统计图表',
+      '常见问题搜索',
     ],
     screenshots: overlay(singink.screenshots, [
       { title: '客服中心' },
@@ -282,10 +282,10 @@ export const projects: readonly Project[] = [
     ]),
     architecture: {
       flow: [
-        '🌐 浏览器（HTML/CSS/JS）',
-        '⚙️ Flask + Jinja2',
-        '🛠️ SQLAlchemy ORM',
-        '🗄️ SQLite 数据库',
+        '浏览器（HTML/CSS/JS）',
+        'Flask + Jinja2',
+        'SQLAlchemy ORM',
+        'SQLite 数据库',
       ],
       description:
         'MVC 架构：用 Flask Blueprint 做模块化路由，Jinja2 模板做服务器端渲染，SQLAlchemy 做数据库抽象。响应式 UI 组件用的是 Bootstrap 5。',
@@ -308,14 +308,14 @@ export const projects: readonly Project[] = [
     summary:
       '社团在网上没有自己的家——日程和比赛成绩全在群聊里。我给它设计并做了一个网站，从线框图一路做到上线。',
     features: [
-      '🏠 首页与首屏大图',
-      '🏆 战绩表',
-      '📅 活动日历',
-      '📷 Instagram 动态',
-      '👥 成员风采',
-      '📱 响应式设计',
-      '🎨 手风琴式 UI',
-      '🔗 社交媒体链接',
+      '首页与首屏大图',
+      '战绩表',
+      '活动日历',
+      'Instagram 动态',
+      '成员风采',
+      '响应式设计',
+      '手风琴式 UI',
+      '社交媒体链接',
     ],
     screenshots: overlay(tableTennis.screenshots, [
       { title: '首页首屏' },
@@ -372,7 +372,7 @@ export const projects: readonly Project[] = [
       { label: 'API 集成' },
     ]),
     architecture: {
-      flow: ['🎨 Figma 线框图', '🌐 HTML5 / CSS3 / JS', '📐 Bootstrap 5 栅格', '📱 响应式部署'],
+      flow: ['Figma 线框图', 'HTML5 / CSS3 / JS', 'Bootstrap 5 栅格', '响应式部署'],
       description:
         '静态前端，用语义化的 HTML5、CSS3 动画和 Bootstrap 5 栅格搭建。Instagram 动态和 Google 日历交给第三方嵌入来处理。',
     },
@@ -394,14 +394,14 @@ export const projects: readonly Project[] = [
     summary:
       '在《敏捷开发流程与 DevOps》课上做的学生合作社买卖平台，整个项目都在 GitLab 上推进。用户管理这一块，从头到尾都是我负责。',
     features: [
-      '🔐 注册与登录',
-      '👤 个人资料管理',
-      '⏲️ 会话超时',
-      '🚧 访问限制',
-      '🔑 Werkzeug 密码哈希',
-      '📋 GitLab Epic 与用户故事',
-      '🔁 CI/CD 文档',
-      '🧾 测试计划与完成标准',
+      '注册与登录',
+      '个人资料管理',
+      '会话超时',
+      '访问限制',
+      'Werkzeug 密码哈希',
+      'GitLab Epic 与用户故事',
+      'CI/CD 文档',
+      '测试计划与完成标准',
     ],
     caseStudy: overlay(swaplah.caseStudy, [
       {
@@ -439,14 +439,14 @@ export const projects: readonly Project[] = [
     summary:
       '用 Kiro（AWS 的智能体式开发环境）生成的电商店面原型——随后像对待任何初稿一样人工审查了一遍，找出了 7 个缺陷，自动生成的测试一个都没发现。核实过的逻辑原样保留，每个组件都重写了一遍。',
     features: [
-      '📝 Kiro 规格驱动生成',
-      '🔍 人工找出 7 个缺陷',
-      '♻️ 纯逻辑层原样保留',
-      '🧱 10 个组件全部重写',
-      '🛒 分类与价格筛选',
-      '💱 SGD / MYR 货币切换',
-      '🧊 桌面端 3D 商品展示',
-      '🔒 私有 S3 + CloudFront',
+      'Kiro 规格驱动生成',
+      '人工找出 7 个缺陷',
+      '纯逻辑层原样保留',
+      '10 个组件全部重写',
+      '分类与价格筛选',
+      'SGD / MYR 货币切换',
+      '桌面端 3D 商品展示',
+      '私有 S3 + CloudFront',
     ],
     caseStudy: overlay(abcRetail.caseStudy, [
       {

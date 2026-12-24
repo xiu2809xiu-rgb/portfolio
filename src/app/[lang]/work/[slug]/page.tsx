@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import { Link } from '@/i18n/Link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, Lightbulb } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Lightbulb, Trophy } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { CodeBlock } from '@/components/work/CodeBlock';
+import { FeatureIcon } from '@/components/work/FeatureIcon';
 import { ProjectGallery } from '@/components/work/ProjectGallery';
 import { ScrollStory } from '@/components/work/ScrollStory';
 import { projectsContent } from '@/content/localized/projects';
-import { projects as everyProject } from '@/content/projects';
+import { projects as everyProject, featureIcons } from '@/content/projects';
 import { localizePath, ogLocale } from '@/i18n/config';
 import { workDict } from '@/i18n/dictionaries/work';
 import { getLocale, localizedAlternates, notFoundMetadata } from '@/i18n/server';
@@ -96,7 +97,8 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
             </span>
             {project.award ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-lime/50 bg-lime/15 px-2.5 py-0.5 font-mono text-[0.6rem] uppercase tracking-widest text-lime">
-                🥇 {project.award}
+                <Trophy className="size-3" />
+                {project.award}
               </span>
             ) : null}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 font-mono text-[0.6rem] uppercase tracking-widest text-success">
@@ -151,14 +153,20 @@ export default async function ProjectPage({ params }: PageProps<'/[lang]/work/[s
           <Reveal>
             <h2 className="eyebrow mb-4">{t.caseStudy.whatItDoes}</h2>
             <ul className="grid gap-2 sm:grid-cols-2">
-              {project.features.map((feature) => (
-                <li
-                  key={feature}
-                  className="rounded-xl border border-hairline bg-white/[0.02] px-4 py-3 text-sm"
-                >
-                  {feature}
-                </li>
-              ))}
+              {project.features.map((feature, index) => {
+                const icon = featureIcons[project.slug]?.[index];
+                return (
+                  <li
+                    key={feature}
+                    className="flex items-start gap-3 rounded-xl border border-hairline bg-white/[0.02] px-4 py-3 text-sm"
+                  >
+                    {icon ? (
+                      <FeatureIcon name={icon} className="mt-0.5 size-4 shrink-0 text-lime" />
+                    ) : null}
+                    <span>{feature}</span>
+                  </li>
+                );
+              })}
             </ul>
           </Reveal>
 

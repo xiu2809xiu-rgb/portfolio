@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Link } from '@/i18n/Link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Trophy } from 'lucide-react';
 import { Reveal } from '@/components/common/Reveal';
 import { projectsContent } from '@/content/localized/projects';
 import { workDict } from '@/i18n/dictionaries/work';
@@ -101,7 +101,8 @@ export default async function WorkPage() {
 
                 {project.award ? (
                   <span className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full border border-lime/50 bg-lime/15 px-3 py-1 font-mono text-[0.62rem] uppercase tracking-widest text-lime backdrop-blur">
-                    🥇 {project.award}
+                    <Trophy className="size-3" />
+                    {project.award}
                   </span>
                 ) : null}
               </div>
