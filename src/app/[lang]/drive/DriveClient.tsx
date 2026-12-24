@@ -792,7 +792,8 @@ function StartCard({
           <p className="mt-1 text-center text-xs leading-relaxed text-lime/80">
             {chosen.character}
           </p>
-          <p className="mt-2 text-center font-mono text-[0.55rem] uppercase tracking-[0.16em] text-muted-foreground/70">
+          {/* The full muted grey: at 70% this small line measured 3.7:1 on the card, under the 4.5:1 text needs. */}
+          <p className="mt-2 text-center font-mono text-[0.55rem] uppercase tracking-[0.16em] text-muted-foreground">
             {t.startCard.eachDiffers}
           </p>
         </fieldset>
