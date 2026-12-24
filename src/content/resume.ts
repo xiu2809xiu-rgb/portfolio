@@ -6,17 +6,20 @@ import type { Achievement, ExperienceEntry, ProcessStep, SkillGroup, Testimonial
  * No proficiency ratings. A self-assessed percentage is unverifiable, invites
  * an argument in an interview, and needs a disclaimer that concedes the point —
  * so the list says what has been used and leaves the judging to the case studies.
+ *
+ * `icon` names a lucide icon, here and in the process steps below; the names
+ * the sections can draw are listed in components/sections/section-icons.ts.
  */
 export const skillGroups: readonly SkillGroup[] = [
   {
     name: 'Languages',
-    icon: '⌨️',
+    icon: 'keyboard',
     blurb: 'What I reach for first.',
     items: ['Python', 'JavaScript', 'TypeScript', 'SQL'],
   },
   {
     name: 'Frontend',
-    icon: '🌐',
+    icon: 'globe',
     blurb: 'The part people actually touch.',
     items: [
       'React',
@@ -32,7 +35,7 @@ export const skillGroups: readonly SkillGroup[] = [
   },
   {
     name: 'Backend',
-    icon: '⚙️',
+    icon: 'cog',
     blurb: 'Routing, auth, and the data behind it.',
     items: [
       'Node.js',
@@ -47,13 +50,13 @@ export const skillGroups: readonly SkillGroup[] = [
   },
   {
     name: 'Data',
-    icon: '🗄️',
+    icon: 'database',
     blurb: 'Schemas, queries, and storage.',
     items: ['MySQL', 'PostgreSQL', 'SQLite', 'MongoDB', 'Oracle APEX', 'Schema design', 'Normalisation'],
   },
   {
     name: 'Cloud & DevOps',
-    icon: '☁️',
+    icon: 'cloud',
     blurb: 'How the work gets shipped.',
     items: [
       'AWS (EC2, S3, RDS, CloudFront, IAM)',
@@ -68,7 +71,7 @@ export const skillGroups: readonly SkillGroup[] = [
   },
   {
     name: 'Testing & research',
-    icon: '🧪',
+    icon: 'flask-conical',
     blurb: 'Checking the work — with tools, and with people.',
     items: [
       'PyTest',
@@ -138,7 +141,7 @@ export const earlierExperience: string =
 export const processSteps: readonly ProcessStep[] = [
   {
     index: '01',
-    icon: '🔍',
+    icon: 'search',
     title: 'Research',
     body: 'Find out what the people using it actually do, and what the constraints really are — before anything gets designed around a guess.',
     evidence:
@@ -146,7 +149,7 @@ export const processSteps: readonly ProcessStep[] = [
   },
   {
     index: '02',
-    icon: '✏️',
+    icon: 'pencil',
     title: 'Design',
     body: 'Wireframes and a hi-fi prototype first. It is far cheaper to move a button in Figma than to move it after three screens depend on where it was.',
     evidence:
@@ -154,7 +157,7 @@ export const processSteps: readonly ProcessStep[] = [
   },
   {
     index: '03',
-    icon: '🔧',
+    icon: 'wrench',
     title: 'Build',
     body: 'Working software, scoped to what the deadline actually allows. Choosing what not to build is part of building.',
     evidence:
@@ -162,7 +165,7 @@ export const processSteps: readonly ProcessStep[] = [
   },
   {
     index: '04',
-    icon: '🧪',
+    icon: 'flask-conical',
     title: 'Test',
     body: 'With strangers, thinking aloud. You cannot see your own interface clearly, because you already know where everything is.',
     evidence:
@@ -170,7 +173,7 @@ export const processSteps: readonly ProcessStep[] = [
   },
   {
     index: '05',
-    icon: '🚀',
+    icon: 'rocket',
     title: 'Ship',
     body: 'Get it in front of people and say plainly what state it is in. A demo with an honest caveat is worth more than one that quietly fails.',
     evidence:

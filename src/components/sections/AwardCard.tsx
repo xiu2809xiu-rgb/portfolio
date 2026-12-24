@@ -110,9 +110,16 @@ function Front() {
         <div className="holo-foil size-full rounded-[1.6rem]" />
       </HoloLayer>
 
-      {/* ── Type and frame ── */}
+      {/* ── Type and frame ──
+          The quieter lines are dimmed no further than 55% white, on both
+          faces. Fainter than that, the set line, the serial and the
+          disclaimer fell under 4.5:1 against the card, and at these sizes
+          that makes them unreadable rather than secondary. */}
       <HoloLayer depth={DEPTH.type} className="absolute inset-0">
-        <div className={`${HEAD_BOX} flex items-start justify-between gap-2`}>
+        {/* Wraps only with the text enlarged: at 200% on a phone the title
+            fills the line, and a badge that could not wrap stood 449px out
+            from the left of a 390px screen, widening the page. */}
+        <div className={`${HEAD_BOX} flex flex-wrap items-start justify-between gap-2`}>
           <div>
             <p className="font-mono text-[0.52rem] font-bold uppercase tracking-[0.24em] text-lime">
               {t.placing}
@@ -127,7 +134,7 @@ function Front() {
         </div>
 
         <div className={`${BODY_BOX} flex flex-col`}>
-          <p className="font-mono text-[0.5rem] uppercase tracking-[0.18em] text-white/45">
+          <p className="font-mono text-[0.5rem] uppercase tracking-[0.18em] text-white/70">
             {t.set}
           </p>
 
@@ -138,7 +145,7 @@ function Front() {
             <Move {...t.team} />
           </dl>
 
-          <div className="flex items-end justify-between border-t border-white/10 pt-[4%] font-mono text-[0.47rem] uppercase tracking-[0.16em] text-white/35">
+          <div className="flex items-end justify-between border-t border-white/10 pt-[4%] font-mono text-[0.47rem] uppercase tracking-[0.16em] text-white/60">
             <span>{t.serial}</span>
             <span>{t.credit('Richie Koh')}</span>
           </div>
@@ -153,17 +160,20 @@ function Front() {
   );
 }
 
-/** One row of the card's stat block. Named for what it is imitating. */
+/**
+ * One row of the card's stat block. Named for what it is imitating.
+ *
+ * A grid rather than a flex row around the name, because a <dl> may hold its
+ * terms and descriptions only directly or in one <div> per group: a wrapper
+ * any deeper and a screen reader no longer hears a list of terms. The cost is
+ * the term's first description and the body its second.
+ */
 function Move({ name, cost, body }: { name: string; cost: string; body: string }) {
   return (
-    <div className="border-t border-white/10 pt-[3%]">
-      <div className="flex items-baseline justify-between gap-2">
-        <dt className="font-heading text-[0.82rem] font-bold tracking-tight text-white">{name}</dt>
-        <span className="shrink-0 font-mono text-[0.5rem] uppercase tracking-[0.14em] text-aqua">
-          {cost}
-        </span>
-      </div>
-      <dd className="mt-0.5 text-[0.66rem] leading-snug text-white/55">{body}</dd>
+    <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-2 border-t border-white/10 pt-[3%]">
+      <dt className="font-heading text-[0.82rem] font-bold tracking-tight text-white">{name}</dt>
+      <dd className="font-mono text-[0.5rem] uppercase tracking-[0.14em] text-aqua">{cost}</dd>
+      <dd className="col-span-2 mt-0.5 text-[0.66rem] leading-snug text-white/70">{body}</dd>
     </div>
   );
 }
@@ -192,10 +202,10 @@ function Back() {
             </span>
           </div>
 
-          <p className="mt-6 font-mono text-[0.55rem] uppercase tracking-[0.28em] text-white/50">
+          <p className="mt-6 font-mono text-[0.55rem] uppercase tracking-[0.28em] text-white/65">
             richiekoh.dev
           </p>
-          <p className="mt-4 text-[0.72rem] leading-relaxed text-white/60">
+          <p className="mt-4 text-[0.72rem] leading-relaxed text-white/75">
             {t.blurb}
           </p>
 
@@ -206,7 +216,7 @@ function Back() {
             {t.cta}
           </Link>
 
-          <p className="absolute inset-x-0 bottom-[8%] font-mono text-[0.45rem] uppercase tracking-[0.16em] text-white/25">
+          <p className="absolute inset-x-0 bottom-[8%] font-mono text-[0.45rem] uppercase tracking-[0.16em] text-white/55">
             {t.disclaimer}
           </p>
         </div>

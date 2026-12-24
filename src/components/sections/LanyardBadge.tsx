@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { homeDict } from '@/i18n/dictionaries/home';
 import { useT } from '@/i18n/LocaleProvider';
 import { cn } from '@/lib/utils';
+import { hasWebGL } from './webgl';
 
 /**
  * Rapier ships a WebAssembly physics engine, so this is the heaviest component on
@@ -23,7 +24,9 @@ const BACK = '/img/lanyard/badge-back.png';
  * Only rendered for fine-pointer devices that have not asked for reduced motion.
  * On touch, dragging a physics object competes with scrolling — and the WASM
  * download is a real cost on mobile data — so those visitors get the same badge
- * as a still image instead. Same content either way, no dead space.
+ * as a still image instead. Same content either way, no dead space. A browser
+ * without WebGL gets the still image too: the canvas could draw nothing, and
+ * left the column empty beside the heading.
  */
 export function LanyardBadge({ className }: { className?: string }) {
   const t = useT(homeDict).badge;
@@ -36,7 +39,9 @@ export function LanyardBadge({ className }: { className?: string }) {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const wide = window.matchMedia('(min-width: 768px)');
 
-    const sync = () => setInteractive(pointer.matches && wide.matches && !motion.matches);
+    /* WebGL is asked about last: the other answers cost nothing, and a context does. */
+    const sync = () =>
+      setInteractive(pointer.matches && wide.matches && !motion.matches && hasWebGL());
     sync();
 
     for (const query of [pointer, motion, wide]) query.addEventListener('change', sync);
@@ -65,20 +70,30 @@ export function LanyardBadge({ className }: { className?: string }) {
       {interactive ? (
         near ? (
           <>
-            <Lanyard
-              /*
-                Closer than the component's default. At 13 the badge sat small in
-                its container and the card text — which is a real name, course and
-                contact details — was too fine to read without leaning in.
-              */
-              position={[0, 0, 10]}
-              gravity={[0, -40, 0]}
-              fov={20}
-              transparent
-              frontImage={FRONT}
-              backImage={BACK}
-              imageFit="cover"
-            />
+            {/*
+              The strap hangs from a point above the canvas, so it used to begin
+              at the canvas's top edge with a flat cut, in mid-air beside the
+              heading. Fading the top of the canvas lets it come down out of
+              nowhere instead. A mask does not change hit-testing, so the badge
+              can still be grabbed anywhere.
+            */}
+            <div className="size-full [mask-image:linear-gradient(to_bottom,transparent,#000_12%)]">
+              <Lanyard
+                /*
+                  Closer than the component's default. At 13 the badge sat small
+                  in its container and the card text — which is a real name,
+                  course and contact details — was too fine to read without
+                  leaning in.
+                */
+                position={[0, 0, 10]}
+                gravity={[0, -40, 0]}
+                fov={20}
+                transparent
+                frontImage={FRONT}
+                backImage={BACK}
+                imageFit="cover"
+              />
+            </div>
             <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center font-mono text-[0.62rem] uppercase tracking-[0.25em] text-muted-foreground">
               {t.dragHint}
             </p>

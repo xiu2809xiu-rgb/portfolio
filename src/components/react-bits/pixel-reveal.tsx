@@ -5,9 +5,11 @@ import React, {
   useEffect,
   useImperativeHandle,
   useRef,
+  useSyncExternalStore,
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { hasWebGL } from "@/components/sections/webgl";
 import { cn } from "@/lib/utils";
 
 export type PixelRevealEasing = "linear" | "easeIn" | "easeOut" | "easeInOut";
@@ -139,7 +141,11 @@ void main() {
   }
 
   float h = max(uEdgeHeight, 0.0001);
-  float edge = (1.0 + h) - (uProgress * (1.0 + h + h));
+  // The edge stops h plus one cell past the last row. Stopping at exactly h
+  // past it left that row on the outer boundary of the band around the edge,
+  // which step() still counts in, and about half of the row's cells kept a
+  // square of the transition colour after the reveal had finished.
+  float edge = (1.0 + h) - (uProgress * (1.0 + h + h + 1.0 / cells));
 
   float dToEdge = distance(a, edge);
   float invDist = 1.0 - dToEdge;
@@ -183,6 +189,9 @@ function easeProgress(t: number, easing: PixelRevealEasing): number {
       return x;
   }
 }
+
+/* Whether there is WebGL never changes while the page is open: nothing to subscribe to. */
+const unchanging = () => () => {};
 
 interface AnimController {
   progress: number;
@@ -338,6 +347,8 @@ const PixelReveal = React.forwardRef<PixelRevealRef, PixelRevealProps>(
     const containerRef = useRef<HTMLDivElement>(null);
     const rafRef = useRef<number | null>(null);
     const hasFiredOnceRef = useRef(false);
+    /* On a server, with no document to ask, the canvas is assumed. */
+    const canDraw = useSyncExternalStore(unchanging, hasWebGL, () => true);
 
     const controllerRef = useRef<AnimController>({
       progress: 0,
@@ -503,29 +514,45 @@ const PixelReveal = React.forwardRef<PixelRevealRef, PixelRevealProps>(
           ...style,
         }}
       >
-        <Canvas
-          orthographic
-          camera={{
-            position: [0, 0, 1],
-            zoom: 1,
-            left: -1,
-            right: 1,
-            top: 1,
-            bottom: -1,
-          }}
-          gl={{ antialias: true, alpha: true }}
-          dpr={[1, 2]}
-          className="absolute! inset-0 w-full h-full"
-        >
-          <Scene
-            imageSrc={imageSrc}
-            gridSize={gridSize}
-            transitionColor={transitionColor}
-            edgeHeight={edgeHeight}
-            axis={axis}
-            controllerRef={controllerRef}
+        {canDraw ? (
+          <Canvas
+            orthographic
+            camera={{
+              position: [0, 0, 1],
+              zoom: 1,
+              left: -1,
+              right: 1,
+              top: 1,
+              bottom: -1,
+            }}
+            gl={{ antialias: true, alpha: true }}
+            dpr={[1, 2]}
+            className="absolute! inset-0 w-full h-full"
+          >
+            <Scene
+              imageSrc={imageSrc}
+              gridSize={gridSize}
+              transitionColor={transitionColor}
+              edgeHeight={edgeHeight}
+              axis={axis}
+              controllerRef={controllerRef}
+            />
+          </Canvas>
+        ) : (
+          /*
+            With no WebGL there is nothing to reveal the image with, and the
+            canvas would stay an empty box, so the image is shown as it is,
+            cropped to the box the way the canvas crops it.
+          */
+          <img
+            src={imageSrc}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="absolute inset-0 h-full w-full object-cover"
           />
-        </Canvas>
+        )}
         {children && (
           <div className="relative z-10 pointer-events-none h-full w-full">
             {children}

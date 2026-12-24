@@ -59,7 +59,13 @@ export function Counter({ value, suffix = '', durationMs = 1600, className }: Co
 
         const startedAt = performance.now();
         const tick = (now: number) => {
-          const progress = Math.min(1, (now - startedAt) / durationMs);
+          /*
+            Clamped below as well as above. A frame's timestamp is when the
+            frame began, which can be a moment before startedAt was read, and
+            the slightly negative progress that gives rounds to -0, which
+            Intl prints as "-0".
+          */
+          const progress = Math.min(1, Math.max(0, (now - startedAt) / durationMs));
           const eased = 1 - Math.pow(1 - progress, 3);
           setCounted(Math.round(value * eased));
           if (progress < 1) frame = requestAnimationFrame(tick);

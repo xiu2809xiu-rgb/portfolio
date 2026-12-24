@@ -47,41 +47,45 @@ export async function DetoursSection() {
           </p>
         </Reveal>
 
-        <ul className="mt-10 grid gap-5 lg:grid-cols-2">
+        {/*
+          The list items are the Reveals themselves. A Reveal wrapped around an
+          <li> put a <div> between the list and its items, and left the <li>
+          at its own height inside a stretched grid cell, so the cards in a row
+          came out at different heights.
+        */}
+        <ul className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-2">
           {detours.map((detour, index) => (
-            <Reveal key={detour.href} delay={index * 0.08}>
-              <li>
-                <Link
-                  href={detour.href}
-                  className={cn(
-                    'group flex h-full flex-col rounded-2xl border border-hairline bg-white/[0.02] p-7',
-                    'transition-colors hover:border-lime/50 hover:bg-white/[0.04]',
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <detour.icon className="size-6 text-lime" />
-                    <ArrowUpRight
-                      className={cn(
-                        'size-5 shrink-0 text-muted-foreground transition-all',
-                        'group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-lime',
-                      )}
-                    />
-                  </div>
+            <Reveal as="li" key={detour.href} delay={index * 0.08}>
+              <Link
+                href={detour.href}
+                className={cn(
+                  'group flex h-full flex-col rounded-2xl border border-hairline bg-white/[0.02] p-7',
+                  'transition-colors hover:border-lime/50 hover:bg-white/[0.04]',
+                )}
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <detour.icon className="size-6 text-lime" />
+                  <ArrowUpRight
+                    className={cn(
+                      'size-5 shrink-0 text-muted-foreground transition-all',
+                      'group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-lime',
+                    )}
+                  />
+                </div>
 
-                  <p className="mt-6 font-mono text-[0.6rem] uppercase tracking-[0.2em] text-muted-foreground">
-                    {detour.eyebrow}
-                  </p>
-                  <h3 className="mt-2 font-heading text-xl font-bold tracking-tight">
-                    {detour.title}
-                  </h3>
-                  <p className="mt-3 flex-1 text-sm leading-relaxed text-muted-foreground">
-                    {detour.body}
-                  </p>
-                  <p className="mt-5 font-mono text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/70">
-                    {detour.meta}
-                  </p>
-                </Link>
-              </li>
+                <p className="mt-6 font-mono text-[0.6rem] uppercase tracking-[0.2em] text-muted-foreground">
+                  {detour.eyebrow}
+                </p>
+                <h3 className="mt-2 font-heading text-xl font-bold tracking-tight">
+                  {detour.title}
+                </h3>
+                <p className="mt-3 flex-1 text-sm leading-relaxed text-muted-foreground">
+                  {detour.body}
+                </p>
+                <p className="mt-5 font-mono text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground">
+                  {detour.meta}
+                </p>
+              </Link>
             </Reveal>
           ))}
         </ul>
