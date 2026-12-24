@@ -14,6 +14,11 @@ interface SectionHeadingProps {
  *
  * One component rather than repeated markup, so the vertical rhythm and the
  * hairline treatment stay identical everywhere.
+ *
+ * The title may break inside a word when a single word is wider than the line.
+ * That only happens with the text enlarged: at 200% on a phone, "Achievements"
+ * alone was 485px wide, and a heading that cannot wrap widens the whole page,
+ * so the browser zooms out and undoes the larger text the reader asked for.
  */
 export function SectionHeading({
   index,
@@ -26,7 +31,7 @@ export function SectionHeading({
     <div className={cn('mb-10 md:mb-14', className)}>
       <div className="flex items-center gap-4">
         {index ? <span className="eyebrow shrink-0">{index}</span> : null}
-        <Tag className="font-heading text-3xl font-extrabold tracking-tight sm:text-4xl md:text-5xl">
+        <Tag className="min-w-0 font-heading text-3xl font-extrabold tracking-tight [overflow-wrap:anywhere] sm:text-4xl md:text-5xl">
           {title}
         </Tag>
         <div className="h-px flex-1 bg-gradient-to-r from-hairline to-transparent" />

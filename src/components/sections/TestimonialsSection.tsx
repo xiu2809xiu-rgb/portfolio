@@ -23,7 +23,7 @@ export async function TestimonialsSection() {
       <div className="wrap">
         <SectionHeading index="07" title={t.title} />
 
-        <ul className={cn('grid gap-4', single ? 'max-w-3xl' : 'md:grid-cols-2')}>
+        <ul className={cn('grid grid-cols-1 gap-4', single ? 'max-w-3xl' : 'md:grid-cols-2')}>
           {testimonials.map((testimonial, index) => (
             <Reveal as="li" key={testimonial.name} delay={index * 0.1}>
               <figure

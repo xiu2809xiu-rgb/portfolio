@@ -53,7 +53,7 @@ export async function DetoursSection() {
           at its own height inside a stretched grid cell, so the cards in a row
           came out at different heights.
         */}
-        <ul className="mt-10 grid gap-5 lg:grid-cols-2">
+        <ul className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-2">
           {detours.map((detour, index) => (
             <Reveal as="li" key={detour.href} delay={index * 0.08}>
               <Link

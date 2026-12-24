@@ -34,7 +34,7 @@ export function AboutSection() {
       <div className="wrap">
         <SectionHeading index="01" title={t.title} />
 
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-16">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-16">
           <Reveal>
             {/*
               Capped below lg, where the column is the full width of the page: a

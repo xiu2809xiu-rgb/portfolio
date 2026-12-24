@@ -17,7 +17,7 @@ export async function ExperienceSection() {
         <ol className="relative">
           {experience.map((entry, index) => (
             <Reveal as="li" key={entry.title} delay={index * 0.07}>
-              <div className="group grid gap-3 border-t border-hairline py-8 md:grid-cols-[10rem_1fr] md:gap-10">
+              <div className="group grid grid-cols-1 gap-3 border-t border-hairline py-8 md:grid-cols-[10rem_1fr] md:gap-10">
                 <p className="font-mono text-[0.68rem] uppercase tracking-widest text-lime md:pt-1">
                   {entry.period}
                 </p>

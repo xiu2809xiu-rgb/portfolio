@@ -32,7 +32,7 @@ export async function AchievementsSection() {
       <div className="wrap">
         <SectionHeading index="06" title={t.title} description={t.description} />
 
-        <div className="grid gap-12 lg:grid-cols-[22rem_1fr] lg:gap-16">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[22rem_1fr] lg:gap-16">
           {featured ? (
             <Reveal>
               <div>

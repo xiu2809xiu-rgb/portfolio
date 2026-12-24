@@ -60,13 +60,13 @@ export function ContactSection() {
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_120%,rgba(180,255,57,0.10),transparent_60%),radial-gradient(ellipse_at_80%_-10%,rgba(57,255,216,0.07),transparent_55%)] [mask-image:linear-gradient(to_bottom,transparent,#000_12%,#000_85%,transparent)]"
       />
 
-      <div className="wrap grid items-center gap-10 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+      <div className="wrap grid grid-cols-1 items-center gap-10 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
         <div className="text-center lg:text-left">
           <Reveal>
             <p className="eyebrow">{t.eyebrow('08')}</p>
             <h2
               className={cn(
-                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em]',
+                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em] [overflow-wrap:anywhere]',
                 HEADING_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.25rem)]',
               )}
             >
