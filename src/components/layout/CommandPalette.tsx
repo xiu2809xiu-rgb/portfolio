@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Terminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { chromeDict } from '@/i18n/dictionaries/chrome';
@@ -77,6 +77,8 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
   const returnTo = useRef<HTMLElement | null>(null);
   const t = useT(chromeDict).palette;
   const apple = useSyncExternalStore(noSubscription, onApple, () => false);
+  const keys = apple ? '⌘K' : 'Ctrl K';
+  const hintId = useId();
 
   const show = useCallback(
     (from: Element | null) => {
@@ -140,7 +142,15 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
 
   return (
     <>
-      {/* Discoverability: a palette nobody knows about is a palette nobody uses. */}
+      {/*
+        Discoverability: a palette nobody knows about is a palette nobody uses.
+        The tooltip carries the name and the shortcut, because the button shows
+        neither in full: in Malay and Tamil the header's row has no room for
+        the key hint, and the icon alone is all that is left. A screen reader
+        is given the shortcut alone as the description, so it does not read
+        the name out twice, and from a hidden copy: the visible hint is set in
+        capitals, and Chrome passes them on ("CTRL K").
+      */}
       <button
         type="button"
         onClick={(event) => show(event.currentTarget)}
@@ -148,12 +158,17 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
         onFocus={warmUp}
         aria-label={t.open}
         aria-keyshortcuts={apple ? 'Meta+K' : 'Control+K'}
-        className="hidden h-[2.125rem] items-center gap-2 rounded-full border border-hairline px-3 font-mono text-[0.65rem] uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground md:inline-flex pointer-coarse:h-11"
+        aria-describedby={hintId}
+        title={`${t.open} · ${keys}`}
+        className="hidden h-[2.125rem] items-center gap-2 rounded-full border border-hairline px-3 font-mono uppercase tracking-widest text-muted-foreground transition-colors hover:border-lime/40 hover:text-foreground md:inline-flex pointer-coarse:h-11"
       >
         <Terminal className="size-3.5" />
-        <kbd className="rounded border border-hairline px-1.5 py-0.5 font-mono text-[0.6rem] tracking-normal">
-          {apple ? '⌘K' : 'Ctrl K'}
+        <kbd className="rounded border border-hairline px-1.5 py-0.5 font-mono text-label tracking-normal">
+          {keys}
         </kbd>
+        <span id={hintId} hidden>
+          {keys}
+        </span>
       </button>
 
       {Dialog ? (
