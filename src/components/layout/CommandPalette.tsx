@@ -209,7 +209,7 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
                   >
                     <Braces />
                     <span className="truncate">{project.title}</span>
-                    <span className="ml-auto truncate pl-3 font-mono text-[0.65rem] text-muted-foreground">
+                    <span className="ml-auto truncate pl-3 font-mono text-label text-muted-foreground">
                       {project.subtitle}
                     </span>
                   </CommandItem>
@@ -231,7 +231,7 @@ export function CommandPalette({ projects, posts }: CommandPaletteProps) {
                   >
                     <BookOpen />
                     <span className="truncate">{post.title}</span>
-                    <span className="ml-auto shrink-0 pl-3 font-mono text-[0.65rem] text-muted-foreground">
+                    <span className="ml-auto shrink-0 pl-3 font-mono text-label text-muted-foreground">
                       {post.subtitle}
                     </span>
                   </CommandItem>

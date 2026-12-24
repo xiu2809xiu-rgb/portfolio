@@ -68,7 +68,7 @@ export function AudioControl() {
 
           {musicPlaying && track ? (
             <>
-              <span className="max-w-[9rem] truncate pl-1 pr-1 font-mono text-[0.62rem] text-muted-foreground">
+              <span className="max-w-[9rem] truncate pl-1 pr-1 font-mono text-label text-muted-foreground">
                 {track.title}
               </span>
 

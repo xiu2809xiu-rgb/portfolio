@@ -260,7 +260,7 @@ export function SiteHeader({ commandPalette }: { commandPalette?: ReactNode }) {
             <span className="block font-heading text-lg font-semibold tracking-tight">
               {t.driveCardTitle}
             </span>
-            <span className="mt-0.5 block font-mono text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground">
+            <span className="mt-0.5 block font-mono text-label uppercase tracking-[0.18em] text-muted-foreground">
               {t.driveCardMeta}
             </span>
           </span>

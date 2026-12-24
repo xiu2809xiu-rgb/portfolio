@@ -97,6 +97,18 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/*
+  The smallest size a label is set at, as `text-label`: 11px, the least that
+  small print stays readable at on a phone held at arm's length. A plain theme
+  value rather than an inline one, so the utility reads the variable and the
+  Chinese and Tamil sites can raise it (see their typography blocks): both
+  scripts lose their detail at sizes Latin capitals survive.
+*/
+@theme {
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1.45;
+}
+
 :root,
 .dark {
   /* ── Brand ──────────────────────────────────────────────────────────── */
@@ -237,6 +249,9 @@
     --tracking-tighter: 0em;
     --tracking-tight: 0em;
 
+    /* A character's strokes need a pixel more than a Latin capital at label size. */
+    --text-label: 0.75rem;
+
     font-synthesis: weight small-caps;
     /* Keeps closing punctuation off the start of a line and opening off the end. */
     line-break: strict;
@@ -307,6 +322,9 @@
     --leading-snug: 1.5;
     --leading-normal: 1.65;
     --leading-relaxed: 1.8;
+
+    /* The vowel signs, and the pulli over a bare consonant, blur below 12px. */
+    --text-label: 0.75rem;
 
     font-synthesis: weight small-caps;
     text-wrap: pretty;
@@ -405,10 +423,11 @@
     }
   }
 
-  /* Monospaced overline used above every section heading. */
+  /* Monospaced overline used above every section heading. Never below the
+     label floor, which the Chinese and Tamil sites raise to 12px. */
   .eyebrow {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: max(0.7rem, var(--text-label));
     letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--muted-foreground);
