@@ -52,22 +52,31 @@ interface HeroSetting {
   long — one word often carries what English spreads over three — and its vowel
   signs reach well above and below the letters, so at 0.95 one line's marks
   collide with the next. Like Chinese it has no italic, so its accent is colour.
+
+  Every size also has a ceiling set by the screen's height (svh), which only
+  bites on short screens: a laptop browser window, a phone held sideways. Sized
+  by width alone, the headline pushed the buttons under the fold there. Under
+  500px of height, a phone on its side, the floor comes down as well.
 */
 const SETTING: Record<Locale, HeroSetting> = {
   en: {
-    headline: 'text-[clamp(2.5rem,9vw,5.5rem)] leading-[0.95] tracking-[-0.03em]',
+    headline:
+      'text-[clamp(2.5rem,min(9vw,12svh),5.5rem)] [@media(max-height:500px)]:text-[clamp(2rem,10svh,5.5rem)] leading-[0.95] tracking-[-0.03em]',
     accent: 'font-serif text-foreground',
   },
   zh: {
-    headline: 'text-[clamp(2.25rem,7.5vw,4.25rem)] leading-[1.15]',
+    headline:
+      'text-[clamp(2.25rem,min(7.5vw,10svh),4.25rem)] [@media(max-height:500px)]:text-[clamp(1.75rem,9svh,4.25rem)] leading-[1.15]',
     accent: 'not-italic text-foreground [text-emphasis:none]!',
   },
   ms: {
-    headline: 'text-[clamp(2.5rem,9vw,5.5rem)] leading-[0.95] tracking-[-0.03em]',
+    headline:
+      'text-[clamp(2.5rem,min(9vw,12svh),5.5rem)] [@media(max-height:500px)]:text-[clamp(2rem,10svh,5.5rem)] leading-[0.95] tracking-[-0.03em]',
     accent: 'font-serif text-foreground',
   },
   ta: {
-    headline: 'text-[clamp(1.875rem,7vw,3.75rem)] leading-[1.3]',
+    headline:
+      'text-[clamp(1.875rem,min(7vw,6.5svh),3.75rem)] [@media(max-height:500px)]:text-[clamp(1.5rem,7.5svh,3.75rem)] leading-[1.3]',
     accent: 'not-italic text-foreground',
   },
 };
@@ -95,7 +104,7 @@ export function HeroSection() {
   return (
     <section
       id="hero"
-      className="relative flex min-h-[100svh] items-center overflow-hidden pt-24 md:pt-28"
+      className="relative flex min-h-[100svh] items-center overflow-hidden pt-24 md:pt-[clamp(5.5rem,14svh,7rem)]"
     >
       <div className="absolute inset-0 -z-10">
         {/* Unmounts once the hero scrolls away, freeing its WebGL context. */}
@@ -123,9 +132,14 @@ export function HeroSection() {
         <div className="absolute inset-0 bg-gradient-to-b from-[#05070a]/40 via-[#05070a]/55 to-[#05070a]" />
       </div>
 
-      <div className="wrap grid w-full items-center gap-12 pb-20 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
+      {/*
+        On a short screen the text column is set from the top rather than
+        centred on the avatar's taller column, so the buttons stay above the
+        fold, clear of the sound controls in the corner below them.
+      */}
+      <div className="wrap grid w-full items-center gap-12 pb-[clamp(2rem,9svh,5rem)] lg:grid-cols-[1.25fr_1fr] lg:gap-16 lg:[@media(max-height:800px)]:items-start">
         <div>
-          <p className={cn(styles.eyebrow, 'eyebrow mb-6 flex items-center gap-2')}>
+          <p className={cn(styles.eyebrow, 'eyebrow mb-[clamp(0.75rem,3svh,1.5rem)] flex items-center gap-2')}>
             <span className="relative flex size-1.5">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-lime opacity-70" />
               <span className="relative inline-flex size-1.5 rounded-full bg-lime" />
@@ -144,7 +158,7 @@ export function HeroSection() {
           <p
             className={cn(
               styles.copy,
-              'mt-7 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg',
+              'mt-[clamp(0.75rem,3.5svh,1.75rem)] max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[clamp(1rem,2.6svh,1.125rem)] [@media(max-height:500px)]:max-w-none',
             )}
           >
             {t.intro(
@@ -164,7 +178,7 @@ export function HeroSection() {
             )}
           </p>
 
-          <div className={cn(styles.actions, 'mt-9 flex flex-wrap items-center gap-3')}>
+          <div className={cn(styles.actions, 'mt-[clamp(1rem,4.5svh,2.25rem)] flex flex-wrap items-center gap-3')}>
             <Link
               href="/work"
               className="group inline-flex items-center gap-2 rounded-full bg-lime px-6 py-3.5 font-mono text-xs uppercase tracking-widest text-black transition-transform hover:scale-[1.03]"

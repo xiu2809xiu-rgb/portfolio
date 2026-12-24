@@ -135,9 +135,13 @@ export function AvatarStage({ className, controls = true }: AvatarStageProps) {
         The column sets its own width rather than taking it from its widest
         child, which was the row of chips: with the chips hidden the card
         shrank to the width of the name under it.
+
+        No wider than 46% of the screen's height, so on a short screen (a
+        laptop browser window, a phone held sideways) the card is not taller
+        than the screen it is on. Tall screens get the full 24rem.
       */
       className={cn(
-        'flex w-full max-w-[22rem] flex-col items-center gap-4 sm:max-w-sm',
+        'flex w-full max-w-[22rem] flex-col items-center gap-4 sm:max-w-[min(24rem,46svh)]',
         className,
       )}
     >
