@@ -18,12 +18,12 @@ const noSubscription = () => () => {};
  * had run, then held the finished page back for seconds more.
  *
  * Now nothing about it waits. The server's HTML draws the curtain and its
- * wordmark, and plain CSS animates both from the first paint: the name settles
- * in, the line draws, and a second after the first paint the curtain fades
- * away, whether or not a single script has loaded. The page underneath comes
- * in the same HTML and is drawn at full opacity behind it, so the curtain lifts
- * onto the page rather than onto black. JavaScript only takes the finished
- * curtain out of the document.
+ * wordmark, visible in the first frame, and plain CSS animates from there: the
+ * name settles into place, the line draws, and a second after the first paint
+ * the curtain fades away, whether or not a single script has loaded. The page
+ * underneath comes in the same HTML and is drawn at full opacity behind it, so
+ * the curtain lifts onto the page rather than onto black. JavaScript only takes
+ * the finished curtain out of the document.
  *
  * Whether it shows at all is decided before first paint by `introGuardScript`
  * in `./intro-guard`: only on the home page, only the first page of a visit,
@@ -107,14 +107,19 @@ export function EntrySequence() {
       */
       className="pointer-events-none fixed inset-0 z-[300] grid place-items-center bg-[#05070a] animate-out fade-out fill-mode-forwards delay-1000 animation-duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
     >
+      {/*
+        The name and role are at full opacity in the very first frame — the
+        name only settles the last few pixels into place — so the first thing
+        painted is the greeting, not a black screen waiting for a fade.
+      */}
       <div className="flex flex-col items-center">
-        <p className="font-heading text-2xl font-extrabold tracking-tight animate-in fade-in slide-in-from-bottom-2 animation-duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:text-3xl">
+        <p className="font-heading text-2xl font-extrabold tracking-tight animate-in slide-in-from-bottom-2 animation-duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:text-3xl">
           RICHIE<span className="text-lime">.</span>KOH
         </p>
 
         <div className="mt-5 h-px w-40 origin-left bg-gradient-to-r from-lime to-aqua animate-in zoom-in animation-duration-1100 ease-[cubic-bezier(0.16,1,0.3,1)]" />
 
-        <p className="mt-4 font-mono text-[0.62rem] uppercase tracking-[0.3em] text-muted-foreground animate-in fade-in fill-mode-both delay-150 animation-duration-600">
+        <p className="mt-4 font-mono text-[0.62rem] uppercase tracking-[0.3em] text-muted-foreground">
           {profile.role}
         </p>
       </div>
