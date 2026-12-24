@@ -65,9 +65,11 @@ export function ContactSection() {
           <Reveal>
             <p className="eyebrow">{t.eyebrow('08')}</p>
             <h2
+              /* The size goes first: tailwind-merge drops a line height that comes
+                 before a font size, since a font size can carry its own. */
               className={cn(
-                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em] [overflow-wrap:anywhere]',
                 HEADING_SIZE[locale] ?? 'text-[clamp(2.25rem,7vw,4.25rem)]',
+                'mt-5 font-heading font-extrabold leading-[1.02] tracking-[-0.03em] [overflow-wrap:anywhere]',
               )}
             >
               {t.heading((words) => (
