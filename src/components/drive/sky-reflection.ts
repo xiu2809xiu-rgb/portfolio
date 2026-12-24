@@ -218,8 +218,9 @@ interface FilterWorkings {
  * first painting waits for it (see compile-ahead.ts); the map is bound to the
  * materials meanwhile, so they compile for it, and the world is held back
  * until it is painted (HoldUntilCompiled). The filter's other shader, which
- * lays the painting out on the cube's faces, is small and compiles at the
- * first painting without being noticed.
+ * lays the painting out on the cube's faces, is small, and still compiles at
+ * the first painting, under the loading screen: three's own way to compile it
+ * ahead compiles it for a shape the filter never draws it on.
  *
  * Where the GPU cannot draw into half floats (`eightBit`), both targets are
  * made 8-bit sRGB instead, which every WebGL 2 GPU can draw into. The painting

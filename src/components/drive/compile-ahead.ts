@@ -121,7 +121,7 @@ function shapeOf(object: THREE.Object3D): string {
 
 /* ── The sun's shadow ──────────────────────────────────────────────────── */
 
-/** How three's shadow pass turns a material's side round, but under VSM (WebGLShadowMap's shadowSide). */
+/** How three's shadow pass turns a material's side round, except under VSM (WebGLShadowMap's shadowSide). */
 const SHADOW_SIDE: Record<THREE.Side, THREE.Side> = {
   [THREE.FrontSide]: THREE.BackSide,
   [THREE.BackSide]: THREE.FrontSide,
@@ -221,8 +221,9 @@ export function shadowsOf(root: THREE.Object3D, type: THREE.ShadowMapType): THRE
 
 /**
  * The scene as the shadow pass compiles against it: its lights, as they are
- * set when it compiles, and nothing else. three draws the shadow pass with no
- * scene of its own, so no fog, which as the scene the shaders would have.
+ * set when it compiles, and nothing else. three draws the shadow pass without
+ * the scene, so its shaders have no fog, which compiled against the scene
+ * they would.
  */
 function shadowPassOf(scene: THREE.Scene, lights: readonly THREE.Object3D[]) {
   const pass = {
